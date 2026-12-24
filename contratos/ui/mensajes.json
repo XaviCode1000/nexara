@@ -1,0 +1,236 @@
+{
+ "fresh.up_to_date": {
+  "fr": "À jour",
+  "ar": "محدَّث",
+  "en": "Up to date"
+ },
+ "fresh.delayed": {
+  "fr": "En retard, dernière donnée à {time}",
+  "ar": "متأخر، آخر بيانات في {time}",
+  "en": "Delayed, last data at {time}"
+ },
+ "fresh.no_data": {
+  "fr": "Sans données depuis {time}",
+  "ar": "لا توجد بيانات منذ {time}",
+  "en": "No data since {time}"
+ },
+ "fresh.never": {
+  "fr": "Jamais reçu",
+  "ar": "لم تُستلم أي بيانات بعد",
+  "en": "Never received"
+ },
+ "cause.sensor_silent": {
+  "fr": "Capteur non capté. Le GPS, lui, répond.",
+  "ar": "المستشعر غير ملتقَط، لكن جهاز GPS يستجيب.",
+  "en": "Sensor not heard. The GPS is responding."
+ },
+ "cause.sensor_error": {
+  "fr": "Erreur du capteur. Dernière valeur valide : {value} à {time}",
+  "ar": "خطأ في المستشعر. آخر قيمة صالحة: {value} في {time}",
+  "en": "Sensor error. Last valid value: {value} at {time}"
+ },
+ "cause.device_silent": {
+  "fr": "GPS muet depuis {time}. Ses capteurs aussi.",
+  "ar": "جهاز GPS صامت منذ {time}، وكذلك مستشعراته.",
+  "en": "GPS silent since {time}. So are its sensors."
+ },
+ "cause.platform": {
+  "fr": "Problème de notre côté depuis {time}. Vos données arriveront en retard.",
+  "ar": "المشكلة من جانبنا منذ {time}. ستصل بياناتكم متأخرة.",
+  "en": "The problem is on our side since {time}. Your data will arrive late."
+ },
+ "cause.browser_offline": {
+  "fr": "Vous êtes hors ligne. Données de {time}.",
+  "ar": "أنت غير متصل بالإنترنت. البيانات تعود إلى {time}.",
+  "en": "You are offline. Data from {time}."
+ },
+ "cause.clock": {
+  "fr": "Horloge du GPS incorrecte. Données mises de côté.",
+  "ar": "ساعة جهاز GPS غير صحيحة. وُضعت البيانات جانبًا.",
+  "en": "GPS clock is wrong. Data set aside."
+ },
+ "position.not_shared": {
+  "fr": "Position non partagée par {org}. La température reste visible.",
+  "ar": "الموقع غير مشارَك من طرف {org}. تبقى الحرارة ظاهرة.",
+  "en": "Position not shared by {org}. Temperature is still visible."
+ },
+ "alert.opened": {
+  "fr": "{asset} : {value}, hors de {range} depuis {time}",
+  "ar": "{asset}: {value}، خارج النطاق {range} منذ {time}",
+  "en": "{asset}: {value}, outside {range} since {time}"
+ },
+ "alert.closed": {
+  "fr": "{asset} : retour dans {range} à {time}",
+  "ar": "{asset}: عودة إلى النطاق {range} في {time}",
+  "en": "{asset}: back within {range} at {time}"
+ },
+ "alert.detected_later": {
+  "fr": "Détecté après coup : {asset}, hors de {range} de {from} à {to}",
+  "ar": "رُصد لاحقًا: {asset}، خارج النطاق {range} من {from} إلى {to}",
+  "en": "Detected later: {asset}, outside {range} from {from} to {to}"
+ },
+ "alert.silenced": {
+  "fr": "Silencieux jusqu'à {time}. La détection continue.",
+  "ar": "صامت حتى {time}. الرصد مستمر.",
+  "en": "Silenced until {time}. Detection continues."
+ },
+ "alert.group_no_data": {
+  "fr": {
+   "one": "{n} véhicule sans données",
+   "many": "{n} de véhicules sans données",
+   "other": "{n} véhicules sans données"
+  },
+  "ar": {
+   "zero": "لا توجد مركبات بلا بيانات",
+   "one": "مركبة واحدة بلا بيانات",
+   "two": "مركبتان بلا بيانات",
+   "few": "{n} مركبات بلا بيانات",
+   "many": "{n} مركبة بلا بيانات",
+   "other": "{n} مركبة بلا بيانات"
+  },
+  "en": {
+   "one": "{n} vehicle without data",
+   "other": "{n} vehicles without data"
+  }
+ },
+ "filter.count": {
+  "fr": "{shown} sur {total}",
+  "ar": "{shown} من {total}",
+  "en": "{shown} of {total}"
+ },
+ "ui.map": {
+  "fr": "Carte",
+  "ar": "الخريطة",
+  "en": "Map"
+ },
+ "ui.alerts": {
+  "fr": "Alertes",
+  "ar": "التنبيهات",
+  "en": "Alerts"
+ },
+ "ui.disconnections": {
+  "fr": "Déconnexions",
+  "ar": "الانقطاعات",
+  "en": "Disconnections"
+ },
+ "ui.search": {
+  "fr": "Rechercher un nom ou une plaque",
+  "ar": "ابحث بالاسم أو رقم اللوحة",
+  "en": "Search by name or plate"
+ },
+ "ui.all": {
+  "fr": "Tous",
+  "ar": "الكل",
+  "en": "All"
+ },
+ "ui.to_check": {
+  "fr": "À vérifier",
+  "ar": "تحتاج إلى تحقق",
+  "en": "To check"
+ },
+ "ui.measured_at": {
+  "fr": "Mesuré à {time}",
+  "ar": "قيس في {time}",
+  "en": "Measured at {time}"
+ },
+ "ui.received_at": {
+  "fr": "Reçu à {time}",
+  "ar": "استُلم في {time}",
+  "en": "Received at {time}"
+ },
+ "ui.estimated": {
+  "fr": "Heure du GPS, pas du capteur",
+  "ar": "وقت جهاز GPS، لا وقت المستشعر",
+  "en": "GPS time, not sensor time"
+ },
+ "ui.range": {
+  "fr": "Plage {range}",
+  "ar": "النطاق {range}",
+  "en": "Range {range}"
+ },
+ "ui.position_at": {
+  "fr": "Position de {time}",
+  "ar": "الموقع في {time}",
+  "en": "Position at {time}"
+ },
+ "ui.last_valid": {
+  "fr": "Dernière valeur valide : {value} à {time}",
+  "ar": "آخر قيمة صالحة: {value} في {time}",
+  "en": "Last valid value: {value} at {time}"
+ },
+ "ui.acknowledge": {
+  "fr": "Je m'en occupe",
+  "ar": "سأتولى الأمر",
+  "en": "I'm on it"
+ },
+ "ui.silence": {
+  "fr": "Silence 1 h",
+  "ar": "كتم لمدة ساعة",
+  "en": "Silence for 1 h"
+ },
+ "ui.open_now": {
+  "fr": "En cours",
+  "ar": "جارية الآن",
+  "en": "Open now"
+ },
+ "ui.later_found": {
+  "fr": "Détectées après coup",
+  "ar": "رُصدت لاحقًا",
+  "en": "Detected later"
+ },
+ "ui.closed": {
+  "fr": "Terminées",
+  "ar": "منتهية",
+  "en": "Closed"
+ },
+ "ui.our_side": {
+  "fr": "De notre côté",
+  "ar": "من جانبنا",
+  "en": "On our side"
+ },
+ "ui.gps_silent": {
+  "fr": "GPS muet",
+  "ar": "جهاز GPS صامت",
+  "en": "GPS silent"
+ },
+ "ui.sensor_problem": {
+  "fr": "Capteur à vérifier",
+  "ar": "مستشعر يحتاج إلى تحقق",
+  "en": "Sensor to check"
+ },
+ "ui.sensors": {
+  "fr": "Capteurs",
+  "ar": "المستشعرات",
+  "en": "Sensors"
+ },
+ "ui.none": {
+  "fr": "Rien à signaler",
+  "ar": "لا شيء يستدعي الانتباه",
+  "en": "Nothing to report"
+ },
+ "ui.back": {
+  "fr": "Retour",
+  "ar": "رجوع",
+  "en": "Back"
+ },
+ "ui.hint_gps": {
+  "fr": "Vérifiez l'alimentation du GPS et la couverture.",
+  "ar": "تحقق من تغذية جهاز GPS ومن التغطية.",
+  "en": "Check GPS power and coverage."
+ },
+ "ui.hint_sensor": {
+  "fr": "Vérifiez la pile et la distance au GPS.",
+  "ar": "تحقق من البطارية ومن المسافة إلى جهاز GPS.",
+  "en": "Check the battery and the distance to the GPS."
+ },
+ "ui.no_disconnection_alerts": {
+  "fr": "Aucune alerte de déconnexion n'est envoyée.",
+  "ar": "لا تُرسَل تنبيهات انقطاع الاتصال.",
+  "en": "No disconnection alerts are being sent."
+ },
+ "ui.schematic": {
+  "fr": "Carte schématique, sans échelle",
+  "ar": "خريطة تخطيطية بلا مقياس",
+  "en": "Schematic map, not to scale"
+ }
+}

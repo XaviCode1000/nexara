@@ -1,0 +1,4 @@
+== 18.6
+psql:/…/final/gps-telemetria/contratos/sql/esquema.sql:8: ERROR:  PostgreSQL 18.6 (Debian 18.6-1.pgdg13+2) tiene fallos de seguridad de RLS: usa 17.12, 18.7 o posterior
+CONTEXT:  PL/pgSQL function inline_code_block line 2 at RAISE
+salida 3

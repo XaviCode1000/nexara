@@ -1,0 +1,23 @@
+17.12 (Debian 17.12-0+deb13u1)
+  RLS por partición: [('acceso_2026_12', False, False), ('acceso_2027_01', False, False), ('acceso_2027_02', False, False), ('lectura_2026_05', True, True), ('lectura_2026_06', True, True), ('lectura_2026_07', True, True), ('lectura_2026_08', True, True), ('lectura_2026_09', True, True), ('lectura_2026_10', True, True), ('lectu
+  con un GRANT por error, filas ajenas legibles SIN petición: (0, 0)
+conceder (1, None) X ve True
+revocar (1, None) X ve Y: False
+OPERADOR sin 2FA des-revoca: (0, None) X vuelve a ver Y: False
+X lee de Y datos anteriores a "desde": (None, 0)
+función SECURITY DEFINER nueva, sin revoke, llamable por la API: (None, 'permission denied for function nueva')
+petición asset.history que escribe: (0, None)
+petición sin activo declarado lee todos los de la org; acción libre "xyz": True
+soporte escribe en A: (1, None)
+  filas 0
+usuario desactivado: continuar True filas en vivo 0 | abrir: InsufficientPrivilege: sin acceso a esa organización
+pertenencia retirada: continuar True filas en vivo 0
+insert on conflict sobre id ajeno: (1, None)
+api ve sesiones/usuarios: ['permission denied for table sesion', 'permission denied for table usuario', 'permission denied for table pertenencia', 'permission denied for table org']
+conexión: PUBLIC conecta a otra base: (True, False, False)
+app_ingest borra lecturas: (None, 'permission denied for table lectura') | lee sesiones: permission denied for table sesion | retirar_crudo: permission denied for function retirar_crudo
+crudo ok
+lectura enero ok
+lectura noviembre (GPS sin red) ok
+diario febrero ok
+TZ ('Etc/UTC',)

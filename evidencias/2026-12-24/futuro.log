@@ -1,0 +1,41 @@
+== +40 días. PostgreSQL dice: 2027-02-02 10:37:48.797025+00
+OK    aunque alguien conceda una partición por error, da 0 filas 
+OK    con error, también se conserva 
+67 OK, 0 fallos
+ok  	contratos	0.101s
+ok  	contratos/pg	31.348s
+### ORIGINAL, 1-1-2027
+== +8 días. PostgreSQL dice: 2027-01-01 10:38:56.210757+00
+OK    con error, también se conserva 
+52 OK, 0 fallos
+ok  	contratos	0.093s
+--- FAIL: TestBaseParada (23.65s)
+    acceptance_test.go:216: sin ACK tras 200 intentos
+    acceptance_test.go:222: ACK con la base parada
+panic: Fail in goroutine after TestBaseParada has completed
+	/…/orig/contratos/go/pg/acceptance_test.go:114 +0xbe
+	/…/orig/contratos/go/pg/acceptance_test.go:219 +0x8a
+	/…/orig/contratos/go/pg/acceptance_test.go:219 +0x1b7
+FAIL	contratos/pg	40.855s
+FAIL
+### CORREGIDO
+== +8 días. PostgreSQL dice: 2027-01-01 10:40:05.680926+00
+OK    aunque alguien conceda una partición por error, da 0 filas 
+OK    con error, también se conserva 
+67 OK, 0 fallos
+ok  	contratos	0.067s
+ok  	contratos/pg	31.726s
+### CORREGIDO
+== +250 días. PostgreSQL dice: 2027-08-31 10:40:40.862417+00
+OK    aunque alguien conceda una partición por error, da 0 filas 
+OK    con error, también se conserva 
+67 OK, 0 fallos
+ok  	contratos	0.057s
+ok  	contratos/pg	33.688s
+### CORREGIDO
+== +400 días. PostgreSQL dice: 2028-01-28 10:41:30.766424+00
+OK    aunque alguien conceda una partición por error, da 0 filas 
+OK    con error, también se conserva 
+67 OK, 0 fallos
+ok  	contratos	0.068s
+ok  	contratos/pg	36.175s

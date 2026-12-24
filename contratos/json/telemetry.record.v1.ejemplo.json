@@ -1,0 +1,53 @@
+{
+  "schema": "telemetry.record",
+  "schema_version": 1,
+  "source": {
+    "manufacturer": "teltonika",
+    "protocol": "codec8e",
+    "transport": "tcp",
+    "device_id": "dev_001",
+    "device_firmware": null,
+    "decoder_version": "1.0.0"
+  },
+  "raw": {
+    "packet_id": "81234",
+    "record_index": 0,
+    "byte_offset": 10,
+    "byte_length": 59,
+    "record_hash": "b7151495de2cc1119e2bb9f406870bde"
+  },
+  "timestamps": {
+    "device_time": "2026-12-23T10:30:00.000Z",
+    "received_at": "2026-12-23T10:30:02.140Z",
+    "processed_at": "2026-12-23T10:30:02.155Z"
+  },
+  "delivery": { "class": "live", "lag_ms": 2140, "clock": "ok" },
+  "position": {
+    "lat": 36.7201, "lon": 3.1852, "altitude_m": 120,
+    "speed_kmh": 72, "heading_deg": 215, "satellites": 12, "fix": "valid"
+  },
+  "measurements": [
+    {
+      "channel": "ignition", "value": true, "unit": null,
+      "subject": { "type": "device", "scheme": "device_id", "id": "dev_001" },
+      "observed_at": "2026-12-23T10:30:00.000Z", "observed_at_source": "device_record",
+      "quality": "valid", "source_ref": "avl:239",
+      "context": { "owner_org_id": "org_X", "asset_id": "tractor_12", "assignment_id": "asg_501" }
+    },
+    {
+      "channel": "temperature", "value": 4.8, "unit": "Cel",
+      "subject": { "type": "sensor", "scheme": "ble_mac", "id": "7CD9F4000001", "slot": 1 },
+      "observed_at": null, "observed_at_source": "unknown",
+      "quality": "valid", "source_ref": "avl:10800",
+      "context": { "owner_org_id": "org_Y", "asset_id": "remolque_07", "assignment_id": "asg_502" }
+    },
+    {
+      "channel": "temperature", "value": null, "unit": "Cel",
+      "subject": { "type": "sensor", "scheme": "ble_mac", "id": "7CD9F4000002", "slot": 2 },
+      "observed_at": null, "observed_at_source": "unknown",
+      "quality": "sensor_error", "error_code": "25000", "source_ref": "avl:10801",
+      "context": { "owner_org_id": "org_Y", "asset_id": "remolque_07", "assignment_id": "asg_503" }
+    }
+  ],
+  "context": { "device_org_id": "org_X", "device_asset_id": "tractor_12" }
+}

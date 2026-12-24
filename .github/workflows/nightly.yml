@@ -1,0 +1,51 @@
+# Vigilancia nocturna: la batería completa (carreras y 27 roturas) más
+# vulnerabilidades conocidas. Avisa; no bloquea commits ni despliega nada.
+# SHAs verificados en esta sesión con `git ls-remote --tags --refs`.
+name: nightly
+
+on:
+  schedule:
+    - cron: "23 4 * * *"
+  workflow_dispatch:
+
+# Mínimo privilegio: este workflow solo lee el repositorio.
+permissions:
+  contents: read
+
+# No cancela: una corrida nocturna no debe cortar a la anterior a medias.
+concurrency:
+  group: nightly-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  vigilancia:
+    name: vigilancia nocturna
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Descargar el repositorio
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Igual que en ci.yml: instala mise y el stack fijado en mise.toml + mise.lock
+      # con `mise install --locked` y exporta PG_BIN, PG_CTL y UV_EXCLUDE_NEWER.
+      - name: Instalar mise y el stack
+        uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
+        with:
+          version: "2026.12.15"
+
+      # 2–4 minutos: añade carreras de datos y las 27 roturas a propósito.
+      - name: Batería completa
+        run: mise run probar-todo
+
+      # golang/vuln v1.11.0 (tag verificado con git ls-remote; el módulo lo
+      # descarga el proxy oficial de Go). `mise exec` garantiza el go del stack.
+      - name: Vulnerabilidades de Go
+        working-directory: contratos/go
+        run: mise exec -- go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+
+      # Política de dependencias de docs/ARCHITECTURE.md §10.
+      - name: Vulnerabilidades de paquetes
+        working-directory: contratos/suministro/bloqueo
+        run: mise exec -- pnpm audit

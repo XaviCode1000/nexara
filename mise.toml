@@ -1,0 +1,72 @@
+# Stack del proyecto fijado a nivel C (mise). Tras clonar o cambiar versiones:
+#   mise install && mise lock -p linux-x64
+# PostgreSQL por conda (precompilado). PG_BIN, PG_DSN y PG_CTL salen de [env].
+[tools]
+go = "1.27.5"
+node = "26.15.1"
+python = "3.14"
+uv = "0.14.0"
+"conda:postgresql" = "18.7"
+pnpm = "12.30.1"
+
+[env]
+PG_BIN = { value = '{{ tools["conda:postgresql"].path }}/bin', tools = true }
+PG_DSN = "host={{ config_root }}/.gps-pg port=5440 user=postgres dbname=prueba_permisos"
+PG_CTL = { value = '{{ tools["conda:postgresql"].path }}/bin/pg_ctl -D {{ config_root }}/.gps-pg -l {{ config_root }}/.gps-pg/registro.log -w', tools = true }
+UV_EXCLUDE_NEWER = "7 days"
+
+[tasks.probar]
+description = "Batería antes de cada commit"
+dir = "contratos"
+run = "./probar.sh"
+
+[tasks.probar-todo]
+description = "Batería completa antes de cerrar tarea: carreras y 27 roturas"
+dir = "contratos"
+run = "./probar.sh --todo"
+
+[tasks.rapido]
+description = "Núcleo sin base: go vet y go test"
+dir = "contratos/go"
+run = "go vet ./... && go test ."
+
+[tasks.maqueta]
+description = "Regenera la maqueta desde maqueta.src.html y mensajes.json"
+dir = "contratos/ui"
+run = "node construir.mjs"
+
+[tasks.base]
+description = "Crea y arranca la base de desarrollo en el puerto 5440 (.gps-pg/)"
+run = '''
+set -e
+D="{{ config_root }}/.gps-pg"
+if [ ! -f "$D/PG_VERSION" ]; then
+  "$PG_BIN/initdb" -D "$D" -U postgres -E UTF8 --locale=C.UTF-8 -A trust >/dev/null
+  cat >> "$D/postgresql.conf" <<CONF
+port=5440
+unix_socket_directories='$D'
+listen_addresses=''
+shared_buffers=256MB
+CONF
+fi
+sed -i "s/^listen_addresses=.*/listen_addresses=''/" "$D/postgresql.conf"
+$PG_CTL status >/dev/null 2>&1 || $PG_CTL start
+if ! "$PG_BIN/psql" -h "$D" -p 5440 -U postgres -d postgres -tAc "select 1 from pg_database where datname='prueba_permisos'" | grep -q 1; then
+  "$PG_BIN/psql" -h "$D" -p 5440 -U postgres -d postgres -q -c 'create database prueba_permisos'
+fi
+echo "Base de desarrollo lista. PG_DSN=$PG_DSN"
+'''
+
+[tasks.base-parar]
+description = "Para la base de desarrollo"
+run = '''
+set -e
+D="{{ config_root }}/.gps-pg"
+if [ ! -f "$D/PG_VERSION" ]; then
+  echo "La base de desarrollo no existe"
+elif $PG_CTL status >/dev/null 2>&1; then
+  $PG_CTL stop
+else
+  echo "La base de desarrollo ya está parada"
+fi
+'''

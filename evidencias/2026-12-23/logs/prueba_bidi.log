@@ -1,0 +1,16 @@
+MAL  sin aislar | bien aislado | temperatura bajo cero: se escribe «-18.4 °C», se ve «C° 18.4-»
+MAL  sin aislar | bien aislado | temperatura con menos U+2212: se escribe «−18.4 °C», se ve «C° 18.4−»
+MAL  sin aislar | bien aislado | rango 2–8 °C: se escribe «2–8 °C», se ve «C° 8–2»
+MAL  sin aislar | bien aislado | matrícula argelina: se escribe «01234-116-16», se ve «16-116-01234»
+MAL  sin aislar | bien aislado | tramo horario: se escribe «08:30 → 09:10», se ve «09:10 → 08:30»
+bien sin aislar | bien aislado | MAC del sensor: se escribe «7C:D9:F4:00:00:01», se ve «7C:D9:F4:00:00:01»
+MAL  sin aislar | bien aislado | teléfono: se escribe «+213 000 00 00 00», se ve «00 00 00 000 213+»
+MAL  sin aislar | bien aislado | coordenadas: se escribe «36.7201, 3.1852», se ve «3.1852 ,36.7201»
+
+Sin aislar fallan 7 de 8; aislados fallan 0.
+
+FR + nombre árabe, sin aislar: Alerte : 3 ةنحاش capteurs muets
+FR + nombre árabe, aislado:    Alerte : ةنحاش 3 capteurs muets
+fr-DZ -1 234,5 | hora 23 déc. 2026, 09:05 | plurales 0:one 1:one 2:other 3:other 11:other 100:other
+ar-DZ [U+200e]-1.234,5 | hora 23‏/12‏/2026، 09:05 | plurales 0:zero 1:one 2:two 3:few 11:many 100:other
+en-GB -1,234.5 | hora 23 Dec 2026, 09:05 | plurales 0:other 1:one 2:other 3:other 11:other 100:other

@@ -1,0 +1,16 @@
+.env
+.env.*
+!.env.example
+node_modules/
+.gps-pg/
+__pycache__/
+.venv/
+dist/
+*.log
+!evidencias/**/*.log
+*.pmtiles
+*.dump
+*.pem
+*.key
+# Local AI runtime state
+.atl/

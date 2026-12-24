@@ -1,0 +1,138 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "telemetry.record v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "schema_version", "source", "raw", "timestamps", "delivery", "position", "measurements", "context"],
+  "properties": {
+    "schema": { "const": "telemetry.record" },
+    "schema_version": { "const": 1 },
+    "source": {
+      "type": "object", "additionalProperties": false,
+      "required": ["manufacturer", "protocol", "transport", "device_id", "decoder_version"],
+      "properties": {
+        "manufacturer": { "type": "string" },
+        "protocol": { "type": "string" },
+        "transport": { "enum": ["tcp", "udp", "mqtt", "http", "simulator"] },
+        "device_id": { "type": "string" },
+        "device_firmware": { "type": ["string", "null"], "description": "Firmware registrado al recibir; null si no se conoce" },
+        "decoder_version": { "type": "string" }
+      }
+    },
+    "raw": {
+      "type": "object", "additionalProperties": false,
+      "required": ["packet_id", "record_index", "byte_offset", "byte_length", "record_hash"],
+      "properties": {
+        "packet_id": { "type": "string" },
+        "record_index": { "type": "integer", "minimum": 0 },
+        "byte_offset": { "type": "integer", "minimum": 0 },
+        "byte_length": { "type": "integer", "minimum": 1 },
+        "record_hash": { "type": "string", "pattern": "^[0-9a-f]{32}$" }
+      }
+    },
+    "timestamps": {
+      "type": "object", "additionalProperties": false,
+      "required": ["device_time", "received_at", "processed_at"],
+      "properties": {
+        "device_time": { "$ref": "#/$defs/utc" },
+        "received_at": { "$ref": "#/$defs/utc" },
+        "processed_at": { "$ref": "#/$defs/utc" }
+      }
+    },
+    "delivery": {
+      "type": "object", "additionalProperties": false,
+      "required": ["class", "lag_ms", "clock"],
+      "properties": {
+        "class": { "enum": ["live", "late", "quarantined"] },
+        "lag_ms": { "type": "integer" },
+        "clock": { "enum": ["ok", "suspect"] }
+      }
+    },
+    "position": {
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object", "additionalProperties": false,
+          "required": ["lat", "lon", "fix"],
+          "properties": {
+            "lat": { "type": "number", "minimum": -90, "maximum": 90 },
+            "lon": { "type": "number", "minimum": -180, "maximum": 180 },
+            "altitude_m": { "type": ["number", "null"] },
+            "speed_kmh": { "type": ["number", "null"], "minimum": 0 },
+            "heading_deg": { "type": ["number", "null"], "minimum": 0, "maximum": 360 },
+            "satellites": { "type": ["integer", "null"], "minimum": 0 },
+            "fix": { "enum": ["valid", "invalid", "unknown"] }
+          }
+        }
+      ]
+    },
+    "measurements": { "type": "array", "items": { "$ref": "#/$defs/measurement" } },
+    "context": {
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object", "additionalProperties": false,
+          "required": ["device_org_id", "device_asset_id"],
+          "properties": {
+            "device_org_id": { "type": "string" },
+            "device_asset_id": { "type": ["string", "null"] }
+          }
+        }
+      ]
+    }
+  },
+  "$defs": {
+    "utc": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?Z$" },
+    "measurement": {
+      "type": "object", "additionalProperties": false,
+      "required": ["channel", "value", "unit", "subject", "observed_at", "observed_at_source", "quality", "source_ref", "context"],
+      "properties": {
+        "channel": { "type": "string" },
+        "value": { "type": ["number", "boolean", "string", "null"] },
+        "unit": { "type": ["string", "null"], "description": "Código UCUM" },
+        "subject": {
+          "type": "object", "additionalProperties": false,
+          "required": ["type", "scheme", "id"],
+          "properties": {
+            "type": { "enum": ["device", "sensor"] },
+            "scheme": { "enum": ["device_id", "ble_slot", "ble_mac", "ble_name", "wired_port"] },
+            "id": { "type": "string" },
+            "slot": { "type": "integer", "minimum": 1, "maximum": 4, "description": "Ranura EYE. Si aparece junto a ble_mac, la MAC NO venía en la trama: se dedujo de la configuración registrada" }
+          },
+          "if": { "properties": { "scheme": { "const": "ble_slot" } } },
+          "then": { "required": ["slot"] }
+        },
+        "observed_at": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/utc" }] },
+        "observed_at_source": { "enum": ["sensor", "device_record", "unknown"] },
+        "quality": { "enum": ["valid", "sensor_error", "out_of_range", "suspect", "unknown"] },
+        "error_code": { "type": "string" },
+        "source_ref": { "type": "string" },
+        "context": {
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "object", "additionalProperties": false,
+              "required": ["owner_org_id", "asset_id", "assignment_id"],
+              "properties": {
+                "owner_org_id": { "type": "string" },
+                "asset_id": { "type": ["string", "null"] },
+                "assignment_id": { "type": ["string", "null"] }
+              }
+            }
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "quality": { "const": "sensor_error" } } },
+          "then": { "properties": { "value": { "type": "null" } }, "required": ["error_code"] }
+        },
+        {
+          "if": { "properties": { "observed_at_source": { "const": "unknown" } } },
+          "then": { "properties": { "observed_at": { "type": "null" } } },
+          "else": { "properties": { "observed_at": { "type": "string" } } }
+        }
+      ]
+    }
+  }
+}

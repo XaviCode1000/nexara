@@ -1,0 +1,36 @@
+# Mantiene actualizados los SHAs fijados en .github/workflows sin perder el pin.
+# Dependabot reescribe el SHA y el comentario de versión (`@<sha> # vX.Y.Z`).
+# Claves verificadas contra la referencia oficial de opciones de Dependabot
+# (cooldown, groups, applies-to, update-types).
+version: 2
+
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "Etc/UTC"
+    # Cooldown: no adoptar un release el mismo día que sale.
+    # Dependabot ya aplica 3 días por defecto a version updates;
+    # el cooldown NO se aplica a security updates.
+    cooldown:
+      default-days: 7        # margen general ante un release roto
+      semver-major-days: 30  # un salto de major en CI se prueba con calma
+      semver-minor-days: 7
+      semver-patch-days: 3
+    # Agrupación: un PR por semana en vez de un PR por acción.
+    groups:
+      actions-minor-patch:
+        applies-to: version-updates
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+      actions-security:
+        applies-to: security-updates
+        patterns: ["*"]
+        # Un security update no espera ventana: se mergea aparte y rápido.
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "chore(ci)"
+    labels: ["dependencies", "ci"]

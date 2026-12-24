@@ -1,0 +1,61 @@
+generado en 27 s; registro AVL = 146 B; trama de 5 = 745 B
+COPY paquete_crudo: 40000 filas, 59,874 filas/s
+COPY posicion: 200000 filas, 92,118 filas/s
+COPY lectura_sensor: 800000 filas, 184,548 filas/s
+
+-- Tamaño por fila (partición de octubre)
+paquete_crudo: 40000 filas; 830 B datos; 42 B índices; 872 B total/fila
+posicion: 200000 filas; 316 B datos; 72 B índices; 387 B total/fila
+lectura_sensor: 800000 filas; 77 B datos; 103 B índices; 180 B total/fila
+
+-- Idempotencia: reenvío completo de 20.000 registros ya guardados + 1 nuevo
+reenvio: 20000 enviados -> 0 insertados, 26,020 filas/s
+mismo instante, contenido distinto: 1 enviados -> 1 insertados, 824 filas/s
+
+-- Posición actual: un dato viejo no pisa el nuevo
+filas tocadas por el dato viejo: 0 | lon actual: 222
+
+-- RLS
+superusuario, sin RLS:           ((1440, 50), 'p50 0.52 ms, p95 0.73 ms')
+app, organización correcta (3):  ((1440, 50), 'p50 0.56 ms, p95 0.76 ms')
+app, organización ajena (4):     ((0, None), 'p50 0.45 ms, p95 0.67 ms')
+app, sin organización:           ((0, None), 'p50 0.64 ms, p95 0.75 ms')
+escritura en organización ajena: new row violates row-level security policy for table "posicion"
+
+-- RLS y acceso directo a una partición (app, org 4)
+RLS solo en la tabla madre:          180001 filas ajenas visibles
+RLS activado también en la partición: 0 filas ajenas visibles
+sin permiso sobre la partición:      permission denied for table posicion_202610
+tabla madre tras el REVOKE:           (1440, 50)
+
+-- RLS e índice espacial (tipo nativo point; PostGIS no está instalado aquí)
+operador point <@ box marcado LEAKPROOF: False
+rol superusuario (sin RLS)
+    ->  Bitmap Heap Scan on posicion_202610 posicion_1 (actual rows=50 loops=1)
+    Recheck Cond: (point((lon)::double precision, (lat)::double precision) <@ '(31100000,357100000),(31000000,357000000)'::box)
+    ->  Bitmap Index Scan on posicion_202610_point_idx (actual rows=50 loops=1)
+    Index Cond: (point((lon)::double precision, (lat)::double precision) <@ '(31100000,357100000),(31000000,357000000)'::box)
+    ->  Seq Scan on posicion_202611 posicion_2 (actual rows=0 loops=1)
+    Filter: (point((lon)::double precision, (lat)::double precision) <@ '(31100000,357100000),(31000000,357000000)'::box)
+    ->  Seq Scan on posicion_202612 posicion_3 (actual rows=0 loops=1)
+    Filter: (point((lon)::double precision, (lat)::double precision) <@ '(31100000,357100000),(31000000,357000000)'::box)
+    Execution Time: 0.183 ms
+rol app
+    ->  Bitmap Heap Scan on posicion_202610 posicion_1 (actual rows=0 loops=1)
+    Recheck Cond: (org_id = (InitPlan 1).col1)
+    Filter: (point((lon)::double precision, (lat)::double precision) <@ '(31100000,357100000),(31000000,357000000)'::box)
+    Rows Removed by Filter: 20000
+    ->  Bitmap Index Scan on posicion_202610_org_id_hora_dispositivo_idx (actual rows=20000 loops=1)
+    Index Cond: (org_id = (InitPlan 1).col1)
+    ->  Seq Scan on posicion_202611 posicion_2 (actual rows=0 loops=1)
+    Filter: ((org_id = (InitPlan 1).col1) AND (point((lon)::double precision, (lat)::double precision) <@ '(31100000,357100000),(31000000,357000000)'::box))
+    ->  Seq Scan on posicion_202612 posicion_3 (actual rows=0 loops=1)
+    Filter: ((org_id = (InitPlan 1).col1) AND (point((lon)::double precision, (lat)::double precision) <@ '(31100000,357100000),(31000000,357000000)'::box))
+    Execution Time: 4.287 ms
+
+-- Confirmación por trama: 1 transacción (crudo) = 1 COMMIT con fsync
+p50 0.28 ms, p95 0.42 ms, p99 0.62 ms
+
+-- Retención: borrar un mes
+DELETE de 800000 filas: 0.52 s (y deja hueco hasta VACUUM)
+DROP de la partición: 0.024 s

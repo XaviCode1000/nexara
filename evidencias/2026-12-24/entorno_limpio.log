@@ -1,0 +1,61 @@
+### README 1. Instalar (sin apt: PostgreSQL 18.7 extraído de los mismos paquetes)
+    source $HOME/.local/bin/env (sh, bash, zsh)
+    source $HOME/.local/bin/env.fish (fish)
+postgres (PostgreSQL) 18.7 (Debian 18.7-1.pgdg13+5)
+go version go1.27.5 linux/amd64
+v24.24.0
+11.21.3
+uv 0.14.0 (x86_64-unknown-linux-gnu)
+### README 2. Ejecutar
+OK    contrato JSON (0 s)  OK   la ranura coincide con el AVL de origen
+OK    dependencias de la interfaz (1 s)  added 2 packages in 471ms
+OK    textos FR/AR/EN (0 s)  583 de 583 comprobaciones correctas
+OK    antigüedad y hash de paquetes (26 s)  suministro/bloqueo: 107 paquetes revisados
+OK    go mod verify (5 s)  all modules verified
+OK    permisos, sesión, diario y crudo (12 s)  67 OK, 0 fallos
+OK    núcleo e ingestión (40 s)  ok  	contratos/pg	33.094s
+salida 0
+### BACKLOG H1-01
+OK    contrato JSON (0 s)  OK   la ranura coincide con el AVL de origen
+OK    dependencias de la interfaz (1 s)  added 2 packages in 885ms
+OK    textos FR/AR/EN (0 s)  583 de 583 comprobaciones correctas
+OK    antigüedad y hash de paquetes (5 s)  suministro/bloqueo: 107 paquetes revisados
+OK    go mod verify (0 s)  all modules verified
+OK    permisos, sesión, diario y crudo (11 s)  67 OK, 0 fallos
+OK    núcleo e ingestión (34 s)  ok  	contratos/pg	33.242s
+OK    carreras de datos (80 s)  ok  	contratos/pg	40.620s
+OK    27 roturas a propósito (31 s)  27 de 27 detectadas
+salida 0
+.env
+OK    contrato JSON (0 s)  OK   la ranura coincide con el AVL de origen
+OK    dependencias de la interfaz (1 s)  added 2 packages in 442ms
+OK    textos FR/AR/EN (0 s)  583 de 583 comprobaciones correctas
+OK    antigüedad y hash de paquetes (4 s)  suministro/bloqueo: 107 paquetes revisados
+OK    go mod verify (1 s)  all modules verified
+OK    permisos, sesión, diario y crudo (10 s)  67 OK, 0 fallos
+OK    núcleo e ingestión (33 s)  ok  	contratos/pg	32.834s
+salida clon 0
+### AGENTS: núcleo sin base
+ok  	contratos	0.053s
+### TESTING 2 y 3
+
+server started
+67 OK, 0 fallos
+--- PASS: TestBaseParada (3.50s)
+PASS
+ok  	contratos/pg	3.501s
+--- PASS: TestRitmoDePuestaAlDia (13.24s)
+=== RUN   TestVariosDecodificadores
+    varios_test.go:66: 1 decodificadores: 1612 registros/s, 0 reintentos
+    varios_test.go:66: 2 decodificadores: 3228 registros/s, 0 reintentos
+    varios_test.go:66: 4 decodificadores: 3514 registros/s, 0 reintentos
+--- PASS: TestVariosDecodificadores (5.50s)
+PASS
+ok  	contratos/pg	18.754s
+PASS
+ok  	contratos	6.020s
+No vulnerabilities found.
+found 0 vulnerabilities
+salida 0
+583 de 583 comprobaciones correctas
+server stopped

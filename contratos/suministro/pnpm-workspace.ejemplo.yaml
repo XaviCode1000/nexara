@@ -1,0 +1,11 @@
+# Política de pnpm para un paquete nuevo (DL-24 y DL-40). Copiar a la raíz del paquete.
+# El .npmrc solo lleva registro y credenciales: registry=https://registry.npmjs.org/
+saveExact: true
+engineStrict: true
+ignoreScripts: true
+strictDepBuilds: true
+allowBuilds: {}
+minimumReleaseAge: 10080
+minimumReleaseAgeStrict: true
+trustPolicy: no-downgrade
+blockExoticSubdeps: true

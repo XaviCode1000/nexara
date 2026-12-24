@@ -1,0 +1,15 @@
+2026-12-24 11:02:07 UTC, TZ=Africa/Algiers
+postgres (PostgreSQL) 17.12 (Debian 17.12-0+deb13u1)
+go version go1.27.5 linux/amd64
+v24.24.0
+uv 0.14.0 (x86_64-unknown-linux-gnu)
+OK    contrato JSON (0 s)  OK   la ranura coincide con el AVL de origen
+OK    dependencias de la interfaz (1 s)  added 2 packages in 566ms
+OK    textos FR/AR/EN (0 s)  583 de 583 comprobaciones correctas
+OK    antigüedad y hash de paquetes (5 s)  suministro/bloqueo: 107 paquetes revisados
+OK    go mod verify (1 s)  all modules verified
+OK    permisos, sesión, diario y crudo (12 s)  67 OK, 0 fallos
+OK    núcleo e ingestión (33 s)  ok  	contratos/pg	31.201s
+OK    carreras de datos (41 s)  ok  	contratos/pg	38.931s
+OK    27 roturas a propósito (31 s)  27 de 27 detectadas
+salida 0

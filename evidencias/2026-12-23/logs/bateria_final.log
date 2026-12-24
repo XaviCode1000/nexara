@@ -1,0 +1,11 @@
+2026-12-23 18:01:24 UTC
+OK    contrato JSON (0 s)  OK   la ranura coincide con el AVL de origen
+OK    dependencias de la interfaz (1 s)  added 2 packages in 385ms
+OK    textos FR/AR/EN (0 s)  583 de 583 comprobaciones correctas
+OK    antigüedad y hash de paquetes (4 s)  suministro/bloqueo: 107 paquetes revisados
+OK    go mod verify (0 s)  all modules verified
+OK    permisos, sesión, diario y crudo (9 s)  52 OK, 0 fallos
+OK    núcleo e ingestión (29 s)  ok  	contratos/pg	28.461s
+OK    carreras de datos (40 s)  ok  	contratos/pg	37.873s
+OK    20 roturas a propósito (22 s)  20 de 20 detectadas
+salida: 0

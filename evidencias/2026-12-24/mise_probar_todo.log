@@ -1,0 +1,11 @@
+[probar-todo] $ ./probar.sh --todo
+OK    contrato JSON (0 s)  OK   la ranura coincide con el AVL de origen
+OK    dependencias de la interfaz (0 s)  added 2 packages in 203ms
+OK    textos FR/AR/EN (0 s)  583 de 583 comprobaciones correctas
+OK    antigüedad y hash de paquetes (12 s)  suministro/bloqueo: 107 paquetes revisados
+OK    go mod verify (0 s)  all modules verified
+OK    permisos, sesión, diario y crudo (7 s)  67 OK, 0 fallos
+OK    núcleo e ingestión (47 s)  ok  	contratos/pg	46.799s
+OK    carreras de datos (50 s)  ok  	contratos/pg	50.046s
+OK    27 roturas a propósito (28 s)  27 de 27 detectadas
+salida 0
