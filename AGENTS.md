@@ -7,7 +7,14 @@ For people and code assistants. If something conflicts, precedence is: the user 
 1. Install and run the suite: [README.md](README.md).
 2. Pick **the first open task** in [docs/BACKLOG.md](docs/BACKLOG.md). One at a time.
 3. Write the failing test first. Then the minimum code to make it pass.
-4. Start every new branch with `mise run start <branch>` (from `origin/main`) and merge with `gh pr merge --squash --delete-branch`, so the local checkout returns to `main`.
+4. Create a task worktree from `origin/main` with `mise run start <branch>`.
+
+## Worktrees and merge
+
+- The main checkout stays on `main` and clean: no commits, pulls or new branches there.
+- One worktree per task: `mise run start <branch>` creates `../nexara-wt/<branch>` from `origin/main`. One test suite at a time.
+- Merge with `gh pr merge --squash`, never `--delete-branch`.
+- Clean up only after verifying the PR's `headRefOid` equals the worktree `HEAD` and the PR is merged: `git worktree remove <path>` without `--force`, delete the local branch, then `git pull --ff-only` in the main checkout.
 
 ## Skills to load before work
 
@@ -37,7 +44,8 @@ For anything else about mise (tasks, env, versions, config, lockfile), load the 
 | Quick core check, no database | `mise run quick` |
 | Before every commit | `mise run test` |
 | Before closing a task | `mise run test-all` |
-| Branch-start script and pre-commit hook | `mise run test-hooks` |
+| Create a task worktree from `origin/main` | `mise run start <branch>` |
+| Worktree-start script and pre-commit hook | `mise run test-hooks` |
 | Development database on port 5440 | `mise run db` / `mise run db-stop` |
 | Permissions only | [docs/TESTING.md](docs/TESTING.md#3-run-a-single-part) |
 | Regenerate the mockup | `mise run mockup` |

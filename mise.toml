@@ -72,9 +72,9 @@ fi
 '''
 
 [tasks.start]
-description = "Start a new branch from origin/main"
+description = "Create a task worktree and branch from origin/main"
 run = "sh scripts/start.sh"
 
 [tasks.test-hooks]
-description = "Test the branch-start script and pre-commit hook in a scratch repo"
+description = "Test worktree creation and the pre-commit hook in a scratch repo"
 run = "sh scripts/test_hooks.sh"

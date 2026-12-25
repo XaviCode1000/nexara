@@ -147,6 +147,7 @@ Read in the official text on 24-12-2026. **This is not legal advice:** an Algeri
 
 - [ ] H1-03, H1-04, H1-07, H1-12 and H1-15 closed
 - [ ] The database only listens locally or on the private network, with a password
+- [ ] `pg_hba.conf` uses `scram-sha-256` for every network connection, no `trust`
 - [ ] Backup and restore rehearsed
 - [ ] Encryption authorisation resolved
 - [ ] Support second factor decided
