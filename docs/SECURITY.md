@@ -82,7 +82,7 @@ The `Test…` tests are in [contracts/go](../contracts/go/) and are run with `./
 | Isolation over HTTP | **Pending** | H1-15 |
 | A permission does not show what is before its start | **Requires decision** | [QUESTIONS.md](QUESTIONS.md). Today it does show it |
 
-**The tests bite:** `mutants.sh` breaks 27 things on purpose and all 27 are detected.
+**The tests bite:** `mutants.sh` breaks 28 things on purpose and all 28 are detected.
 
 **What RLS does not cover:** a superuser, foreign key checks and any cache added in front. If there is ever a cache, its key carries organization, user and permission.
 
