@@ -1,6 +1,6 @@
 # Sources
 
-Opened and read on **24 December 2026** with Obscura 0.2.9, unless stated otherwise. Market ones and earlier ones: [historico/FUENTES.md](historico/FUENTES.md).
+Opened and read on **24 December 2026** with Obscura 0.2.9, unless stated otherwise.
 
 **Rules:** open the document, do not cite a search engine. The official source replaces the blog. Anything that expires is reviewed before each phase.
 
