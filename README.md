@@ -1,93 +1,93 @@
-# Nexara — Telemetría GPS y temperatura
+# Nexara — GPS and temperature telemetry
 
-Plataforma para ver dónde están los vehículos y a qué temperatura va la carga. GPS Teltonika y sensores EYE. Primer mercado: Argelia.
+Platform to see where vehicles are and at what temperature the cargo travels. Teltonika GPS and EYE sensors. First market: Algeria.
 
-> **Estado, 24-12-2026: base probada, producto sin empezar.**
-> Existen la recepción de datos, el decodificador, el esquema de la base, las reglas y los textos, con sus pruebas. **No existe** ningún programa que arrancar, ni API, ni interfaz real, ni envío de avisos. El GPS es simulado.
+> **Status, 2026-12-24: tested base, product not started.**
+> Data reception, the decoder, the database schema, rules and texts exist, with their tests. **There is no** runnable program, API, real interface or notification delivery. The GPS is simulated.
 
 ---
 
-## 1. Instalar
+## 1. Install
 
-Todo el stack sale de [mise](https://mise.jdx.dev), el gestor de entornos del proyecto, y está fijado en `mise.toml` + `mise.lock`: Go 1.27.5, Node 26.15.1, pnpm 12.30.1, Python 3.14, uv 0.14.0 y PostgreSQL 18.7 (conda-forge, precompilado, con `btree_gist`). Probado en **Fedora 45, 64 bits**; en Debian 13 también pasaba la batería. En Windows usa WSL2.
+The whole stack comes from [mise](https://mise.jdx.dev), the project's environment manager, and is pinned in `mise.toml` + `mise.lock`: Go 1.27.5, Node 26.15.1, pnpm 12.30.1, Python 3.14, uv 0.14.0 and PostgreSQL 18.7 (conda-forge, prebuilt, with `btree_gist`). Tested on **Fedora 45, 64-bit**; on Debian 13 the suite also passed. On Windows use WSL2.
 
-1. Instala mise una sola vez: sigue su [documentación](https://mise.jdx.dev/getting-started.html) (o `curl https://mise.run | sh`, tu gestor de paquetes o el binario de la release).
-2. Dentro del repositorio:
+1. Install mise once: follow its [documentation](https://mise.jdx.dev/getting-started.html) (or `curl https://mise.run | sh`, your package manager or the release binary).
+2. Inside the repository:
 
 ```bash
-mise install        # baja las versiones fijadas en mise.lock; la primera vez necesita internet
-mise ls --current   # ninguna versión debe aparecer como (missing)
+mise install        # downloads the versions pinned in mise.lock; needs internet the first time
+mise ls --current   # no version should appear as (missing)
 ```
 
-`mise.toml` exporta las variables del entorno de desarrollo: `PG_BIN`, `PG_DSN`, `PG_CTL` y `UV_EXCLUDE_NEWER=7 days` (los scripts de Python esperan 7 días, igual que pnpm y Go). No hay que configurar PostgreSQL a mano ni crear `.env` para la batería.
+`mise.toml` exports the development environment variables: `PG_BIN`, `PG_DSN`, `PG_CTL` and `UV_EXCLUDE_NEWER=7 days` (Python scripts wait 7 days, like pnpm and Go). You do not need to configure PostgreSQL by hand or create `.env` for the suite.
 
-| Programa | Versión | Para qué |
+| Program | Version | Purpose |
 |---|---|---|
-| PostgreSQL | **18.7** o posterior de la 18 (vale 17.12) | Base de datos, por conda con mise |
-| Go | **1.27.5** | Servidor |
-| Node | **26.15.1** (LTS activa «Lithium») | Compilar y probar la interfaz |
-| pnpm | **12.30.1** | Instalar y probar la interfaz |
-| Python + uv | **3.14** + **0.14.0** | Pruebas en Python |
-| git, bash, gcc | Los del sistema | `gcc`, solo para las carreras de datos |
+| PostgreSQL | **18.7** or later in the 18 line (17.12 also works) | Database, via conda with mise |
+| Go | **1.27.5** | Server |
+| Node | **26.15.1** (active LTS "Lithium") | Build and test the interface |
+| pnpm | **12.30.1** | Install and test the interface |
+| Python + uv | **3.14** + **0.14.0** | Python tests |
+| git, bash, gcc | System ones | `gcc` only for data races |
 
 ---
 
-## 2. Ejecutar lo que existe
+## 2. Run what exists
 
 ```bash
-mise run probar        # 1–2 minutos
-mise run probar-todo   # 2–4 minutos: añade carreras de datos y 27 roturas a propósito
+mise run test        # 1–2 minutes
+mise run test-all    # 2–4 minutes: adds data races and 27 deliberate breakages
 ```
 
-Debe terminar sin ninguna línea `FALLA`. La última línea de `--todo` es `27 de 27 detectadas`.
+It must finish without any `FAIL` line. The last line of `test-all` is `27 of 27 detected`.
 
-- Crea una base desechable en el puerto 5544 y la borra al acabar. No toca otras bases.
-- **No lances dos a la vez.**
+- It creates a disposable database on port 5544 and removes it when done. It does not touch other databases.
+- **Never run two at once.**
 
-Tareas de mise:
+mise tasks:
 
-| Tarea | Para qué |
+| Task | Purpose |
 |---|---|
-| `mise run probar` | Antes de cada commit |
-| `mise run probar-todo` | Antes de cerrar una tarea |
-| `mise run rapido` | Núcleo sin base: `go vet` y `go test` |
-| `mise run base` / `mise run base-parar` | Base de desarrollo en el puerto 5440 (`.gps-pg/`, ignorada por git) |
-| `mise run maqueta` | Regenera `maqueta.html` desde `maqueta.src.html` |
+| `mise run test` | Before every commit |
+| `mise run test-all` | Before closing a task |
+| `mise run quick` | Core without database: `go vet` and `go test` |
+| `mise run db` / `mise run db-stop` | Development database on port 5440 (`.gps-pg/`, ignored by git) |
+| `mise run mockup` | Regenerates `mockup.html` from `mockup.src.html` |
 
-`mise tasks ls` las lista todas. Los comandos de siempre también valen dentro de `mise exec --` (por ejemplo `mise exec -- bash -c 'cd contratos && ./probar.sh'`).
+`mise tasks ls` lists them all. The usual commands also work inside `mise exec --` (for example `mise exec -- bash -c 'cd contracts && ./test.sh'`).
 
-**Ver la maqueta:** abre [contratos/ui/maqueta.html](contratos/ui/maqueta.html) en el navegador. Los datos son inventados y el mapa es un dibujo.
+**View the mockup:** open [contracts/ui/mockup.html](contracts/ui/mockup.html) in the browser. The data is made up and the map is a drawing.
 
 ---
 
-## 3. Si algo falla
+## 3. If something fails
 
-| Mensaje | Solución |
+| Message | Fix |
 |---|---|
-| `Falta PostgreSQL: define PG_BIN` | `mise install`; comprueba `mise ls --current`. Si sigue: `mise env --json` debe mostrar `PG_BIN` |
-| `Falta go en el PATH` (o `node`, `pnpm`, `uv`) | `mise install`, o ejecuta con `mise exec -- <comando>` |
-| `PostgreSQL … tiene fallos de seguridad de RLS` | Usa 18.7 o 17.12: `mise use conda:postgresql@18.7` y `mise lock -p linux-x64` |
-| `FALLA antigüedad y hash de paquetes` | Un paquete tiene menos de 7 días. No lo saltes: [regla](docs/TESTING.md#5-cuando-una-prueba-falla) |
-| `address already in use` | Otra batería está en marcha, o `mise run base-parar` si quedó la base de desarrollo |
+| `Missing PostgreSQL: set PG_BIN` | `mise install`; check `mise ls --current`. If it persists: `mise env --json` must show `PG_BIN` |
+| `Missing go in PATH` (or `node`, `pnpm`, `uv`) | `mise install`, or run with `mise exec -- <command>` |
+| `PostgreSQL … has RLS security bugs` | Use 18.7 or 17.12: `mise use conda:postgresql@18.7` and `mise lock -p linux-x64` |
+| `FAIL package age and hash` | A package is younger than 7 days. Do not skip it: [rule](docs/TESTING.md#5-when-a-test-fails) |
+| `address already in use` | Another suite is running, or run `mise run db-stop` if the development database was left running |
 
 ---
 
-## 4. Qué leer
+## 4. What to read
 
-| Quiero… | Documento |
+| I want… | Document |
 |---|---|
-| **Empezar a programar** | [AGENTS.md](AGENTS.md) y después [docs/BACKLOG.md](docs/BACKLOG.md) |
-| Saber qué se construye | [docs/PRD.md](docs/PRD.md) |
-| Entender cómo funciona | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
-| Saber por qué se decidió algo | [docs/DECISIONS.md](docs/DECISIONS.md) |
-| Revisar la seguridad | [docs/SEGURIDAD.md](docs/SEGURIDAD.md) |
-| Escribir o lanzar pruebas | [docs/TESTING.md](docs/TESTING.md) |
-| Ver qué se ha probado de verdad | [docs/VERIFICACION.md](docs/VERIFICACION.md) |
-| **Decidir lo que falta** | [docs/PREGUNTAS.md](docs/PREGUNTAS.md) |
-| Consultar las fuentes | [docs/FUENTES.md](docs/FUENTES.md) |
+| **To start programming** | [AGENTS.md](AGENTS.md) and then [docs/BACKLOG.md](docs/BACKLOG.md) |
+| To know what is built | [docs/PRD.md](docs/PRD.md) |
+| To understand how it works | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
+| To know why something was decided | [docs/DECISIONS.md](docs/DECISIONS.md) |
+| To review security | [docs/SECURITY.md](docs/SECURITY.md) |
+| To write or run tests | [docs/TESTING.md](docs/TESTING.md) |
+| To see what was actually tested | [docs/VERIFICATION.md](docs/VERIFICATION.md) |
+| **To decide what is missing** | [docs/QUESTIONS.md](docs/QUESTIONS.md) |
+| To check the sources | [docs/SOURCES.md](docs/SOURCES.md) |
 
-| Carpeta | Contenido |
+| Folder | Contents |
 |---|---|
-| [contratos/](contratos/LEEME.md) | El código que manda, con sus pruebas |
-| `evidencias/` | Salidas y capturas de las pruebas |
-| `docs/historico/` | Documentos anteriores. **Solo contexto: no los sigas** |
+| [contracts/](contracts/README.md) | The code that governs the system, with its tests |
+| `evidencias/` | Test outputs and screenshots |
+| `docs/historico/` | Earlier documents. **Context only: do not follow them** |

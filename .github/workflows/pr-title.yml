@@ -1,0 +1,34 @@
+# Validates Conventional Commits on the PR title only.
+# Runs on title edits so fixing a title does not repeat the full test suite.
+name: pr-title
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+# Least privilege: no checkout, no credentials, no write permissions.
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-title-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  title:
+    name: title
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Validate PR title
+        # Untrusted title passed through an environment variable, never interpolated into run:.
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          pattern='^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([a-z0-9._/-]+\))?!?: .+'
+          if ! printf '%s\n' "$PR_TITLE" | grep -Eq "$pattern"; then
+            echo 'PR title must follow Conventional Commits: type(scope): subject'
+            echo 'Allowed types: feat, fix, docs, style, refactor, perf, test, build, ci, chore, revert'
+            echo 'Examples: feat(ingest): save raw before ACK | fix!: reject unknown IMEI'
+            exit 1
+          fi

@@ -1,2 +1,0 @@
-# nombre@version  caduca(AAAA-MM-DD)  motivo
-# Solo para parches de seguridad que no pueden esperar 7 días. Se borra al caducar.

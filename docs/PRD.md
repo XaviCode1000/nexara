@@ -1,110 +1,110 @@
-# Qué se construye
+# What is built
 
-24 de diciembre de 2026 · Cómo: [ARCHITECTURE.md](ARCHITECTURE.md) · En qué orden: [BACKLOG.md](BACKLOG.md) · Por qué: [DECISIONS.md](DECISIONS.md)
+24 December 2026 · How: [ARCHITECTURE.md](ARCHITECTURE.md) · In what order: [BACKLOG.md](BACKLOG.md) · Why: [DECISIONS.md](DECISIONS.md)
 
-**En una frase:** una empresa de transporte ve dónde están sus vehículos y a qué temperatura va la carga, y puede fiarse de lo que ve.
+**In one sentence:** a transport company sees where its vehicles are and at what temperature the cargo travels, and can trust what it sees.
 
-**La promesa que no se rompe:** el sistema nunca presenta un dato viejo, dudoso o perdido como si fuera actual y correcto.
+**The promise that is not broken:** the system never presents an old, doubtful or lost datum as if it were current and correct.
 
 ---
 
-## 1. Para quién
+## 1. For whom
 
-| Persona | Necesita | No necesita |
+| Persona | Needs | Does not need |
 |---|---|---|
-| **Gestor de flota** (el cliente) | Ver posición y temperatura, recibir un aviso útil, demostrar qué pasó | Configurar el GPS |
-| **Dueño de un remolque ajeno** | Ver la temperatura de su sensor. La posición, solo con permiso | Ver el resto de la flota |
-| **Instalador** | Saber si el sensor funciona antes de irse | Ver el histórico |
-| **Soporte** (la plataforma) | Entrar con un motivo escrito y dejar rastro | Modificar datos del cliente |
+| **Fleet manager** (the customer) | See position and temperature, receive a useful notice, prove what happened | Configure the GPS |
+| **Owner of someone else's trailer** | See the temperature of their sensor. Position, only with permission | See the rest of the fleet |
+| **Installer** | Know whether the sensor works before leaving | See the history |
+| **Support** (the platform) | Enter with a written reason and leave a trace | Modify customer data |
 
-Primer mercado: Argelia. Idiomas: francés, árabe e inglés.
+First market: Algeria. Languages: French, Arabic and English.
 
 ---
 
-## 2. Los tres alcances
+## 2. The three scopes
 
-| | **Hito 1** | **Piloto** | **Vendible** |
+| | **Milestone 1** | **Pilot** | **Sellable** |
 |---|---|---|---|
-| **Pregunta que responde** | ¿Funciona la cadena entera? | ¿Aguanta con un cliente real? | ¿Alguien paga por ello? |
-| **GPS** | Simulado | Real | Real |
-| **Dónde corre** | Tu ordenador | Dos servidores en Argelia | Igual |
-| **Quién lo usa** | Tú | Un cliente, con acompañamiento | Varios clientes |
-| **Bloqueado por** | Nada | GPS y EYE reales | Piloto y autorización de ARPCE |
+| **Question it answers** | Does the whole chain work? | Does it hold up with a real customer? | Does anyone pay for it? |
+| **GPS** | Simulated | Real | Real |
+| **Where it runs** | Your computer | Two servers in Algeria | Same |
+| **Who uses it** | You | One customer, with support | Several customers |
+| **Blocked by** | Nothing | Real GPS and EYE | Pilot and ARPCE authorisation |
 
-Un alcance no empieza hasta que el anterior cumple su criterio de salida.
+One scope does not start until the previous one meets its exit criterion.
 
 ---
 
-## 3. Hito 1: la cadena completa, en local
+## 3. Milestone 1: the whole chain, locally
 
-> simulador → recepción con ACK tras guardar → decodificador → base de datos → API aislada → mapa y sensor → una regla con su alerta
+> simulator → reception with ACK after saving → decoder → database → isolated API → map and sensor → one rule with its alert
 
-### Entra
+### In
 
-| # | Función | Aceptación |
+| # | Feature | Acceptance |
 |---|---|---|
-| 1 | Simulador con varios GPS y sensores | Reproduce corte de red, error de sensor, repetidos y pings |
-| 2 | Recepción Teltonika 8E por TCP | Todo lo confirmado está guardado, también tras un corte brusco |
-| 3 | Temperatura y posición por activo | Cada dato lleva la hora de medición y la de llegada |
-| 4 | Entrar y salir | Sesión revocable de 30 días |
-| 5 | Lista, mapa y ficha en FR, AR y EN | Se lee la temperatura sin tocar nada. La lista funciona sin mapa |
-| 6 | Una regla: temperatura fuera de rango | 10 min para abrir, 10 min para cerrar, 0,5 °C de margen |
-| 7 | Alerta dentro de la aplicación | «Me ocupo» guarda quién y cuándo |
-| 8 | Dos empresas a la vez | Ninguna ve nada de la otra, por ninguna vía |
+| 1 | Simulator with several GPS devices and sensors | Reproduces network outage, sensor error, repeats and pings |
+| 2 | Teltonika 8E reception over TCP | Everything acknowledged is saved, also after a sudden cut |
+| 3 | Temperature and position per asset | Each datum carries measurement time and arrival time |
+| 4 | Sign in and sign out | Revocable 30-day session |
+| 5 | List, map and card in FR, AR and EN | The temperature is read without tapping anything. The list works without a map |
+| 6 | One rule: temperature out of range | 10 min to open, 10 min to close, 0.5 °C margin |
+| 7 | Alert inside the application | "I'm on it" saves who and when |
+| 8 | Two companies at once | Neither sees anything of the other, by any path |
 
-### No entra
-Correo y SMS, segundo factor, exportar, geocercas, viajes, informes, alta de clientes por pantalla, Codec 8, humedad y puerta, servidores en la nube.
+### Out
+Email and SMS, second factor, export, geofences, trips, reports, customer registration by screen, Codec 8, humidity and door, cloud servers.
 
-### Está hecho cuando
-Un solo comando arranca todo con 10 GPS y 2 empresas y comprueba, sin intervención:
-1. Cero datos confirmados perdidos tras parar la base y tras matar la recepción.
-2. Dos horas sin red: el histórico se completa y el estado actual no retrocede.
-3. Una rotura de frío de 30 min produce **una** alerta; una puerta abierta 3 min, **ninguna**.
-4. La empresa B recibe «no existe» al pedir cualquier cosa de la empresa A.
+### Done when
+A single command starts everything with 10 GPS devices and 2 companies and checks, without intervention:
+1. Zero acknowledged data lost after stopping the database and after killing reception.
+2. Two hours without network: history is completed and current state does not go backwards.
+3. A 30 min cold break produces **one** alert; a door open 3 min, **none**.
+4. Company B receives "does not exist" when asking for anything from company A.
 
 ---
 
-## 4. Piloto: un cliente real
+## 4. Pilot: a real customer
 
-**Requisito previo, no negociable:** las nueve [pruebas con el GPS real](PREGUNTAS.md#3-qué-falta-probar). Si el GPS no reenvía lo que no se le confirma, cae la garantía central.
+**Prerequisite, non-negotiable:** the nine [tests with the real GPS](QUESTIONS.md#3-what-still-needs-testing). If the GPS does not resend what is not acknowledged to it, the central guarantee falls.
 
-| Área | Qué se añade |
+| Area | What is added |
 |---|---|
-| **Dispositivos** | Codec 8, humedad, batería, puerta (imán) y movimiento. Alta de sensor que no se cierra sin una lectura real. Un IMEI en dos sitios da aviso |
-| **Posición** | Un remolque sin GPS toma la del GPS que oye su sensor, marcada como derivada |
-| **Avisos** | Correo con reintentos y sin repetir. «Sin datos» y agrupación por causa |
-| **Cuentas** | Segundo factor para administrar y exportar. Pantalla para ver y cerrar sesiones |
-| **Cliente** | Alta con identidad verificada **antes** de activar el servicio ([detalle legal](SEGURIDAD.md#7-datos-personales-y-obligaciones-en-argelia)) |
-| **Operación** | Segundo servidor, copia diaria, restauración ensayada, vigilancia externa |
-| **Correcciones** | Mover lecturas si un sensor se vinculó al activo equivocado. Ver de qué bytes sale una cifra |
+| **Devices** | Codec 8, humidity, battery, door (magnet) and movement. Sensor registration that does not close without a real reading. An IMEI in two places raises a notice |
+| **Position** | A trailer without GPS takes the position of the GPS that hears its sensor, marked as derived |
+| **Notices** | Email with retries and no repeats. "No data" and grouping by cause |
+| **Accounts** | Second factor for administering and exporting. Screen to see and close sessions |
+| **Customer** | Registration with verified identity **before** activating the service ([legal detail](SECURITY.md#7-personal-data-and-obligations-in-algeria)) |
+| **Operations** | Second server, daily backup, rehearsed restore, external monitoring |
+| **Corrections** | Move readings if a sensor was linked to the wrong asset. See which bytes a figure comes from |
 
-**Está hecho cuando** pasan 30 días seguidos sin perder un dato confirmado, con una restauración ensayada y un usuario que atiende una alerta sin ayuda.
-
----
-
-## 5. Vendible
-
-Histórico con periodos, viajes, geocercas, informes PDF y Excel con los huecos a la vista, exportación para ARPCE y perfil farmacia (5 años de temperatura).
-
-**Está hecho cuando** un cliente que paga acepta el informe como prueba de lo que pasó.
+**Done when** 30 days in a row pass without losing an acknowledged datum, with a rehearsed restore and a user who handles an alert unaided.
 
 ---
 
-## 6. Fuera, hasta que alguien lo pague
+## 5. Sellable
 
-Vídeo y micrófono (**prohibidos** por el pliego argelino), corte de motor, app nativa, marca blanca, distribuidores activos, otros fabricantes de GPS, inteligencia artificial, más de un país.
+History with periods, trips, geofences, PDF and Excel reports with gaps visible, export for ARPCE and pharmacy profile (5 years of temperature).
 
-No se usa la etiqueta «EN 12830»: este sensor no la tiene demostrada.
+**Done when** a paying customer accepts the report as proof of what happened.
 
 ---
 
-## 7. Límites de calidad
+## 6. Out, until someone pays for it
 
-| Medida | Límite | Estado |
+Video and microphone (**prohibited** by the Algerian tender), engine cut-off, native app, white label, active distributors, other GPS manufacturers, artificial intelligence, more than one country.
+
+The label "EN 12830" is not used: this sensor does not have it demonstrated.
+
+---
+
+## 7. Quality limits
+
+| Measure | Limit | Status |
 |---|---|---|
-| Datos confirmados perdidos | 0 | Probado con simulador |
-| Datos de otra empresa visibles | 0 | Probado en la base |
-| Avisos falsos por una caída nuestra | 0 | Probado en el motor de reglas |
-| Lista visible a 1 Mbit/s | 3 s | Decidido sin probar |
-| Código inicial, sin mapa | 150 KB comprimidos | Decidido sin probar |
-| Puesta al día tras 2 h de corte | 15 min | Calculado hasta 5.600 equipos |
+| Acknowledged data lost | 0 | Tested with simulator |
+| Data from another company visible | 0 | Tested in the database |
+| False notices because of an outage of ours | 0 | Tested in the rules engine |
+| List visible at 1 Mbit/s | 3 s | Decided without testing |
+| Initial code, no map | 150 KB compressed | Decided without testing |
+| Catch-up after 2 h outage | 15 min | Calculated up to 5,600 devices |

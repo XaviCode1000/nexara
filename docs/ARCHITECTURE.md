@@ -1,367 +1,367 @@
-# Arquitectura
+# Architecture
 
-24 de diciembre de 2026 · Decisiones: [DECISIONS.md](DECISIONS.md) · Qué se construye y en qué orden: [PRD.md](PRD.md) y [BACKLOG.md](BACKLOG.md) · Resultados de las pruebas: [VERIFICACION.md](VERIFICACION.md)
+24 December 2026 · Decisions: [DECISIONS.md](DECISIONS.md) · What is built and in what order: [PRD.md](PRD.md) and [BACKLOG.md](BACKLOG.md) · Test results: [VERIFICATION.md](VERIFICATION.md)
 
-**La idea en una frase:** lo que dura es el dato crudo y los contratos; todo lo demás se cambia pieza a pieza sin tocar el núcleo.
+**The idea in one sentence:** what lasts is the raw data and the contracts; everything else changes piece by piece without touching the core.
 
-**[P]** = probado el 24-12-2026 con GPS simulado. **[D]** = decidido, sin probar. **[H]** = necesita el GPS real.
+**[P]** = tested on 24-12-2026 with a simulated GPS. **[D]** = decided, not tested. **[H]** = needs the real GPS.
 
-1. [Qué existe](#1-qué-existe-y-qué-no) · 2. [Recorrido](#2-el-recorrido-de-un-dato) · 3. [Piezas](#3-las-piezas) · 4. [Capacidad](#4-hasta-dónde-llega-un-solo-proceso) · 5. [Fallos](#5-qué-pasa-cuando-algo-falla) · 6. [Permisos](#6-permisos-sesión-y-diario) · 7. [Datos](#7-cuánto-vive-cada-dato) · 8. [Interfaz](#8-contratos-de-interfaz) · 9. [Idiomas](#9-fr-ar-en-y-horas) · 10. [Dependencias](#10-dependencias-y-publicación) · 11. [Hasta 2050](#11-de-2026-a-2050)
+1. [What exists and what does not](#1-what-exists-and-what-does-not) · 2. [The path of a datum](#2-the-path-of-a-datum) · 3. [The pieces](#3-the-pieces) · 4. [How far a single process goes](#4-how-far-a-single-process-goes) · 5. [What happens when something fails](#5-what-happens-when-something-fails) · 6. [Permissions, session and log](#6-permissions-session-and-log) · 7. [How long each datum lives](#7-how-long-each-datum-lives) · 8. [Interface contracts](#8-interface-contracts) · 9. [FR, AR, EN and times](#9-fr-ar-en-and-times) · 10. [Dependencies and publication](#10-dependencies-and-publication) · 11. [From 2026 to 2050](#11-from-2026-to-2050)
 
 ---
 
-## 1. Qué existe y qué no
+## 1. What exists and what does not
 
-| Existe y está probado | No existe todavía |
+| Exists and is tested | Does not exist yet |
 |---|---|
-| Recepción TCP con ACK solo tras guardar | API HTTP |
-| Decodificador de Codec 8 Extended | **Decodificador de Codec 8** (se guarda y confirma, no se interpreta) |
-| Crudo, histórico y estado actual en PostgreSQL | Proceso que ejecuta las reglas y guarda su estado |
-| Motor de reglas, como funciones puras | Envío real de avisos |
-| Permisos por fila, sesión y diario de accesos | Interfaz React (hay una maqueta HTML) |
-| Textos en FR, AR y EN | Mapa real, copias, segundo servidor, vigilancia |
+| TCP reception with ACK only after saving | HTTP API |
+| Codec 8 Extended decoder | **Codec 8 decoder** (saved and acknowledged, not interpreted) |
+| Raw, history and current state in PostgreSQL | Process that runs the rules and saves their state |
+| Rules engine, as pure functions | Real delivery of notices |
+| Row-level permissions, session and access log | React interface (there is an HTML mockup) |
+| Texts in FR, AR and EN | Real map, backups, second server, monitoring |
 
-**El GPS es simulado.** El código son contratos con pruebas, no un producto: [contratos/](../contratos/LEEME.md). Un comando lo repite todo en unos 2 minutos.
+**The GPS is simulated.** The code is contracts with tests, not a product: [contracts/](../contracts/README.md). One command repeats everything in about 2 minutes.
 
-**No existe ningún programa ejecutable** (`main`). Hoy solo hay paquetes, esquema y pruebas. El producto crece dentro de `contratos/go`, en subcarpetas `cmd/` (DL-32).
-
----
-
-## 2. El recorrido de un dato
-
-```
-GPS ──TCP──▶ Ingestión ──▶ paquete crudo ──▶ ACK al GPS
-                                 │ (después, sin prisa)
-                                 ▼
-                           Decodificador ──▶ registro único (sin duplicados)
-                                                 │
-                       ┌─────────────────────────┼──────────────────┐
-                       ▼                         ▼                  ▼
-                   histórico               estado actual       motor de reglas ──▶ aviso
-                       └────────────┬────────────┘
-                                    ▼
-                    permisos por fila + diario de lecturas
-                                    ▼
-                              API ──▶ interfaz FR/AR/EN
-```
-
-**Tres reglas que no se negocian**
-1. **El ACK sale solo después de guardar en disco.** El decodificador nunca lo bloquea.
-2. **El crudo no se modifica.** Si un decodificador tenía un fallo, se corrige y se vuelve a pasar.
-3. **El núcleo solo usa la librería estándar de Go.** Una prueba falla si alguien importa otra cosa.
-
-**Tres principios ante el fallo:** «no sé» nunca se convierte en «bien». Nada se descarta en silencio. Un fallo nuestro no se presenta como un fallo del cliente.
+**There is no executable program** (`main`). Today there are only packages, schema and tests. The product grows inside `contracts/go`, in `cmd/` subfolders (DL-32).
 
 ---
 
-## 3. Las piezas
+## 2. The path of a datum
 
-Cada pieza cumple un contrato ([ports.go](../contratos/go/ports.go), [esquema.sql](../contratos/sql/esquema.sql)) y se cambia sin tocar las demás. *Latente* = el contrato lo admite, pero no se construye.
+```
+GPS ──TCP──▶ Ingestion ──▶ raw packet ──▶ ACK to the GPS
+                                  │ (later, unhurried)
+                                  ▼
+                            Decoder ──▶ single record (no duplicates)
+                                                  │
+                        ┌─────────────────────────┼──────────────────┐
+                        ▼                         ▼                  ▼
+                    history                current state       rules engine ──▶ notice
+                        └────────────┬────────────┘
+                                     ▼
+                     row-level permissions + access log
+                                     ▼
+                               API ──▶ FR/AR/EN interface
+```
 
-| Pieza · contrato | Hito 1 y piloto | Latente | Qué justifica cambiar o escalar |
+**Three rules that are not negotiable**
+1. **The ACK leaves only after saving to disk.** The decoder never blocks it.
+2. **The raw data is not modified.** If a decoder had a bug, it is fixed and the data is run through again.
+3. **The core uses only the Go standard library.** A test fails if anyone imports anything else.
+
+**Three principles in the face of failure:** "I don't know" never becomes "fine". Nothing is discarded silently. One of our failures is not presented as the customer's failure.
+
+---
+
+## 3. The pieces
+
+Each piece fulfils a contract ([ports.go](../contracts/go/ports.go), [schema.sql](../contracts/sql/schema.sql)) and can be changed without touching the others. *Latent* = the contract allows it, but it is not built.
+
+| Piece · contract | Milestone 1 and pilot | Latent | What justifies changing or scaling it |
 |---|---|---|---|
-| **Ingestión** · `RawStore`, `DeviceRegistry` | Un proceso Go, TCP. Codec 8 y 8E se guardan y confirman | UDP, MQTT, TLS, varios nodos | ACK p99 > 2 s durante 10 min, o un cliente con equipos que no hablan TCP |
-| **Decodificador** · `Decoder` | Teltonika 8E; Codec 8, en el piloto | Otros fabricantes, Codec 12/13/14/16 | Primer contrato con otro GPS. Añadir procesos si la puesta al día tras 2 h de corte pasa de 15 min |
-| **Crudo** · `seg.paquete_crudo` | PostgreSQL, 90 días, partición mensual | Archivo barato en ficheros | Crudo > 40 % del disco |
-| **Histórico** · `TelemetryStore` | PostgreSQL con particiones mensuales | Resúmenes por hora, ClickHouse | > 500 GB en uso, o p95 de «24 h de un sensor» > 500 ms |
-| **Estado actual** · `estado_lectura`, `estado_posicion` | Una fila por sensor y por activo | Caché en memoria | p95 del mapa > 300 ms con índices revisados |
-| **Reglas** · `Rule.Step`, `Tick`, `Replay` | Rango y tardío; «sin datos», en el piloto | Puerta, geocercas, combinadas | Retraso p95 > 30 s. **Se reparte por sensor; no se reescribe** |
-| **Avisos** · `Notifier` | Aviso en la app; correo, en el piloto. Cola en PostgreSQL | SMS, WhatsApp, webhook firmado | > 1 % sin entregar en 10 min |
-| **Cola** · tabla con `SKIP LOCKED` | La misma base | NATS JetStream | Más de un nodo de ingestión |
-| **Permisos** · `AssetReader`, RLS | Plataforma → cliente, y entre empresas | Distribuidor y subdistribuidor, **escritos y apagados** | Primer distribuidor firmado |
-| **Diario** · `seg.acceso` | Cada consulta de histórico; mapa en vivo cada 5 min | Copia externa firmada | Exigencia de un cliente o del regulador |
-| **Mapa** · `MapSource` | MapLibre y PMTiles en servidor propio | Rutas, tráfico, satélite | Un cliente paga por direcciones exactas o tráfico |
-| **Interfaz** · [JSON de `live`](../contratos/ui/live.ejemplo.json) | React + TanStack, adaptada a móvil | App nativa | > 30 % de usuarios diarios pierden avisos por no tener app |
-| **Idiomas** · [mensajes.json](../contratos/ui/mensajes.json) | FR, AR, EN | Otros | Un país nuevo |
+| **Ingestion** · `RawStore`, `DeviceRegistry` | One Go process, TCP. Codec 8 and 8E are saved and acknowledged | UDP, MQTT, TLS, several nodes | ACK p99 > 2 s for 10 min, or a customer with devices that do not speak TCP |
+| **Decoder** · `Decoder` | Teltonika 8E; Codec 8, in the pilot | Other manufacturers, Codec 12/13/14/16 | First contract with another GPS. Add processes if catching up after a 2 h outage takes more than 15 min |
+| **Raw data** · `security.raw_packet` | PostgreSQL, 90 days, monthly partition | Cheap file archive | Raw > 40 % of the disk |
+| **History** · `TelemetryStore` | PostgreSQL with monthly partitions | Hourly summaries, ClickHouse | > 500 GB in use, or p95 of "24 h of one sensor" > 500 ms |
+| **Current state** · `reading_state`, `position_state` | One row per sensor and per asset | In-memory cache | Map p95 > 300 ms with reviewed indexes |
+| **Rules** · `Rule.Step`, `Tick`, `Replay` | Range and late; "no data", in the pilot | Door, geofences, combined | p95 delay > 30 s. **Split by sensor; do not rewrite** |
+| **Notices** · `Notifier` | Notice in the app; email, in the pilot. Queue in PostgreSQL | SMS, WhatsApp, signed webhook | > 1 % undelivered in 10 min |
+| **Queue** · table with `SKIP LOCKED` | The same database | NATS JetStream | More than one ingestion node |
+| **Permissions** · `AssetReader`, RLS | Platform → customer, and between companies | Distributor and subdistributor, **written and switched off** | First signed distributor |
+| **Log** · `security.access_log` | Every history query; live map every 5 min | Signed external copy | A customer or regulator requirement |
+| **Map** · `MapSource` | MapLibre and PMTiles on our own server | Routes, traffic, satellite | A customer pays for exact addresses or traffic |
+| **Interface** · [`live` JSON](../contracts/ui/live.example.json) | React + TanStack, adapted to mobile | Native app | > 30 % of daily users miss notices because they have no app |
+| **Languages** · [messages.json](../contracts/ui/messages.json) | FR, AR, EN | Others | A new country |
 
-Los umbrales son propuestas mías, no medidas de clientes. Se ajustan en el piloto.
+The thresholds are my proposals, not measurements of customers. They are adjusted in the pilot.
 
-**No se construye ahora:** microservicios, Kafka, Kubernetes, ClickHouse, app nativa, multirregión, IA ni marca blanca. Añaden operación diaria sin resolver un problema del primer cliente.
+**Not built now:** microservices, Kafka, Kubernetes, ClickHouse, native app, multi-region, AI or white label. They add daily operation without solving a problem of the first customer.
 
 ---
 
-## 4. Hasta dónde llega un solo proceso
+## 4. How far a single process goes
 
-Medido el 24-12-2026 en 2 CPU, 2 GB y disco local, PostgreSQL 18.7, con un sensor por trama [P]. Tres pasadas.
+Measured on 24-12-2026 on 2 CPU, 2 GB and local disk, PostgreSQL 18.7, with one sensor per frame [P]. Three passes.
 
-| Medida | Resultado |
+| Measure | Result |
 |---|---|
-| Guardar crudo | 28.994–31.687 registros/s |
-| Decodificar, un proceso | 1.694–1.836 registros/s |
-| Con dos | 3.105–3.365 registros/s |
-| Con cuatro | 3.623–3.819 registros/s: las 2 CPU están llenas |
+| Saving raw | 28,994–31,687 records/s |
+| Decoding, one process | 1,694–1,836 records/s |
+| With two | 3,105–3,365 records/s |
+| With four | 3,623–3,819 records/s: the 2 CPUs are full |
 
-El límite es **recuperarse de un corte**, no el día a día. Cálculo con un registro cada 30 s, 2 h de corte, 1.700/s con un decodificador y 3.200/s con dos:
+The limit is **recovering from an outage**, not day to day. Calculation with one record every 30 s, 2 h outage, 1,700/s with one decoder and 3,200/s with two:
 
-| Equipos | Carga normal | Puesta al día con uno | Con dos |
+| Devices | Normal load | Catch-up with one | With two |
 |---:|---:|---:|---:|
-| 1.000 | 33/s | 2,4 min | 1,3 min |
-| 5.600 | 187/s | **15 min: añadir el segundo** | 7,4 min |
-| 10.600 | 353/s | 31 min | **15 min: más CPU o escritura por lotes** |
+| 1,000 | 33/s | 2.4 min | 1.3 min |
+| 5,600 | 187/s | **15 min: add the second one** | 7.4 min |
+| 10,600 | 353/s | 31 min | **15 min: more CPU or batched writes** |
 
-- Con varios decodificadores el resultado es idéntico: nada perdido ni repetido [P].
-- **Sin medir:** tramas con cuatro sensores, que irán más lentas.
-- **Transacciones largas:** pueden hinchar la tabla de la cola ([Brandur](https://brandur.org/postgres-queues)). Con una abierta 25 s medí 925 y 1.624/s, contra 1.468 y 1.551/s sin ella: **no concluyente** a esta escala. Regla: ninguna transacción de más de 30 s contra la base principal.
-
----
-
-## 5. Qué pasa cuando algo falla
-
-### Datos sin conexión o fuera de orden
-
-| Situación | Regla | Estado |
-|---|---|---|
-| Llegan 2 h de datos juntos | Se guardan con su hora de medición y su hora de llegada | [P] |
-| Un dato viejo llega después de uno nuevo | Entra en el histórico. **No cambia el estado actual** | [P] |
-| En esas 2 h hubo una rotura de frío | Incidente «detectado después», con inicio y fin reales. Un solo aviso | [P] |
-| Hueco sin mediciones | No cuenta como tiempo dentro ni fuera de rango | [P] |
-| Registro repetido | Se reconoce por equipo, hora y huella. Se confirma y no se duplica | [P] |
-| Hora adelantada más de 5 min, o de hace más de 180 días | Cuarentena: ni estado, ni histórico visible, ni alertas | [P] |
-
-El tope de 180 días sale de la memoria declarada de un FMC130: unos 146 días a un registro cada 30 s.
-
-### Sensores Bluetooth
-
-| Situación | Regla | Estado |
-|---|---|---|
-| Dos GPS oyen el mismo sensor | Dos lecturas con su GPS de origen y **un solo estado**, el más reciente | [P] |
-| Se cambia el sensor de una ranura | Cada lectura va al sensor vinculado **a esa hora** | [P] |
-| Dos sensores en la misma ranura a la vez | La base lo rechaza | [P] |
-| Sensor instalado y sin registrar | Se apunta en `seg.sin_vinculo`. Al registrarlo **se recupera desde el crudo, si no han pasado 90 días** | [P] |
-| Error del sensor (25000/25001) | Se conserva la última lectura válida **con su hora**; empieza a contar «sin datos» | [P] |
-| La ranura del GPS no coincide con la registrada | Se lee la configuración real al instalar y cada mes | [H] |
-
-**Límite:** en modo MAC la trama trae la ranura (1 a 4), no la MAC. Si alguien reconfigura el GPS a mano, los datos no lo delatan. Por eso existe la columna `verificada`.
-
-### GPS, red y servidor
-
-| Situación | Regla | Estado |
-|---|---|---|
-| El GPS manda un byte `0xFF` entre tramas (*Network ping*) | Se ignora, hasta 64 seguidos. Antes rompía la trama siguiente y se perdía la conexión | [P] |
-| No existe la partición del mes | Sin ACK y sin guardar. Se recupera al crearla | [P] |
-| IMEI no registrado | Responde `0x00`, apunta el intento y no guarda telemetría | [P] |
-| Base caída | **Silencio.** «No lo sé» no es «no te conozco» | [P] |
-| La base rechaza la escritura | Sin ACK; el GPS conserva el dato | [P] |
-| Corte brusco con 60 equipos | 2.400 confirmados = 2.400 guardados | [P] |
-| Trama corrupta | Sin ACK. A la tercera seguida, cierre | [P] el ACK |
-| Formato desconocido con CRC correcto | Se guarda y se confirma, para decodificarlo más adelante | [P] |
-| Caída nuestra de 40 min con 1.000 equipos | **0** avisos de desconexión; sin esta regla, 1.000 falsos | [P] |
-| El GPS reenvía si no recibe ACK, con los mismos bytes | **Es un supuesto (S-06). Todo lo anterior depende de él** | [H] |
-
-### Dos servidores desde el primer cliente [D]
-
-El ACK borra el dato del GPS. Si después se rompe el único disco, ese dato no existe en ningún sitio.
-
-- Copia continua y **asíncrona** al segundo servidor, los dos en Argelia. Un segundo servidor caído no detiene los ACK.
-- **Precio:** si el primero se pierde del todo, faltan los últimos segundos ya confirmados. Alarma si el retraso supera 60 s.
-- El segundo no toma el mando solo: lo decide una persona. Dos servidores activos a la vez es peor que unos minutos de parada, porque el GPS guarda mientras tanto.
-- La réplica **no sustituye a la copia de seguridad**: un borrado por error también se replica. Copia diaria aparte, y restauración ensayada cada mes.
-
-**El IMEI no es una contraseña.** Está impreso en la etiqueta, y con solo conocerlo se puede guardar una posición falsa [P]. **Falta construir** (H1-07): límite de conexiones por IP e IMEI, y aviso si el mismo IMEI aparece en dos sitios. La solución fuerte es TLS o una red privada de la operadora [H].
+- With several decoders the result is identical: nothing lost or repeated [P].
+- **Not measured:** frames with four sensors, which will be slower.
+- **Long transactions:** they can bloat the queue table ([Brandur](https://brandur.org/postgres-queues)). With one open for 25 s I measured 925 and 1,624/s, against 1,468 and 1,551/s without it: **not conclusive** at this scale. Rule: no transaction longer than 30 s against the primary database.
 
 ---
 
-## 6. Permisos, sesión y diario
+## 5. What happens when something fails
 
-Todo lo impone la base de datos, así que un error en la API no puede saltárselo. **67 de 67 pruebas** ([prueba](../contratos/sql/prueba_permisos.py)).
+### Data offline or out of order
 
-| Regla | Detalle |
+| Situation | Rule | Status |
+|---|---|---|
+| 2 h of data arrive together | Saved with their measurement time and arrival time | [P] |
+| An old datum arrives after a newer one | Enters history. **Does not change current state** | [P] |
+| During those 2 h there was a cold break | "Detected later" incident, with real start and end. A single notice | [P] |
+| Gap without measurements | Does not count as time inside or outside range | [P] |
+| Repeated record | Recognised by device, time and fingerprint. Acknowledged and not duplicated | [P] |
+| Time ahead by more than 5 min, or from more than 180 days ago | Quarantine: no state, no visible history, no alerts | [P] |
+
+The 180-day cap comes from the declared memory of an FMC130: about 146 days at one record every 30 s.
+
+### Bluetooth sensors
+
+| Situation | Rule | Status |
+|---|---|---|
+| Two GPS devices hear the same sensor | Two readings with their source GPS and **a single state**, the most recent | [P] |
+| The sensor is moved from one slot | Each reading goes to the sensor linked **at that time** | [P] |
+| Two sensors in the same slot at once | The database rejects it | [P] |
+| Sensor installed and not registered | Recorded in `security.unlinked_slot`. On registering it **it is recovered from the raw data, if 90 days have not passed** | [P] |
+| Sensor error (25000/25001) | The last valid reading is kept **with its time**; the "no data" clock starts | [P] |
+| The GPS slot does not match the registered one | The real configuration is read at installation and every month | [H] |
+
+**Limit:** in MAC mode the frame carries the slot (1 to 4), not the MAC. If someone reconfigures the GPS by hand, the data does not reveal it. That is why the `verified_at` column exists.
+
+### GPS, network and server
+
+| Situation | Rule | Status |
+|---|---|---|
+| The GPS sends a `0xFF` byte between frames (*Network ping*) | Ignored, up to 64 in a row. It used to break the next frame and lose the connection | [P] |
+| The month's partition does not exist | No ACK and no save. It recovers once created | [P] |
+| IMEI not registered | Replies `0x00`, records the attempt and stores no telemetry | [P] |
+| Database down | **Silence.** "I don't know" is not "I don't recognise you" | [P] |
+| The database rejects the write | No ACK; the GPS keeps the datum | [P] |
+| Sudden cut with 60 devices | 2,400 acknowledged = 2,400 saved | [P] |
+| Corrupt frame | No ACK. On the third in a row, close | [P] the ACK |
+| Unknown format with a valid CRC | Saved and acknowledged, to decode it later | [P] |
+| Our 40 min outage with 1,000 devices | **0** disconnection notices; without this rule, 1,000 false ones | [P] |
+| The GPS resends if it gets no ACK, with the same bytes | **It is an assumption (S-06). Everything above depends on it** | [H] |
+
+### Two servers from the first customer [D]
+
+The ACK erases the datum from the GPS. If the only disk breaks afterwards, that datum exists nowhere.
+
+- Continuous and **asynchronous** copy to the second server, both in Algeria. A second server that is down does not stop ACKs.
+- **Price:** if the first is lost entirely, the last few seconds already acknowledged are missing. Alarm if the delay exceeds 60 s.
+- The second does not take over by itself: a person decides. Two active servers at once is worse than a few minutes of downtime, because the GPS keeps storing in the meantime.
+- The replica **does not replace the backup**: an accidental deletion is replicated too. Separate daily backup, and a restore rehearsed every month.
+
+**The IMEI is not a password.** It is printed on the label, and merely knowing it allows storing a false position [P]. **Still to be built** (H1-07): connection limit per IP and per IMEI, and a notice if the same IMEI appears in two places. The strong solution is TLS or a private carrier network [H].
+
+---
+
+## 6. Permissions, session and log
+
+Everything is enforced by the database, so a bug in the API cannot bypass it. **67 of 67 tests** ([test](../contracts/sql/test_permissions.py)).
+
+| Rule | Detail |
 |---|---|
-| Sin declarar quién, qué y para qué | **0 filas** |
-| Jerarquía | Plataforma → distribuidor → subdistribuidor → cliente. En la v1 solo actúan plataforma y cliente; el interruptor está apagado y cambiarlo no migra datos |
-| Ver hacia abajo | No permite escribir hacia abajo |
-| Entre empresas | Permiso por activo y por tipo de dato. El dueño del remolque ve la temperatura; la posición, solo si el dueño del camión la concede |
-| **Sesión** | 30 días **sin uso** por dispositivo; usarla la renueva. Revocarla corta también lo ya abierto |
-| **Doble factor** | Solo para administrar (incluye conceder permisos) y exportar. Vale 12 h |
-| Diario | Una fila por consulta de histórico; mapa en vivo, una cada 5 min. Nadie lo modifica, ni el dueño de las tablas |
-| Soporte | Exige escribir un motivo |
-| Quitar a alguien de la organización, o desactivarlo | Corta también lo que ya tenía abierto |
-| Conceder y revocar | Conceder exige administrar y segundo factor. **Una revocación no se deshace**: hay que volver a conceder |
-| Particiones y funciones nuevas | Nacen cerradas: RLS sin políticas en cada partición, y ninguna función se puede ejecutar sin permiso explícito |
+| Without declaring who, what and why | **0 rows** |
+| Hierarchy | Platform → distributor → subdistributor → customer. In v1 only platform and customer act; the switch is off and toggling it migrates no data |
+| Seeing downwards | Does not allow writing downwards |
+| Between companies | Permission per asset and per data kind. The trailer owner sees temperature; position, only if the truck owner grants it |
+| **Session** | 30 days **without use** per device; using it renews it. Revoking it also cuts what is already open |
+| **Second factor** | Only for administration (including granting permissions) and export. Valid for 12 h |
+| Log | One row per history query; live map, one every 5 min. Nobody modifies it, not even the owner of the tables |
+| Support | Requires writing a reason |
+| Removing someone from the organization, or disabling them | Also cuts what they already had open |
+| Granting and revoking | Granting requires administration and a second factor. **A revocation cannot be undone**: it has to be granted again |
+| Partitions and new functions | Born closed: RLS with no policies on every partition, and no function can be executed without explicit permission |
 
-Leer 1.000 lecturas pasa de 1,5–1,8 ms a 2,5–3,6 ms (p50, tres medidas). El diario ocupa entre 659 y 847 bytes por fila: con el mapa abierto 8 h al día, unos 63–81 KB por usuario.
+Reading 1,000 readings goes from 1.5–1.8 ms to 2.5–3.6 ms (p50, three measurements). The log takes between 659 and 847 bytes per row: with the map open 8 h a day, about 63–81 KB per user.
 
-**Límites conocidos**
-- Un superusuario de PostgreSQL sí puede alterar el diario. Nadie debe usar esa cuenta a diario.
-- La acción es texto libre: `seg.abrir` acepta una inventada (H1-04).
-- Un permiso entre empresas deja ver también lo anterior a su fecha de inicio. Decisión pendiente: [PREGUNTAS.md](PREGUNTAS.md).
-
----
-
-## 7. Cuánto vive cada dato
-
-| Dato | Plazo inicial | Nota |
-|---|---|---|
-| **Crudo** | 90 días | Se borra por meses completos: en la práctica, entre 90 y 121. **Un mes con paquetes sin decodificar o con error no se borra solo** y avisa [P] |
-| Clave contra duplicados | 7 meses | Más que el crudo, a propósito: un GPS puede reenviar datos de hace 146 días |
-| Posiciones | 12 meses | Por organización |
-| Temperatura | 12 meses; **5 años en farmacia** | Interpretación de la norma, por confirmar |
-| Diario de accesos | 1 año como mínimo | Exigido por el pliego |
-
-**Consecuencia que conviene tener presente:** a partir de los 90 días ya no se puede corregir un dato mal decodificado ni recuperar un sensor sin registrar. Por eso ambas cosas deben avisar en días, no en meses.
-
-**Tarea diaria, imprescindible:** `seg.asegurar_particiones(hoy)` crea las del mes en curso y los 2 siguientes. **Sin partición no se guarda, y sin guardar no hay ACK**: la ingestión se para entera. El esquema anterior las traía escritas hasta diciembre de 2026 y se habría detenido el 1-1-2027 ([prueba](VERIFICACION.md)). Falta el proceso que la llame (H1-08).
+**Known limits**
+- A PostgreSQL superuser can alter the log. Nobody should use that account day to day.
+- The action is free text: `security.open_request` accepts an invented one (H1-04).
+- A cross-company permission also shows data from before its start date. Pending decision: [QUESTIONS.md](QUESTIONS.md).
 
 ---
 
-## 8. Contratos de interfaz
+## 7. How long each datum lives
 
-Maqueta sin servidor: [maqueta.html](../contratos/ui/maqueta.html). Los datos son inventados y el mapa es un dibujo.
-
-### Flujos antes que pantallas
-
-| Pregunta del usuario | Camino | Listo cuando |
+| Datum | Initial term | Note |
 |---|---|---|
-| ¿Dónde está y a cuánto está? | Abrir → lista | 0 toques para ver la temperatura; 1 para el detalle |
-| Me han avisado, ¿qué hago? | Aviso → ficha → «Me ocupo» o «Silencio 1 h» | 2 toques desde el aviso |
-| No llega un dato, ¿de quién es el fallo? | Desconexiones | La causa se lee sin llamar a soporte |
-| ¿Puedo demostrar qué pasó? | Ficha → periodo → descargar *(sin maqueta)* | El informe muestra también los huecos |
-| He montado un sensor, ¿funciona? | Activo → añadir sensor *(sin maqueta)* | No se cierra el alta sin una lectura real |
+| **Raw data** | 90 days | Deleted by complete months: in practice, between 90 and 121. **A month with undecoded or errored packets is not deleted automatically** and raises a notice [P] |
+| Deduplication key | 7 months | Longer than the raw data, on purpose: a GPS can resend data from 146 days ago |
+| Positions | 12 months | Per organization |
+| Temperature | 12 months; **5 years in pharmacy** | Interpretation of the regulation, to be confirmed |
+| Access log | 1 year minimum | Required by the tender specification |
 
-### Frescura por sensor
+**A consequence worth keeping in mind:** after 90 days it is no longer possible to correct badly decoded data or recover an unregistered sensor. That is why both must warn in days, not months.
 
-Cada dato llega con `observed_at`, `received_at`, `fresh_until` y `lost_at`. **El servidor decide los umbrales; la pantalla solo compara horas.**
+**Daily task, essential:** `security.ensure_partitions(today)` creates the current month's partitions and the next 2. **Without a partition nothing is saved, and without saving there is no ACK**: ingestion stops entirely. The previous schema had them written up to December 2026 and would have stopped on 1-1-2027 ([test](VERIFICATION.md)). The process that calls it is missing (H1-08).
 
-| Estado | Cuándo | Qué se ve |
+---
+
+## 8. Interface contracts
+
+Mockup without a server: [mockup.html](../contracts/ui/mockup.html). The data is made up and the map is a drawing.
+
+### Flows before screens
+
+| User question | Path | Done when |
 |---|---|---|
-| **Al día** | Hasta 2 veces la cadencia (60 s si mide cada 30 s) | Valor, `●` |
-| **Con retraso** | Hasta 5 min o 3 cadencias, lo que sea mayor | Valor y hora, `◐` |
-| **Sin datos** | A partir de ahí | **«—» en lugar del valor**; debajo, el último válido con su hora, `○` |
-| **Nunca recibido** | Sin ninguna lectura | «—», sin hora inventada |
+| Where is it and how warm is it? | Open → list | 0 taps to see the temperature; 1 for the detail |
+| I have been notified, what do I do? | Notice → card → "I'm on it" or "Silence for 1 h" | 2 taps from the notice |
+| Data is not arriving, whose fault is it? | Disconnections | The cause can be read without calling support |
+| Can I prove what happened? | Card → period → download *(no mockup)* | The report also shows the gaps |
+| I installed a sensor, does it work? | Asset → add sensor *(no mockup)* | The registration does not close without a real reading |
 
-- Cada sensor tiene la suya. No existe una «última conexión» que los cubra a todos.
-- El dato envejece aunque el móvil no tenga red: hora del servidor más el reloj interno, nunca la hora del teléfono.
-- La hora es la del GPS, porque el EYE no envía la suya. La ficha lo dice.
-- El estado nunca depende solo del color.
+### Freshness per sensor
 
-### Mapa y ficha
+Each datum arrives with `observed_at`, `received_at`, `fresh_until` and `lost_at`. **The server sets the thresholds; the screen only compares times.**
 
-- **La lista aparece primero y funciona sin mapa.**
-- Actualizar no mueve el mapa, ni el zoom, ni la selección. Si un filtro oculta activos, se lee «42 de 50».
-- Sin permiso de posición no hay marcador, y la ficha dice quién no la comparte. La temperatura sigue visible.
-- Un grupo de marcadores toma **el peor estado** que contiene *(sin maqueta)*.
-- Orden de la ficha: nombre y matrícula → estado del GPS → alerta abierta → sensores, uno a uno.
-
-### Alertas sin exceso
-
-| Regla | Valor aceptado | Prueba |
+| State | When | What is shown |
 |---|---|---|
-| Tiempo fuera antes de avisar | **10 min** | Puerta abierta 3 min: 0 avisos |
-| Tiempo dentro antes de cerrar | **10 min** | Excursión de 3 h: 360 lecturas fuera, **2 avisos** |
-| Margen para volver | **0,5 °C** | Oscilación de 4 h: 16 avisos sin margen, **1 con él** |
-| Causa común | Agrupados | 126 señales, **2 mensajes** |
-| Silencio | 1 h | Retiene el envío; **la detección sigue** |
+| **Up to date** | Up to 2 times the cadence (60 s if it measures every 30 s) | Value, `●` |
+| **Delayed** | Up to 5 min or 3 cadences, whichever is greater | Value and time, `◐` |
+| **No data** | From then on | **"—" instead of the value**; below, the last valid one with its time, `○` |
+| **Never received** | No reading at all | "—", no invented time |
 
-Tres grupos: **en curso**, **detectadas después** y **terminadas**. «Me ocupo» guarda quién y cuándo, pero no cierra la alerta: solo la cierra la temperatura.
+- Each sensor has its own. There is no "last connection" that covers them all.
+- The datum ages even when the phone has no network: server time plus the internal clock, never the phone's time.
+- The time is the GPS's, because the EYE does not send its own. The card says so.
+- The state never depends on colour alone.
 
-### Desconexiones: una sola causa
+### Map and card
 
-Se busca en este orden y se muestra la primera que se cumple.
+- **The list appears first and works without a map.**
+- Refreshing does not move the map, zoom or selection. If a filter hides assets, it reads "42 of 50".
+- Without position permission there is no marker, and the card says who does not share it. Temperature remains visible.
+- A marker group takes **the worst state** it contains *(no mockup)*.
+- Card order: name and plate → GPS status → open alert → sensors, one by one.
 
-| Causa | Texto | A quién se avisa |
+### Alerts without excess
+
+| Rule | Accepted value | Test |
 |---|---|---|
-| 1. Nuestra plataforma | «Problema de nuestro lado desde las 11:21» | A nosotros. **Nunca a clientes** |
-| 2. El teléfono sin red | «Está sin conexión. Datos de las 11:30» | A nadie |
-| 3. El GPS no responde | «GPS sin señal desde las 09:12. Sus sensores también» | Un aviso por GPS, no uno por sensor |
-| 4. Error del sensor | «Error del sensor. Última lectura válida…» | Cliente, si supera el tiempo sin datos |
-| 5. Sensor no oído | «Sensor no detectado. El GPS sí responde» | Ídem |
-| 6. Reloj del GPS incorrecto | «Datos apartados» | A nosotros |
+| Time outside before notifying | **10 min** | Door open 3 min: 0 notices |
+| Time inside before closing | **10 min** | 3 h excursion: 360 readings outside, **2 notices** |
+| Margin to return | **0.5 °C** | 4 h oscillation: 16 notices without margin, **1 with it** |
+| Common cause | Grouped | 126 signals, **2 messages** |
+| Silence | 1 h | Holds delivery; **detection continues** |
 
-### Presupuesto para mala cobertura
+Three groups: **open now**, **detected later** and **closed**. "I'm on it" saves who and when, but does not close the alert: only temperature closes it.
 
-| Medida | Límite propuesto |
+### Disconnections: a single cause
+
+It is searched in this order and the first one that holds is shown.
+
+| Cause | Text | Who is notified |
+|---|---|---|
+| 1. Our platform | "The problem is on our side since 11:21" | Us. **Never customers** |
+| 2. The phone has no network | "You are offline. Data from 11:30" | Nobody |
+| 3. The GPS does not respond | "GPS silent since 09:12. So are its sensors" | One notice per GPS, not one per sensor |
+| 4. Sensor error | "Sensor error. Last valid value…" | Customer, if it exceeds the time without data |
+| 5. Sensor not heard | "Sensor not heard. The GPS is responding" | Same |
+| 6. Wrong GPS clock | "Data set aside" | Us |
+
+### Budget for poor coverage
+
+| Measure | Proposed limit |
 |---|---|
-| Lista visible a 1 Mbit/s | 3 s |
-| Código inicial, sin mapa | 150 KB comprimidos |
-| Mapa, cargado aparte | 465 KB (MapLibre 6.22.0): unos 3,7 s a 1 Mbit/s |
-| Actualización en vivo | Cada 15 s y solo cambios. Con la pestaña oculta, se detiene |
-| Botones | 40 px de alto como mínimo |
+| List visible at 1 Mbit/s | 3 s |
+| Initial code, no map | 150 KB compressed |
+| Map, loaded separately | 465 KB (MapLibre 6.22.0): about 3.7 s at 1 Mbit/s |
+| Live update | Every 15 s and only changes. With the tab hidden, it stops |
+| Buttons | 40 px high minimum |
 
 ---
 
-## 9. FR, AR, EN y horas
+## 9. FR, AR, EN and times
 
-Sin aislar, **7 de 8 textos de prueba se desordenan** en árabe: «2–8 °C» se lee «C° 8–2». Con aislamiento, ninguno [P].
+Without isolation, **7 of 8 test texts get out of order** in Arabic: "2–8 °C" reads "C° 8–2". With isolation, none [P].
 
-| # | Regla | Cómo se comprueba |
+| # | Rule | How it is checked |
 |---:|---|---|
-| 1 | `lang` y `dir` van en `<html>` y cambian juntos | 36 capturas |
-| 2 | **Toda variable va aislada:** `<bdi dir="ltr">` para cifras, horas, rangos y matrículas; `<bdi>` para nombres | Falla si hay una cifra fuera |
-| 3 | En correo, SMS y notificaciones: U+2066 o U+2068, y U+2069 al cerrar | [verificar_textos.mjs](../contratos/ui/verificar_textos.mjs) |
-| 4 | Nadie escribe esos controles a mano en una traducción | Ídem |
-| 5 | Solo propiedades lógicas de CSS (`inline-start`), salvo la posición en el mapa | Revisión automática |
-| 6 | **El mapa no se refleja.** La flecha de «volver», sí | Captura |
-| 7 | **Frases completas, nunca trozos pegados.** El árabe tiene seis plurales | Falta un plural = fallo |
-| 8 | Cifras 0–9 forzadas (`numberingSystem: 'latn'`). `ar-MR` y `ar-EG` dan otras por defecto | Ídem |
-| 9 | Hora de 24 h forzada (`hourCycle: 'h23'`). `fr-DZ` y `fr-TN` dan 12 h por defecto | Ídem |
-| 10 | Rangos negativos con puntos: «-25…-15 °C» | Captura |
-| 11 | **El desfase horario lo manda el servidor** (`time_zone` en el JSON), no el teléfono | Ídem |
-| 12 | Etiquetas del mapa: `name:ar`, luego `name:fr`, luego `name`. [MapLibre](https://github.com/maplibre/maplibre-gl-js/blob/main/CHANGELOG.md) dibuja árabe sin plugin desde la 6.9.0 | **Falta probarlo** |
+| 1 | `lang` and `dir` go in `<html>` and change together | 36 screenshots |
+| 2 | **Every variable is isolated:** `<bdi dir="ltr">` for figures, times, ranges and plates; `<bdi>` for names | Fails if a figure is left outside |
+| 3 | In email, SMS and notifications: U+2066 or U+2068, and U+2069 on closing | [verify_texts.mjs](../contracts/ui/verify_texts.mjs) |
+| 4 | Nobody types those controls by hand in a translation | Same |
+| 5 | Only logical CSS properties (`inline-start`), except map position | Automatic review |
+| 6 | **The map is not mirrored.** The "back" arrow is | Screenshot |
+| 7 | **Complete sentences, never glued fragments.** Arabic has six plurals | A missing plural = failure |
+| 8 | Forced 0–9 figures (`numberingSystem: 'latn'`). `ar-MR` and `ar-EG` give others by default | Same |
+| 9 | Forced 24 h time (`hourCycle: 'h23'`). `fr-DZ` and `fr-TN` give 12 h by default | Same |
+| 10 | Negative ranges with dots: "-25…-15 °C" | Screenshot |
+| 11 | **The server sets the time offset** (`time_zone` in the JSON), not the phone | Same |
+| 12 | Map labels: `name:ar`, then `name:fr`, then `name`. [MapLibre](https://github.com/maplibre/maplibre-gl-js/blob/main/CHANGELOG.md) draws Arabic without a plugin since 6.9.0 | **Still to be tested** |
 
-**Sobre la regla 11.** Marruecos pasó a UTC+0 permanente el 20-9-2026 ([IANA](https://data.iana.org/time-zones/tzdb/NEWS)). Un Node con la base horaria antigua todavía le suma una hora. En un historial de temperatura, eso es un dato falso.
+**About rule 11.** Morocco moved to permanent UTC+0 on 20-9-2026 ([IANA](https://data.iana.org/time-zones/tzdb/NEWS)). A Node with the old time database still adds an hour. In a temperature history, that is a false datum.
 
-**Sin comprobar**
-- `<bdi>` en Chrome, Safari y Firefox. Obscura lo ignora, así que las capturas usan controles Unicode.
-- El árabe lo he escrito yo: necesita revisión nativa.
-- Lector de pantalla, teclado y contraste. Ningún usuario real ha visto la maqueta.
+**Not checked**
+- `<bdi>` in Chrome, Safari and Firefox. Obscura ignores it, so the screenshots use Unicode controls.
+- I wrote the Arabic myself: it needs native review.
+- Screen reader, keyboard and contrast. No real user has seen the mockup.
 
 ---
 
-## 10. Dependencias y publicación
+## 10. Dependencies and publication
 
-Caso de referencia: [TanStack, 2026](https://tanstack.com/blog/npm-supply-chain-compromise-postmortem) ([aviso](https://github.com/advisories/GHSA-g7cv-rxg3-hmpx)). Los paquetes maliciosos salieron del propio flujo de publicación del proyecto. **Una procedencia válida no basta; esperar unos días sí ayuda.**
+Reference case: [TanStack, 2026](https://tanstack.com/blog/npm-supply-chain-compromise-postmortem) ([advisory](https://github.com/advisories/GHSA-g7cv-rxg3-hmpx)). The malicious packages came from the project's own publishing pipeline. **A valid provenance is not enough; waiting a few days does help.**
 
-| Regla | pnpm | Go | Python (`uv`) |
+| Rule | pnpm | Go | Python (`uv`) |
 |---|---|---|---|
-| Versión exacta y archivo de bloqueo | `saveExact`, `pnpm install --frozen-lockfile` | `go.mod`, `go.sum` | PEP 723 en cada script, versión exacta; **sin `uv.lock`** |
-| Hash de cada paquete | `resolution.integrity` sha512 en `pnpm-lock.yaml` | `go mod verify` | **Sin hashes: hueco conocido** |
-| Espera de 7 días | `minimumReleaseAge: 10080` + [verificar.py](../contratos/suministro/verificar.py) | [verificar.py](../contratos/suministro/verificar.py) | `UV_EXCLUDE_NEWER=7 days` en `mise.toml` |
-| Sin scripts de instalación | `ignoreScripts`, `strictDepBuilds`, `allowBuilds` vacío | No existen | Preferir paquetes compilados |
-| Solo del registro oficial | `blockExoticSubdeps`, registry en `.npmrc`, `verificar.py` | Proxy oficial | Un solo índice |
+| Exact version and lock file | `saveExact`, `pnpm install --frozen-lockfile` | `go.mod`, `go.sum` | PEP 723 in each script, exact version; **no `uv.lock`** |
+| Hash of each package | `resolution.integrity` sha512 in `pnpm-lock.yaml` | `go mod verify` | **No hashes: known gap** |
+| 7-day wait | `minimumReleaseAge: 10080` + [verify.py](../contracts/supply/verify.py) | [verify.py](../contracts/supply/verify.py) | `UV_EXCLUDE_NEWER=7 days` in `mise.toml` |
+| No install scripts | `ignoreScripts`, `strictDepBuilds`, empty `allowBuilds` | They do not exist | Prefer compiled packages |
+| Official registry only | `blockExoticSubdeps`, registry in `.npmrc`, `verify.py` | Official proxy | A single index |
 
-**Hueco comprobado:** con `--frozen-lockfile` no hay resolución, así que una versión recién publicada que ya esté en `pnpm-lock.yaml` se instala igual. `verificar.py` lo cubre.
+**Checked gap:** with `--frozen-lockfile` there is no resolution, so a newly published version that is already in `pnpm-lock.yaml` is installed anyway. `verify.py` covers it.
 
-**Hueco de Python:** cada script declara sus dependencias con PEP 723 (`# /// script`) y versión exacta, pero no hay `pyproject.toml` ni `uv.lock`, así que no hay hashes fijados. `verificar.py` revisa npm y Go, no Python; la espera de 7 días la aplica `UV_EXCLUDE_NEWER` de `mise.toml`.
+**Python gap:** each script declares its dependencies with PEP 723 (`# /// script`) and an exact version, but there is no `pyproject.toml` or `uv.lock`, so there are no pinned hashes. `verify.py` checks npm and Go, not Python; the 7-day wait is applied by `UV_EXCLUDE_NEWER` in `mise.toml`.
 
-| Momento | Control | Tiempo medido |
+| Moment | Control | Measured time |
 |---|---|---:|
-| Al guardar | Formato y `go vet` | 0,2 s |
-| Cada cambio, **bloquea** | Paquetes, hashes, núcleo y textos | < 5 s |
-| | Aceptación con PostgreSQL real | 30–40 s |
-| Cada noche, avisa | `govulncheck`, OSV, 27 roturas a propósito, carreras | unos 2 min |
-| Una vez por semana | **Una sola** propuesta agrupada de actualizaciones | — |
+| On save | Format and `go vet` | 0.2 s |
+| Every change, **blocks** | Packages, hashes, core and texts | < 5 s |
+| | Acceptance with real PostgreSQL | 30–40 s |
+| Every night, notifies | `govulncheck`, OSV, 27 deliberate breakages, races | about 2 min |
+| Once a week | **A single** grouped update proposal | — |
 
-- **Parche urgente:** no espera 7 días. Va a `excepciones.txt` con motivo y caducidad, y lo aprueba una segunda persona.
-- Si se usa GitHub Actions: fijadas por SHA, sin `pull_request_target` y sin credenciales al compilar. Hoy no hay CI: se ejecuta `mise run probar` en local.
-- Versiones fijadas (DL-36): **Go 1.27.5, Node 26.15.1, pnpm 12.30.1, PostgreSQL 18.7**, en `mise.toml` + `mise.lock` (DL-39). Node solo compila y prueba; no sirve la web.
-- Cada versión guarda su lista de componentes (CycloneDX) y su hash.
-- Dependencia nueva: qué evita escribir y quién la mantiene. **El núcleo admite cero.**
+- **Urgent patch:** while there is a single person, the 7-day wait is not bypassed and `exceptions.txt` stays empty. An exception requires a second person's approval (P-9), re-evaluated before the pilot.
+- GitHub Actions: `.github/workflows/ci.yml` and `nightly.yml` are pinned by SHA, with no `pull_request_target` and no credentials at build time. `mise run test` runs in CI on pushes to `main` and on pull requests.
+- Pinned versions (DL-36): **Go 1.27.5, Node 26.15.1, pnpm 12.30.1, PostgreSQL 18.7**, in `mise.toml` + `mise.lock` (DL-39). Node only builds and tests; it does not serve the web.
+- Each version keeps its component list (CycloneDX) and its hash.
+- New dependency: what it avoids writing and who maintains it. **The core allows zero.**
 
-**Publicar sin romper [D].** 58 de 221 reseñas negativas culpan a una actualización.
-1. Primero para la plataforma, luego un cliente, después todos.
-2. Volver atrás es volver a la versión anterior, sin tocar la base. El esquema **añade primero y borra en otra versión**.
-3. Ninguna función desaparece sin sustituto y aviso.
-4. Una versión se detiene sola si suben los errores de carga o los cierres de sesión.
+**Publishing without breaking [D].** 58 of 221 negative reviews blame an update.
+1. First for the platform, then one customer, then everyone.
+2. Rolling back means returning to the previous version, without touching the database. The schema **adds first and deletes in another version** (DL-41).
+3. No function disappears without a replacement and a notice.
+4. A version stops by itself if load errors or session closures rise.
 
 ---
 
-## 11. De 2026 a 2050
+## 11. From 2026 to 2050
 
-| Pieza | Dato comprobado | Qué hacemos |
+| Piece | Verified fact | What we do |
 |---|---|---|
-| PostgreSQL | [5 años de soporte por versión](https://www.postgresql.org/support/versioning/); la 18 termina el 14-11-2030 | Subir como tarde cada 4 años: unas 6 veces hasta 2050 |
-| Go | [Soporte hasta que salen dos versiones más](https://go.dev/doc/devel/release) | Subir cada 6–12 meses |
-| MapLibre | 23 versiones menores en 5 meses | Fijar versión y subir una vez por trimestre |
-| Contador de semanas GPS | Con 10 bits vuelve a cero el **21-11-2038** (cálculo propio) | Un equipo mal hecho mandará fechas de hace 19,6 años: van a cuarentena [P] |
-| Reloj de 32 bits | Se agota el 19-1-2038 | Usamos 64 bits |
-| Zonas horarias | 6 versiones de la base IANA en 2026 | Datos en UTC; actualizar la base horaria con cada versión publicada |
-| Cifrado | [NIST prepara la transición poscuántica](https://csrc.nist.gov/pubs/ir/8547/ipd) (borrador) | El cifrado vive en el adaptador, nunca en el núcleo |
+| PostgreSQL | [5 years of support per version](https://www.postgresql.org/support/versioning/); 18 ends on 14-11-2030 | Upgrade at the latest every 4 years: about 6 times until 2050 |
+| Go | [Support until two more versions are out](https://go.dev/doc/devel/release) | Upgrade every 6–12 months |
+| MapLibre | 23 minor versions in 5 months | Pin the version and upgrade once a quarter |
+| GPS week counter | With 10 bits it wraps to zero on **21-11-2038** (own calculation) | A badly made device will send dates from 19.6 years ago: they go to quarantine [P] |
+| 32-bit clock | Exhausted on 19-1-2038 | We use 64 bits |
+| Time zones | 6 versions of the IANA database in 2026 | Data in UTC; update the time database with each published version |
+| Encryption | [NIST prepares the post-quantum transition](https://csrc.nist.gov/pubs/ir/8547/ipd) (draft) | Encryption lives in the adapter, never in the core |
 
-**Cinco reglas para llegar**
-1. **Los contratos solo crecen.** Quitar un campo exige versión nueva y 12 meses de convivencia.
-2. **Los identificadores son nuestros.** IMEI, MAC y ranura son atributos con fechas, no claves.
-3. **Hora en UTC y unidades explícitas** en cada dato.
-4. **Todo sale en formato abierto:** el crudo con su especificación, el resto en CSV y JSON con esquema.
-5. **Ensayo anual de reemplazo.** Se cambia un adaptador en pruebas y deben pasar las mismas pruebas de aceptación. Una pieza que nunca se ha cambiado no es reemplazable.
+**Five rules to get there**
+1. **Contracts only grow.** Removing a field requires a new version and 12 months of coexistence.
+2. **Identifiers are ours.** IMEI, MAC and slot are dated attributes, not keys.
+3. **Time in UTC and explicit units** on every datum.
+4. **Everything comes in an open format:** raw data with its specification, the rest in CSV and JSON with a schema.
+5. **Annual replacement rehearsal.** An adapter is swapped in tests and the same acceptance tests must pass. A piece that has never been changed is not replaceable.
 
-Nadie puede prever la tecnología de 2050. Lo que sí se puede asegurar es que cambiar una pieza no obligue a cambiar las demás.
+Nobody can foresee the technology of 2050. What can be ensured is that changing one piece does not force changing the others.

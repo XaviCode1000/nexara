@@ -1,99 +1,99 @@
-# Pruebas
+# Testing
 
-24 de diciembre de 2026 · Últimos resultados: [VERIFICACION.md](VERIFICACION.md)
+24 December 2026 · Latest results: [VERIFICATION.md](VERIFICATION.md)
 
 ---
 
-## 1. La batería
+## 1. The suite
 
 ```bash
-mise run probar        # antes de cada commit
-mise run probar-todo   # antes de cerrar una tarea
+mise run test        # before every commit
+mise run test-all    # before closing a task
 ```
 
-`probar.sh` también se ejecuta a mano: `cd contratos && mise exec -- ./probar.sh --todo`. mise pone el stack y el `[env]` (`PG_BIN`, `PG_DSN`, `PG_CTL`).
+`test.sh` also runs by hand: `cd contracts && mise exec -- ./test.sh --todo`. mise sets the stack and the `[env]` (`PG_BIN`, `PG_DSN`, `PG_CTL`).
 
-| Paso | Qué demuestra | Tiempo |
+| Step | What it proves | Time |
 |---|---|---:|
-| Contrato JSON | 12 comprobaciones; 8 son errores que debe rechazar | 1 s |
-| Textos FR/AR/EN | 583 comprobaciones: plurales, cifras, horas y aislamiento | 1 s |
-| Paquetes | Antigüedad, hash y origen de 107 paquetes | 4 s; la primera vez, 26 s |
-| Permisos | 67 pruebas de aislamiento, sesión, diario y retiro del crudo | 9–12 s |
-| Núcleo e ingestión | ACK, cortes, duplicados, reglas y sensores, con PostgreSQL real | 31 s |
-| Carreras de datos (`--todo`) | Lo anterior, con el detector de Go | 40 s |
-| 27 roturas (`--todo`) | Las pruebas fallan cuando deben | 32 s |
+| JSON contract | 12 checks; 8 are errors it must reject | 1 s |
+| FR/AR/EN texts | 583 checks: plurals, numbers, times and isolation | 1 s |
+| Packages | Age, hash and origin of 107 packages | 4 s; the first time, 26 s |
+| Permissions | 67 tests of isolation, session, log and raw retirement | 9–12 s |
+| Core and ingestion | ACK, cuts, duplicates, rules and sensors, with real PostgreSQL | 31 s |
+| Data races (`--todo`) | The above, with Go's detector | 40 s |
+| 27 breakages (`--todo`) | Tests fail when they should | 32 s |
 
-Usa una base desechable en el puerto 5544. **Todo va en serie:** dos a la vez dan fallos falsos.
+It uses a disposable database on port 5544. **Everything runs in series:** two at once give false failures.
 
 ---
 
-## 2. Base para desarrollar
+## 2. Database for development
 
-`probar.sh` borra la suya al terminar. Para lanzar pruebas sueltas hace falta otra, en el puerto **5440**, que mise crea y arranca en `.gps-pg/` (ignorada por git) y exporta ya como `PG_DSN` y `PG_CTL`:
+`test.sh` deletes its database when it finishes. To run single tests another one is needed, on port **5440**, which mise creates and starts in `.gps-pg/` (ignored by git) and already exports as `PG_DSN` and `PG_CTL`:
 
 ```bash
-mise run base          # crea .gps-pg/ si no existe y la arranca
-mise run base-parar    # la para
+mise run db          # creates .gps-pg/ if it does not exist and starts it
+mise run db-stop     # stops it
 ```
 
-**Solo para desarrollar:** no tiene contraseña. Las pruebas la paran y la arrancan (`PG_CTL`), y borran la base `prueba_permisos`. No guardes nada en ella. La primera vez, la base nace vacía: [la sección 3](#3-lanzar-una-sola-parte) empieza por `prueba_permisos.py`, que aplica el esquema.
+**Development only:** it has no password. The tests stop and start it (`PG_CTL`), and delete the `test_permissions` database. Do not store anything in it. The first time, the database is born empty: [section 3](#3-run-a-single-part) starts with `test_permissions.py`, which applies the schema.
 
 ---
 
-## 3. Lanzar una sola parte
+## 3. Run a single part
 
-Desde `contratos/`, con la base de la sección 2. Si el shell no está activado por mise, prefija cada comando con `mise exec --`.
+From `contracts/`, with the database from section 2. If the shell is not activated by mise, prefix each command with `mise exec --`.
 
-| Parte | Comando |
+| Part | Command |
 |---|---|
-| Permisos. **Va primero:** crea la base que usan las demás | `uv run sql/prueba_permisos.py "host=127.0.0.1 port=5440 user=postgres"` |
-| Núcleo, sin base | `cd go && go test .` |
-| Una prueba con base | `cd go && go test -count=1 -v -run TestBaseParada ./pg` |
-| Medir el ritmo | `cd go && go test -count=1 -v -run 'TestRitmo\|TestVarios' ./pg` |
-| Entradas al azar, 90 s | `cd go && go test -run '^$' -fuzz FuzzDecode -fuzztime 90s .` |
-| Vulnerabilidades de Go | `cd go && go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...` |
-| Vulnerabilidades de paquetes | `cd suministro/bloqueo && pnpm audit` |
-| Textos | `node ui/verificar_textos.mjs` |
+| Permissions. **Goes first:** it creates the database the others use | `uv run sql/test_permissions.py "host=127.0.0.1 port=5440 user=postgres"` |
+| Core, without database | `cd go && go test .` |
+| One test with database | `cd go && go test -count=1 -v -run TestDatabaseStopped ./pg` |
+| Measure the rate | `cd go && go test -count=1 -v -run 'TestCatchUpRate\|TestMultipleDecoders' ./pg` |
+| Random inputs, 90 s | `cd go && go test -run '^$' -fuzz FuzzDecode -fuzztime 90s .` |
+| Go vulnerabilities | `cd go && go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...` |
+| Package vulnerabilities | `cd supply/lock && pnpm audit` |
+| Texts | `node ui/verify_texts.mjs` |
 
-Con `SIN_COSTE=1`, la prueba de permisos se salta la medición de tiempos.
+With `NO_COST=1`, the permissions test skips timing measurements.
 
 ---
 
-## 4. Escribir una prueba
+## 4. Writing a test
 
-1. **Primero la prueba, y que falle.** Si nace verde, no prueba nada.
-2. El nombre dice la regla: `TestLoViejoNoPisaElEstado`, no `TestCaso3`.
-3. **Ninguna fecha fija.** Se cuenta desde hoy. La batería anterior caducaba el 1-1-2027.
-4. Se prueba contra PostgreSQL real, no contra uno simulado.
-5. Los datos son inventados. IMEI: `35630704244` + 4 cifras. MAC: `7CD9F40000` + 2.
-6. Si la regla protege datos o aislamiento, añade su rotura a `mutantes.sh` y sube el número en `probar.sh`.
+1. **Test first, and make it fail.** If it is born green, it proves nothing.
+2. The name states the rule: `TestOldDataDoesNotOverwriteState`, not `TestCase3`.
+3. **No fixed dates.** They are counted from today. The previous suite expired on 1-1-2027.
+4. Tests run against real PostgreSQL, not a simulated one.
+5. The data is made up. IMEI: `35630704244` + 4 digits. MAC: `7CD9F40000` + 2.
+6. If the rule protects data or isolation, add its breakage to `mutants.sh` and raise the number in `test.sh`.
 
-**Casos obligatorios según lo que cambies**
+**Required cases depending on what you change**
 
-| Cambio | Caso mínimo |
+| Change | Minimum case |
 |---|---|
-| Tabla con datos de clientes | Otra empresa lee, inserta, modifica y borra: 0 filas |
-| Ruta HTTP | Id ajeno = id inexistente. Sesión revocada = 401 |
-| Decodificador | Trama oficial, trama cortada, valor de error y `FuzzDecode` |
-| Regla | Hueco, reinicio a mitad, dato tardío y oscilación en el límite |
-| Texto | Los tres idiomas y los seis plurales del árabe |
-| Tarea periódica | Dos veces seguidas y con el reloj adelantado |
+| Table with customer data | Another company reads, inserts, updates and deletes: 0 rows |
+| HTTP route | Foreign id = non-existent id. Revoked session = 401 |
+| Decoder | Official frame, truncated frame, error value and `FuzzDecode` |
+| Rule | Gap, restart mid-way, late data and oscillation at the boundary |
+| Text | The three languages and the six Arabic plurals |
+| Periodic task | Twice in a row and with the clock ahead |
 
 ---
 
-## 5. Cuando una prueba falla
+## 5. When a test fails
 
-- **Nunca** se debilita la prueba. Se arregla el código o se explica por qué la prueba está mal.
-- `FALLA antigüedad`: espera a que el paquete cumpla 7 días. Solo un parche de seguridad va a [excepciones.txt](../contratos/suministro/excepciones.txt), con motivo y caducidad. En Python la espera la aplica `UV_EXCLUDE_NEWER=7 days` de `mise.toml`.
-- `AdminShutdown` o conexiones cortadas: otra batería está en marcha.
-- Falla una vez y luego pasa: es un fallo, no mala suerte. Repítela con `-count=20` y `-race`.
+- **Never** weaken the test. Fix the code or explain why the test is wrong.
+- `FAIL package age and hash`: wait until the package is 7 days old. Only a security patch goes to [exceptions.txt](../contracts/supply/exceptions.txt), with a reason and an expiry. In Python the wait is enforced by `UV_EXCLUDE_NEWER=7 days` in `mise.toml`.
+- `AdminShutdown` or dropped connections: another suite is running.
+- Fails once and then passes: it is a failure, not bad luck. Repeat it with `-count=20` and `-race`.
 
 ---
 
-## 6. El reloj en el futuro
+## 6. The clock in the future
 
-Comprueba que nada caduca. Se hizo el 24-12-2026 con [futuro.sh](../evidencias/2026-12-24/futuro.sh): adelanta el reloj de PostgreSQL con `libfaketime` y el de Go con una copia modificada de su librería. Hay que repetirlo al cambiar particiones, retención o sesiones.
+Checks that nothing expires. Done on 24-12-2026 with [futuro.sh](../evidencias/2026-12-24/futuro.sh): it advances PostgreSQL's clock with `libfaketime` and Go's with a modified copy of its library. It must be repeated when partitions, retention or sessions change.
 
-## 7. Con el GPS real
+## 7. With the real GPS
 
-Las nueve pruebas y su orden están en [PREGUNTAS.md](PREGUNTAS.md#3-qué-falta-probar). Cada captura se guarda como caso permanente, **cambiando antes el IMEI, la MAC y las coordenadas**, y recalculando el CRC.
+The nine tests and their order are in [QUESTIONS.md](QUESTIONS.md#3-what-still-needs-testing). Each capture is stored as a permanent case, **changing the IMEI, the MAC and the coordinates first**, and recalculating the CRC.

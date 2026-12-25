@@ -1,0 +1,25 @@
+# .dockerignore — without this, the build context includes .git, local binaries
+# and dependencies, and each build takes minutes copying hundreds of MB.
+#
+# A small context also improves the cache: any file that changes
+# invalidates the COPY . . layer.
+
+.git
+.git/**
+.github
+bin/
+dist/
+coverage.out
+coverage.html
+*.test
+*.prof
+/tmp
+Dockerfile
+.dockerignore
+README.md
+docs/
+.idea
+.vscode
+.vscode/**
+*.swp
+.DS_Store

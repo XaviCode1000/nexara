@@ -1,0 +1,10 @@
+# Dependency policy (DL-24 and DL-40). Mirror of supply/pnpm-workspace.example.yaml.
+saveExact: true
+engineStrict: false
+ignoreScripts: true
+strictDepBuilds: true
+allowBuilds: {}
+minimumReleaseAge: 10080
+minimumReleaseAgeStrict: true
+trustPolicy: no-downgrade
+blockExoticSubdeps: true

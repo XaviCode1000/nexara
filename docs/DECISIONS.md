@@ -1,337 +1,338 @@
-# Decisiones
+# Decisions
 
-24 de diciembre de 2026 · Sustituye al registro anterior ([versión 3](historico/DECISIONS_LOG.md)) · Lo que sigue abierto: [PREGUNTAS.md](PREGUNTAS.md) · Fuentes: [FUENTES.md](FUENTES.md)
+24 December 2026 · Replaces the previous record ([version 3](historico/DECISIONS_LOG.md)) · What remains open: [QUESTIONS.md](QUESTIONS.md) · Sources: [SOURCES.md](SOURCES.md)
 
-**Estados**
-- **Confirmada:** la dijiste tú. No se cambia sin ti.
-- **Recomendada:** la propongo yo con argumentos. Rige hasta que la cambies.
-- **Pendiente:** falta un dato tuyo, hardware o un tercero.
+**Statuses**
+- **Confirmed:** you said it. It is not changed without you.
+- **Recommended:** I propose it with arguments. It governs until you change it.
+- **Pending:** input from you, hardware or a third party is missing.
 
-«Probada» significa que su prueba se ejecutó el 24-12-2026, siempre con GPS simulado: [VERIFICACION.md](VERIFICACION.md). Las cifras de otra fecha lo dicen.
+"Tested" means its test was run on 24-12-2026, always with a simulated GPS: [VERIFICATION.md](VERIFICATION.md). Figures from another date say so.
 
-**Qué cambió frente a la versión 3**
-- **Ninguna decisión confirmada ha cambiado.** La sección 5 muestra la evidencia en contra de las más importantes.
-- **Corregido en el código:** ocho defectos ([lista](VERIFICACION.md#3-defectos-encontrados-y-corregidos)).
-- **Nuevas:** DL-32 a DL-38, lo que hacía falta fijar para empezar a programar.
-- El contrato JSON sale de este documento a [archivos propios](../contratos/json/).
+**What changed from version 3**
+- **No confirmed decision has changed.** Section 5 shows the evidence against the most important ones.
+- **Fixed in the code:** eight defects ([list](VERIFICATION.md#3-defects-found-and-fixed)).
+- **New:** DL-32 to DL-38, what had to be pinned down to start programming.
+- The JSON contract moves out of this document into [its own files](../contracts/json/).
 
-**Precedencia:** tus mensajes → [AGENTS.md](../AGENTS.md) → este documento → el resto. Todo lo de `historico/` es solo contexto.
+**Precedence:** your messages → [AGENTS.md](../AGENTS.md) → this document → the rest. Everything under `historico/` is context only.
 
 ---
 
-## 1. Resumen: las 9 contradicciones
+## 1. Summary: the 9 contradictions
 
-| CC | Decisión | Estado | Reversible |
+| CC | Decision | Status | Reversible |
 |---|---|---|---|
-| 1 | Ingestión propia en Go, un solo binario | **Confirmada** | Lenguaje: cara tras 3 meses |
-| 2 | Primera entrega = una cadena vertical mínima | **Confirmada** | Sí |
-| 3 | La lectura es del dueño del sensor. El resto entra por permiso revocable y auditable | **Confirmada**, incluida la posición del remolque | **Muy cara**: reescribe histórico |
-| 4 | RLS obligatorio; el cliente nunca aporta la organización | **Recomendada**, probada | Cara |
-| 5 | Contrato JSON v1 (sección 3) | **Recomendada**, probado | Sí, por versión |
-| 6 | Clave: equipo + hora + huella de los bytes originales | **Recomendada**, probada | Cara |
-| 7 | Bifurcar actual y tardío; umbral por equipo | **Recomendada**, probada. Umbrales de alerta **confirmados** (DL-27) | Sí, es configuración |
-| 8 | ACK solo tras guardar el paquete crudo; IMEI desconocido → `00`; base caída → silencio y cierre | **Recomendada**, probada con GPS simulado · reacción del real **Pendiente** | Sí |
-| 9 | Identidad por MAC. Modo MAC en el piloto | **Recomendada** · equipo **Pendiente** | Media |
+| 1 | Own ingestion in Go, a single binary | **Confirmed** | Language: expensive after 3 months |
+| 2 | First delivery = a minimal vertical chain | **Confirmed** | Yes |
+| 3 | The reading belongs to the sensor owner. The rest enters through a revocable, auditable permission | **Confirmed**, including the trailer position | **Very expensive**: rewrites history |
+| 4 | RLS mandatory; the customer never supplies the organization | **Recommended**, tested | Expensive |
+| 5 | JSON contract v1 (section 3) | **Recommended**, tested | Yes, per version |
+| 6 | Key: device + time + fingerprint of the original bytes | **Recommended**, tested | Expensive |
+| 7 | Fork live and late; threshold per device | **Recommended**, tested. Alert thresholds **confirmed** (DL-27) | Yes, it is configuration |
+| 8 | ACK only after saving the raw packet; unknown IMEI → `00`; database down → silence and close | **Recommended**, tested with simulated GPS · real reaction **Pending** | Yes |
+| 9 | Identity by MAC. MAC mode in the pilot | **Recommended** · device **Pending** | Medium |
 
 ---
 
-## 2. Las 9 contradicciones, una a una
+## 2. The 9 contradictions, one by one
 
-### CC-1 · Arquitectura e ingestión
-**Decisión.** Servidor TCP y decodificador propios. Un binario con módulos separados. Traccar queda fuera de la ruta de datos: solo sirve para comparar resultados en pruebas.
-**Por qué.** Confirmaste ingestión propia (D005–D007 y p. 42). La prueba lo respalda: Traccar 6.18.1 [confirmó registros que no guardó](../evidencias/2026-12-23/resultados_pruebas.md) en sus dos configuraciones (23-12-2026, no repetido hoy).
-**Lenguaje: Go, confirmado.** Rust queda como reemplazo posible del decodificador, que es una función pura con capturas de prueba.
-**Descartado.** NestJS + Traccar (p. 61–62). Su argumento a favor era real: un solo lenguaje para una persona. Lo sacrificamos por control del ACK y del parseo binario.
+### CC-1 · Architecture and ingestion
+**Decision.** Own TCP server and decoder. A single binary with separate modules. Traccar stays out of the data path: it only serves to compare results in tests.
+**Why.** You confirmed own ingestion (D005–D007 and p. 42). The test backs it: Traccar 6.18.1 [confirmed records it did not save](../evidencias/2026-12-23/resultados_pruebas.md) in both of its configurations (23-12-2026, not repeated today).
+**Language: Go, confirmed.** Rust remains as a possible replacement for the decoder, which is a pure function with test captures.
+**Discarded.** NestJS + Traccar (p. 61–62). Its argument in favour was real: one language for one person. We sacrifice it for control of the ACK and binary parsing.
 
-### CC-2 · Alcance
-**Decisión.** Arquitectura avanzada, primera entrega pequeña, que ahora se llama **Hito 1**:
-> simulador → ingestión con ACK tras persistencia → decodificador → base de datos → API aislada → mapa y sensor → una regla con su alerta
+### CC-2 · Scope
+**Decision.** Advanced architecture, small first delivery, which is now called **Milestone 1**:
+> simulator → ingestion with ACK after persistence → decoder → database → isolated API → map and sensor → one rule with its alert
 
-**Consecuencias.**
-- Los 47 módulos "MVP" y las 167 casillas pasan a ser lista de ideas, sin fecha.
-- La estimación de 13–23 semanas del PDF queda **anulada**: se calculó con Traccar.
-- Esta entrega prueba el núcleo, pero **no es vendible sola**. Faltan geocercas, histórico e informes ([paridad](historico/MARKET_COMPETITORS_2026.md)).
+**Consequences.**
+- The 47 "MVP" modules and the 167 checkboxes become a list of ideas, with no date.
+- The 13–23 week estimate from the PDF is **cancelled**: it was calculated with Traccar.
+- This delivery tests the core, but **is not sellable on its own**. Geofences, history and reports are missing ([parity](historico/MARKET_COMPETITORS_2026.md)).
 
-### CC-3 · Tractor de X, remolque de Y
-**Decisión confirmada.** La telemetría del sensor pertenece al dueño del sensor o activo. El operador del tractor solo la ve con permiso explícito, revocable y auditable.
+### CC-3 · Tractor of X, trailer of Y
+**Confirmed decision.** Sensor telemetry belongs to the owner of the sensor or asset. The tractor operator only sees it with explicit, revocable and auditable permission.
 
-| Dato | Propietario | Quién más lo ve |
+| Datum | Owner | Who else sees it |
 |---|---|---|
-| Temperatura, humedad, imán del sensor de Y | **Y** | X, solo con permiso de Y |
-| Posición, velocidad, contacto del GPS de X | **X** | Y, solo con permiso de X **(confirmado)** |
-| **Paquete crudo** (mezcla ambos) | **La plataforma, en custodia** | **Ningún cliente.** Solo soporte, con registro de acceso |
-| Lectura captada por un GPS sin asignación vigente (remolque aparcado al lado) | Y, marcada "sin asociar" | Nadie más |
+| Temperature, humidity, magnet of Y's sensor | **Y** | X, only with Y's permission |
+| Position, speed, ignition of X's GPS | **X** | Y, only with X's permission **(confirmed)** |
+| **Raw packet** (mixes both) | **The platform, in custody** | **No customer.** Only support, with an access record |
+| Reading captured by a GPS with no current assignment (trailer parked next to it) | Y, marked "unlinked" | Nobody else |
 
-**Lo que se derivaba y nadie había visto**
-1. **El paquete crudo contiene datos de dos empresas.** Entregárselo a X filtraría la temperatura de Y. Toda exportación sale de datos ya separados.
-2. **La propiedad va en cada medición, no en el mensaje.** Un mismo registro puede tener dos dueños.
-3. **La propiedad se fija al recibir** y se guarda en la fila. Vender el remolque no cede su pasado.
-4. **Regla simétrica, confirmada:** ver la posición del remolque de Y equivale a ver el camión de X. Y necesita permiso de X; engancharlo no lo concede.
-5. **Consecuencia para la interfaz:** sin ese permiso, Y ve su temperatura **sin mapa**. La pantalla debe explicarlo, o parecerá una avería.
+**What was implied and nobody had seen**
+1. **The raw packet contains data from two companies.** Giving it to X would leak Y's temperature. Every export comes from already separated data.
+2. **Ownership goes on each measurement, not on the message.** The same record can have two owners.
+3. **Ownership is fixed on receipt** and stored in the row. Selling the trailer does not give away its past.
+4. **Symmetric rule, confirmed:** seeing the position of Y's trailer is equivalent to seeing X's truck. Y needs X's permission; hitching it up does not grant it.
+5. **Consequence for the interface:** without that permission, Y sees its temperature **without a map**. The screen must explain it, or it will look like a fault.
 
-**Modelo del permiso:** quién concede, a quién, qué activo, qué mediciones, desde, hasta, revocado por. Al revocar se pierde también el acceso al histórico visto, salvo que el contrato diga otra cosa.
+**Permission model:** who grants, to whom, which asset, which measurements, from, to, revoked by. Revoking also loses access to the history already seen, unless the contract says otherwise.
 
-### CC-4 · Aislamiento
-**Decisión.** Dos barreras independientes: la aplicación filtra y PostgreSQL verifica con RLS. La organización sale **solo** de la sesión autenticada. Un `organization_id` enviado por el cliente, una herramienta de IA o un MCP se **rechaza con error**, no se ignora.
+### CC-4 · Isolation
+**Decision.** Two independent barriers: the application filters and PostgreSQL verifies with RLS. The organization comes **only** from the authenticated session. An `organization_id` sent by the client, an AI tool or an MCP is **rejected with an error**, not ignored.
 
-**Reglas, casi todas nacidas de las pruebas**
-1. Sin organización fijada, 0 filas. Comprobado.
-2. `ENABLE` y `FORCE ROW LEVEL SECURITY`. La aplicación no es dueña de las tablas ni superusuario.
-3. **La aplicación no tiene permisos sobre particiones.** Con RLS solo en la tabla madre, un `GRANT` por error dejó leer **4.000 filas de 4 organizaciones**. Ahora cada partición lleva también su propia RLS, sin políticas: da 0 filas aunque se conceda.
-4. La petición se abre con `seg.abrir(...)` **dentro de la transacción**: valida la sesión, escribe el diario y fija la organización. Sin ella, 0 filas ([esquema](../contratos/sql/esquema.sql)).
-5. El proceso de ingestión usa otro rol, sin acceso desde la API.
-6. La batería recorre todas las tablas que la API puede tocar: leer, insertar, modificar y borrar sobre una organización ajena. Una tabla nueva sin política la pone en rojo ([prueba](../contratos/sql/prueba_permisos.py)).
-7. Ninguna función nueva se puede ejecutar sin permiso explícito. PostgreSQL las abre a todos por defecto.
-8. Desactivar a un usuario, o quitarlo de la organización, corta también lo que ya tenía abierto.
+**Rules, almost all born from the tests**
+1. Without an organization set, 0 rows. Checked.
+2. `ENABLE` and `FORCE ROW LEVEL SECURITY`. The application does not own the tables and is not a superuser.
+3. **The application has no permissions on partitions.** With RLS only on the parent table, an accidental `GRANT` allowed reading **4,000 rows from 4 organizations**. Now each partition also carries its own RLS, with no policies: it gives 0 rows even if granted.
+4. The request is opened with `security.open_request(...)` **inside the transaction**: it validates the session, writes the log and sets the organization. Without it, 0 rows ([schema](../contracts/sql/schema.sql)).
+5. The ingestion process uses another role, with no access from the API.
+6. The suite walks all tables the API can touch: read, insert, modify and delete on another organization. A new table without a policy turns it red ([test](../contracts/sql/test_permissions.py)).
+7. No new function can be executed without explicit permission. PostgreSQL opens them to everyone by default.
+8. Disabling a user, or removing them from the organization, also cuts what they already had open.
 
-**Coste medido:** leer 1.000 lecturas pasa de 1,5–1,8 ms a 2,5–3,6 ms (p50). **Riesgo:** RLS anula índices espaciales; las geocercas se evalúan en el motor de reglas.
+**Measured cost:** reading 1,000 readings goes from 1.5–1.8 ms to 2.5–3.6 ms (p50). **Risk:** RLS disables spatial indexes; geofences are evaluated in the rules engine.
 
-### CC-5 · Contrato canónico
-**Decisión.** Contrato v1 de la [sección 3](#3-contrato-json-v1). Qué corrige frente a p. 18–19:
+### CC-5 · Canonical contract
+**Decision.** Contract v1 of [section 3](#3-json-contract-v1). What it fixes compared with p. 18–19:
 
-| Faltaba en el PDF | Ahora |
+| Missing in the PDF | Now |
 |---|---|
 | `processed_at` | `timestamps.processed_at` |
-| Hora real de medición | `measurements[].observed_at` + `observed_at_source`. Para EYE vale `unknown`: **Teltonika no la envía** |
-| Marca de recuperado | `delivery.class` y `delivery.lag_ms` |
-| Enlace al original | `raw`: paquete, índice, posición y longitud en bytes, huella |
-| Gateway que observó | `source.device_id` |
-| **Ranura del sensor** | `subject.slot`. Si acompaña a `ble_mac`, la MAC se dedujo de la configuración registrada; no venía en la trama |
-| Activo y organización | `context`, `null` al salir del decodificador y rellenado después |
-| Firmware del equipo | `source.device_firmware`, opcional. Lo aporta el inventario, no la trama. Necesario para reprocesar bien EYE en modo Nombre |
-| Campos fijos (`temperature_c`) | Lista de mediciones: canal, valor, unidad, sujeto, calidad |
+| Real measurement time | `measurements[].observed_at` + `observed_at_source`. For the EYE `unknown` applies: **Teltonika does not send it** |
+| Recovered mark | `delivery.class` and `delivery.lag_ms` |
+| Link to the original | `raw`: packet, index, byte offset and length, fingerprint |
+| Gateway that observed it | `source.device_id` |
+| **Sensor slot** | `subject.slot`. If it accompanies `ble_mac`, the MAC was inferred from the recorded configuration; it was not in the frame |
+| Asset and organization | `context`, `null` on leaving the decoder and filled in afterwards |
+| Device firmware | `source.device_firmware`, optional. It comes from the inventory, not from the frame. Needed to reprocess EYE in Name mode correctly |
+| Fixed fields (`temperature_c`) | List of measurements: channel, value, unit, subject, quality |
 
-### CC-6 · Idempotencia
-**Decisión.** La clave de un registro es:
+### CC-6 · Idempotency
+**Decision.** The key of a record is:
 
 ```
-(dispositivo_id, hora_dispositivo, huella)
-huella = primeros 16 bytes de SHA-256( bytes del registro AVL, de Timestamp al último IO )
+(device_id, device_time, hash)
+hash = first 16 bytes of SHA-256( bytes of the AVL record, from Timestamp to the last IO )
 ```
 
-**Por qué así**
-- Sale de los **bytes**, no de los valores: corregir el decodificador no crea duplicados.
-- Excluye cabecera, CRC y número de registros: un reenvío agrupado de otra forma sigue siendo el mismo registro.
-- La hora está dentro de los bytes, así que un duplicado cae siempre en la misma partición y la restricción única funciona.
-- Dos eventos distintos en el mismo instante **se conservan ambos**. El filtro por hora de Traccar perdería uno.
+**Why this way**
+- It comes from the **bytes**, not the values: fixing the decoder creates no duplicates.
+- It excludes header, CRC and record count: a resend grouped differently is still the same record.
+- The time is inside the bytes, so a duplicate always falls in the same partition and the unique constraint works.
+- Two different events at the same instant **are both kept**. Traccar's time filter would lose one.
 
-**Comprobado:** 20.000 reenvíos, 0 duplicados; mismo instante con otro contenido, 1 fila nueva.
+**Checked:** 20,000 resends, 0 duplicates; same instant with different content, 1 new row.
 
-**Duplicados por capa**
+**Duplicates per layer**
 
-| Capa | Política |
+| Layer | Policy |
 |---|---|
-| Paquete crudo | Se aceptan. Son prueba de lo recibido |
-| Registro | Restricción única; se cuenta el descarte |
-| Lectura de sensor | Se inserta en la misma transacción que su registro. No necesita huella propia (ahorra 50 B por lectura) |
-| Reprocesamiento | Misma clave: **actualiza**, guarda versión del decodificador y valor anterior |
-| Alertas y avisos | Clave propia: regla + activo + inicio del episodio |
+| Raw packet | Accepted. They are proof of what was received |
+| Record | Unique constraint; discards are counted |
+| Sensor reading | Inserted in the same transaction as its record. It does not need its own hash (saves 50 B per reading) |
+| Reprocessing | Same key: **updates**, keeps decoder version and previous value |
+| Alerts and notices | Own key: rule + asset + episode start |
 
-**Límites conocidos.** Cambiar el equipo de Codec 8 a 8E con datos pendientes generaría bytes distintos y, por tanto, duplicados. Que un reenvío sea idéntico byte a byte es lo esperable, pero está `PENDIENTE DE VERIFICAR` con hardware.
+**Known limits.** Changing the device from Codec 8 to 8E with pending data would generate different bytes and therefore duplicates. A resend being byte-identical is what is expected, but it is `PENDING VERIFICATION` with hardware.
 
-### CC-7 · Actual frente a tardío
-**Decisión.** Todo registro nuevo se guarda. Después se bifurca:
-
-```
-si hora_dispositivo > recibido + 5 min
-   o hora_dispositivo < recibido − 180 días → cuarentena; no toca estado, histórico visible ni alertas
-tardío = (recibido − hora_dispositivo) > umbral
-umbral = max(5 min, 3 × cadencia esperada del equipo)
-
-estado actual  : se actualiza solo si la hora es mayor que la guardada y hay posición válida
-alerta en vivo : solo si no es tardío
-tardío         : espera a que termine la descarga y evalúa el tramo completo en orden
-                 → incidente "detectado después", un aviso agrupado, nunca una urgencia
-```
-
-**Detalles que evitan falsas alarmas**
-- "Durante 5 minutos" se mide en **hora del equipo**.
-- Un hueco mayor de 2 cadencias corta la continuidad: el resultado es **"sin datos"**, no "correcto".
-- Los equipos Teltonika envían por defecto lo más nuevo primero. Evaluar lo tardío según llega daría resultados en orden inverso; por eso se espera al tramo completo.
-- Una temperatura rota durante un corte **no se silencia**: se comunica con su hora real.
-- La interfaz muestra siempre la hora de la medición y la de recepción si difieren.
-
-Los 180 días superan la memoria declarada de un FMC130 (unos 146) y cubren el fallo de semanas GPS, que manda fechas de hace 19,6 años.
-
-Los 5 minutos y los factores 3 y 2 son **hipótesis de partida**. Se ajustan con datos reales de cada operador.
-
-### CC-8 · ACK, IMEI desconocido y base caída
-
-**Regla única: el ACK significa "ya soy responsable de estos datos".**
+### CC-7 · Live versus late
+**Decision.** Every new record is saved. Then it forks:
 
 ```
-recibir trama → validar longitud y CRC → INSERT del crudo → COMMIT → responder nº de registros
-                                                              └→ decodificar aparte, en otra transacción
+if device_time > received + 5 min
+   or device_time < received − 180 days → quarantine; does not touch state, visible history or alerts
+late = (received − device_time) > threshold
+threshold = max(5 min, 3 × expected device cadence)
+
+current state  : updated only if the time is greater than the stored one and there is a valid position
+live alert     : only if not late
+late           : waits for the download to finish and evaluates the whole range in order
+                 → "detected later" incident, one grouped notice, never an urgency
 ```
 
-Decodificar fuera del ACK evita que un fallo del decodificador bloquee al equipo o pierda el dato. Coste de guardar y confirmar: p99 0,62 ms (23-12-2026, no repetido hoy).
+**Details that avoid false alarms**
+- "For 5 minutes" is measured in **device time**.
+- A gap larger than 2 cadences cuts continuity: the result is **"no data"**, not "correct".
+- Teltonika devices send the newest first by default. Evaluating late data as it arrives would give results in reverse order; that is why it waits for the whole range.
+- A temperature broken during an outage **is not silenced**: it is reported with its real time.
+- The interface always shows the measurement time and the reception time if they differ.
 
-**"Guardado" con precisión:** `fsync` y `synchronous_commit` activos. Eso sobrevive a un corte de luz, **pero no a la pérdida del disco**. Por eso hay un segundo servidor **en Argelia** con copia continua y **asíncrona desde el primer cliente** (DL-26): se exponen los últimos segundos, con alarma a los 60 s de retraso. Se descarta la síncrona: si el segundo servidor cae, detendría los ACK de todos.
+The 180 days exceed the declared memory of an FMC130 (about 146) and cover the GPS week rollover bug, which sends dates from 19.6 years ago.
 
-#### Tramas problemáticas
+The 5 minutes and the factors 3 and 2 are **starting hypotheses**. They are adjusted with real data from each operator.
 
-| Trama | Respuesta | Motivo |
+### CC-8 · ACK, unknown IMEI and database down
+
+**Single rule: the ACK means "I am now responsible for this data".**
+
+```
+receive frame → validate length and CRC → INSERT raw → COMMIT → reply record count
+                                                          └→ decode separately, in another transaction
+```
+
+Decoding outside the ACK keeps a decoder failure from blocking the device or losing the datum. Cost of saving and acknowledging: p99 0.62 ms (23-12-2026, not repeated today).
+
+**"Saved" precisely:** `fsync` and `synchronous_commit` active. That survives a power cut, **but not the loss of the disk**. That is why there is a second server **in Algeria** with a continuous and **asynchronous from the first customer** copy (DL-26): the last seconds are exposed, with an alarm at 60 s delay. Synchronous is discarded: if the second server goes down, it would stop ACKs for everyone.
+
+#### Problematic frames
+
+| Frame | Response | Reason |
 |---|---|---|
-| CRC incorrecto o nº de registros incoherente | Sin ACK. A la tercera seguida, cierre | El equipo aún conserva el dato |
-| CRC correcto, contenido no decodificable | **Guardar crudo y ACK**; marcar `decode_failed` | Sin ACK, el equipo la reenviaría sin fin y bloquearía lo demás |
-| Longitud superior al tope configurado (1.300 B; el máximo oficial es 1.280) | Cierre | Protección de memoria |
-| Byte `0xFF` entre tramas (*Network ping*) | Se ignora, hasta 64 seguidos | Es el mantenimiento de conexión de Teltonika |
-| No existe la partición del mes | Sin ACK | No se ha guardado. Por eso DL-38 |
-| Comandos (códec 12–14) | Fuera de la primera entrega | — |
+| Wrong CRC or incoherent record count | No ACK. On the third in a row, close | The device still keeps the datum |
+| Correct CRC, content not decodable | **Save raw and ACK**; mark `decode_failed` | Without an ACK, the device would resend it endlessly and block the rest |
+| Length above the configured cap (1,300 B; the official maximum is 1,280) | Close | Memory protection |
+| `0xFF` byte between frames (*Network ping*) | Ignored, up to 64 in a row | It is Teltonika's connection keepalive |
+| The month's partition does not exist | No ACK | It has not been saved. That is why DL-38 |
+| Commands (codec 12–14) | Outside the first delivery | — |
 
-#### IMEI no registrado
+#### IMEI not registered
 
-| Caso | Respuesta | Qué se guarda |
+| Case | Response | What is stored |
 |---|---|---|
-| Registrado y asignado | `01` | Todo |
-| Registrado, en almacén | `01` | Bajo la plataforma. Al asignarlo, el cliente **no** hereda ese pasado |
-| 15 dígitos, desconocido | **`00`** y cierre | Solo el intento: IMEI, IP, hora y contador. **Ninguna telemetría** |
-| Formato inválido | Cierre sin respuesta | Contador por IP |
-| Mismo IMEI en dos conexiones | Gana la nueva | Alerta si alternan: posible clon |
-| Cliente suspendido | `01`, sin acceso al panel *(propuesta)* | Todo. El plazo es decisión comercial tuya |
+| Registered and assigned | `01` | Everything |
+| Registered, in the warehouse | `01` | Under the platform. On assigning it, the customer **does not** inherit that past |
+| 15 digits, unknown | **`00`** and close | Only the attempt: IMEI, IP, time and counter. **No telemetry** |
+| Invalid format | Close without response | Counter per IP |
+| Same IMEI on two connections | The new one wins | Alert if they alternate: possible clone |
+| Suspended customer | `01`, no access to the panel *(proposal)* | Everything. The time limit is your business decision |
 
-- **Por qué no aceptar y poner en cuarentena:** confirmar haría que el equipo borre un dato sin dueño legal, y cualquiera podría llenarte el disco.
-- **Para que casi nunca ocurra:** los IMEI se cargan por lote **antes** de instalar. Los intentos desconocidos aparecen en una pantalla con botón "registrar".
-- **`PENDIENTE DE VERIFICAR`:** qué hace tu GPS tras un `00`: si conserva los registros, cuándo reintenta y si duerme. **Si los borrase, esta política cambia.**
-- **Un IMEI no es un secreto.** Identifica, no autentica. Compensar con SIM en APN privado y detección de saltos imposibles. TLS depende de la autorización de cifrado.
+- **Why not accept and put in quarantine:** acknowledging would make the device erase data with no legal owner, and anyone could fill your disk.
+- **So that it almost never happens:** IMEIs are loaded in batches **before** installing. Unknown attempts appear on a screen with a "register" button.
+- **`PENDING VERIFICATION`:** what your GPS does after a `00`: whether it keeps the records, when it retries and whether it sleeps. **If it erased them, this policy would change.**
+- **An IMEI is not a secret.** It identifies, it does not authenticate. Compensate with a SIM on a private APN and detection of impossible jumps. TLS depends on encryption authorisation.
 
-#### PostgreSQL caído
+#### PostgreSQL down
 
-| Paso | Acción |
+| Step | Action |
 |---|---|
-| 1 | La transacción falla o supera `SaveFor`: **5 s** en producción. Las pruebas usan 2 s para ir más rápido |
-| 2 | **Silencio.** Ni ACK parcial ni `0`: un número distinto provoca un reenvío inmediato |
-| 3 | Cerrar conexiones y rechazar nuevas; probar la base cada 5 s |
-| 4 | Aviso inmediato al operador por un canal que no dependa de la base |
-| 5 | Al volver, admitir equipos por tandas. Tras 4 h, 1.000 equipos traen unos 480.000 registros |
+| 1 | The transaction fails or exceeds `SaveFor`: **5 s** in production. Tests use 2 s to go faster |
+| 2 | **Silence.** Neither a partial ACK nor `0`: a different number causes an immediate resend |
+| 3 | Close connections and reject new ones; probe the database every 5 s |
+| 4 | Immediate notice to the operator through a channel that does not depend on the database |
+| 5 | On return, admit devices in batches. After 4 h, 1,000 devices bring about 480,000 records |
 
-**No habrá cola en disco local en la primera entrega.** El GPS ya es esa cola: un FMC130 declara 422.400 registros, unos **146 días** a uno cada 30 s. Una segunda copia local crearía otra fuente de verdad que respaldar y conciliar.
-**Precio que pagamos:** durante la caída el mapa se congela y el reenvío gasta datos de la SIM.
-**Cuándo se reconsidera:** un modelo que guarde menos de 72 h, o dos caídas de más de 1 h en un mes.
-`PENDIENTE DE VERIFICAR`: la memoria de tu modelo.
+**There will be no local disk queue in the first delivery.** The GPS already is that queue: an FMC130 declares 422,400 records, about **146 days** at one every 30 s. A second local copy would create another source of truth to back up and reconcile.
+**Price we pay:** during the outage the map freezes and resending spends SIM data.
+**When it is reconsidered:** a model that stores less than 72 h, or two outages of more than 1 h in a month.
+`PENDING VERIFICATION`: your model's memory.
 
-**Prueba de aceptación.** Los escenarios que hicieron fallar a Traccar se ejecutan contra nuestra ingestión en cada batería. **Resultado con GPS simulado:** 2.400 confirmados = 2.400 guardados tras cortes bruscos con 60 equipos; con la base parada, 3 de 3 al reenviar ([pruebas](../contratos/LEEME.md)).
+**Acceptance test.** The scenarios that made Traccar fail run against our ingestion in every suite. **Result with simulated GPS:** 2,400 acknowledged = 2,400 saved after sudden cuts with 60 devices; with the database stopped, 3 of 3 on resend ([tests](../contracts/README.md)).
 
-### CC-9 · GPS desconocido y modo de lectura EYE
-**Decisión.** No bloquea el software: se avanza con simulador. **Sí bloquea** prometer temperatura a un cliente.
-- **Identidad:** siempre la MAC. El nombre es solo una etiqueta. En modo MAC **la trama trae la ranura (1 a 4), no la MAC**: se deduce de `seg.ranura`, que guarda fechas y la última verificación.
-- **Sensor instalado y sin registrar:** se apunta en `seg.sin_vinculo` y se recupera desde el crudo al darlo de alta, dentro de los 90 días.
-- **Piloto:** modo MAC, hasta 4 sensores.
-- **Más de 4:** modo Nombre **solo con el parámetro 15 (MAC) activo**.
-- `Data Clear Period` ≠ 0. Con 0, un sensor muerto seguiría enviando su último valor.
-- Una MAC no registrada nunca se asigna sola a una organización.
-- **Firmware en el inventario.** En modo Nombre, la temperatura cambió de orden de bytes: *little endian* en 03.28.04.rev.203, *big endian* desde la rev.204. Sin esa versión, el dato puede leerse mal. El modo MAC no lleva este aviso en la documentación.
-- **Alcance.** Teltonika da 80–100 m en campo abierto y **10–15 m fiables en remolques metálicos**. Un sensor al fondo puede no leerse desde la cabina: probar antes de prometer. Si falla, el GPS tendrá que ir en el remolque.
-- **Batería no reemplazable.** De 1 a 5 años según la emisión (cada 1 s o cada 10 s, a 2 dBm). Cada sensor lleva fecha de alta, estado de batería y sustitución.
+### CC-9 · Unknown GPS and EYE reading mode
+**Decision.** It does not block the software: we move forward with a simulator. **It does block** promising temperature to a customer.
+- **Identity:** always the MAC. The name is just a label. In MAC mode **the frame carries the slot (1 to 4), not the MAC**: it is inferred from `security.slot`, which stores dates and the last verification.
+- **Sensor installed and not registered:** recorded in `security.unlinked_slot` and recovered from the raw data when registering it, within 90 days.
+- **Pilot:** MAC mode, up to 4 sensors.
+- **More than 4:** Name mode **only with parameter 15 (MAC) active**.
+- `Data Clear Period` ≠ 0. With 0, a dead sensor would keep sending its last value.
+- An unregistered MAC is never assigned to an organization by itself.
+- **Firmware in the inventory.** In Name mode, temperature changed byte order: *little endian* in 03.28.04.rev.203, *big endian* since rev.204. Without that version, the datum can be read wrong. MAC mode does not carry this warning in the documentation.
+- **Range.** Teltonika gives 80–100 m in open field and **10–15 m reliable in metal trailers**. A sensor at the back may not be read from the cab: test before promising. If it fails, the GPS will have to go in the trailer.
+- **Battery not replaceable.** From 1 to 5 years depending on the emission rate (every 1 s or every 10 s, at 2 dBm). Each sensor carries a registration date, battery state and replacement.
 
 ---
 
-## 3. Contrato JSON v1
+## 3. JSON contract v1
 
-[Esquema](../contratos/json/telemetry.record.v1.schema.json) · [Ejemplo](../contratos/json/telemetry.record.v1.ejemplo.json) · [Comprobación](../contratos/json/validar_contrato.py)
+[Schema](../contracts/json/telemetry.record.v1.schema.json) · [Example](../contracts/json/telemetry.record.v1.example.json) · [Check](../contracts/json/validate_contract.py)
 
-- Un mensaje por registro AVL. Es interno: ningún cliente lo envía.
-- El decodificador entrega `context: null` y el sensor como `ble_slot`, porque es lo único que hay en la trama. Después se completa el contexto y se resuelve la MAC, **conservando `slot`** para que se vea que es una deducción.
-- El ejemplo sale de una trama con el formato oficial. Su segundo sensor devuelve 25000, que Teltonika documenta como error, y **no** se publica como 250 °C.
+- One message per AVL record. It is internal: no customer sends it.
+- The decoder delivers `context: null` and the sensor as `ble_slot`, because that is all there is in the frame. Afterwards the context is filled in and the MAC resolved, **keeping `slot`** so that it is visible that it is an inference.
+- The example comes from a frame in the official format. Its second sensor returns 25000, which Teltonika documents as an error, and **is not** published as 250 °C.
 
-**Versionado.** Un campo opcional nuevo mantiene la versión. Quitar, renombrar o cambiar un significado crea la v2, y ambas conviven mientras dure la retención del crudo.
+**Versioning.** A new optional field keeps the version. Removing, renaming or changing a meaning creates v2, and both coexist for as long as raw retention lasts.
 
 ---
 
-## 4. Otras decisiones
+## 4. Other decisions
 
-| ID | Decisión | Estado | Alternativa descartada | Qué la cambiaría | Reversible |
+| ID | Decision | Status | Discarded alternative | What would change it | Reversible |
 |---|---|---|---|---|---|
-| DL-10 | PostgreSQL 18 + PostGIS, particiones mensuales nativas. PostGIS no hace falta en el Hito 1 | Recomendada; las particiones, probadas | TimescaleDB: su compresión choca con RLS | Que TimescaleDB lo admita, o superar 500 GB en caliente | Media |
-| DL-11 | React + Vite + TanStack Query, Router y Table. Una sola página, sin SSR ni TanStack Start | **Confirmada** | Svelte 5: más ligero, menos RTL resuelto | — | Cara |
-| DL-12 | MapLibre 6.22.0 + PMTiles en servidor propio. El árabe ya no necesita plugin | Recomendada | Google, Mapbox: divisas y datos fuera | Necesitar tráfico o direcciones exactas | Fácil |
-| DL-13 | *Outbox* propio en PostgreSQL con `SKIP LOCKED`, sin intermediario ni librería | Recomendada. El mecanismo está probado en la ingestión; la cola de avisos no existe aún | River: otra dependencia para algo que ya funciona. NATS, Kafka | Más de un nodo de ingestión | Fácil |
-| DL-14 | VictoriaMetrics, VictoriaLogs, Grafana; OpenTelemetry como contrato | Recomendada | Loki + Tempo + Mimir | Incrustar paneles en el producto | Fácil |
-| DL-15 | Solo TCP con 8 y 8E. ACK del equipo en modo **AVL** (parámetro 1004 = 1). Con 0, el equipo da el dato por entregado sin esperar nuestro ACK | Recomendada | UDP desde el inicio | Un cliente con equipos solo UDP | Fácil |
-| DL-16 | Alojamiento en Argelia, sin servicios gestionados extranjeros | Recomendada, **la exige el pliego** | Nube europea | Venta en otro país: otra instalación | Media |
-| DL-17 | Retención **por organización y por tipo de dato**. Inicial: **crudo 90 días (confirmado)**, posiciones 12 meses, resúmenes 3 años. **Perfil farmacia: temperatura, humedad, calibraciones e informes, 5 años** | Crudo: **Confirmada**. Resto: recomendada, confirmar con asesor legal | Constante global | [Arrêté de 30-9-2025, art. 13 y 29](https://joradp.dz/FTP/jo-francais/2026/F2026018.pdf). Que el historial de temperatura sea "documento" es interpretación mía. El límite de 1 año en Marruecos está `PENDIENTE DE VERIFICAR` | Fácil de ampliar, **imposible recuperar lo borrado** |
-| DL-18 | Sin vídeo ni micrófono | Recomendada, **lo prohíbe el pliego** | — | Otro país | Fácil |
-| DL-19 | Corte de motor fuera de la primera entrega | Recomendada | Incluirlo ya, como los rivales locales | Roles, auditoría y doble confirmación terminados | Fácil |
-| DL-20 | Un decodificador nuevo se compara con Traccar usando las mismas capturas | Recomendada | Confiar solo en la wiki, que tiene erratas | — | Fácil |
-| DL-21 | Python solo con `uv` | **Confirmada** | `pip` | — | Fácil |
-| DL-22 | **Diario de accesos no modificable, 1 año como mínimo.** Registra altas, cambios, **lecturas**, exportaciones y borrados. Con rol de consulta aparte | Recomendada, **la exigen el pliego (art. 23) y la Ley 25-11 (art. 41 bis 3)** | Registrar solo los cambios | El reglamento de la ley, que no encontré | **Cara:** lo no registrado no se recupera |
-| DL-23 | Exportación para ARPCE (clientes, balizas, tarifas, equipos instalados, en stock y averiados) y alta de cliente con identidad verificada **antes** de activar el servicio | Recomendada, **la exige el pliego (art. 22 y 29)** | Prepararla cuando la pidan | — | Fácil |
-| DL-24 | Dependencias de JavaScript: versión exacta, solo desde el archivo de bloqueo, sin scripts de instalación, 7 días de espera y compilación sin credenciales. `pnpm install --frozen-lockfile` no aplica la espera a lo ya bloqueado: lo cubre [verificar.py](../contratos/suministro/verificar.py) | Recomendada, probada | Actualización automática | — | Fácil |
-| DL-25 | Web: solo Obscura, y toda fuente lleva fecha, tipo y vigencia en `FUENTES.md` | **Confirmada** | Citar extractos de buscador | — | Fácil |
-| DL-26 | **Dos servidores desde el primer cliente**, copia continua asíncrona y restauración ensayada cada mes | **Confirmada** · sin montar | Un servidor: 246 DA menos por vehículo con 100, pero un disco roto pierde datos ya confirmados | — | Fácil |
-| DL-27 | **Alertas iniciales:** 10 min para abrir, 10 min para cerrar, 0,5 °C de margen | **Confirmada** · probada | Avisar en cada lectura | Los datos del piloto | Fácil, es configuración |
-| DL-28 | **Sesión de 30 días por dispositivo, revocable.** Doble factor solo para administrar y exportar | **Confirmada** · probada en la base | Caducidad diaria, la queja de 33 reseñas | Un robo de sesión real | Fácil |
-| DL-29 | **Jerarquía de cuatro niveles escrita; en la v1 solo actúan plataforma y cliente.** Interruptor apagado por defecto | **Confirmada** · probada | Escribirla cuando llegue el primer distribuidor | Primer distribuidor. Antes, decidir si ve a sus clientes sin su permiso | Encenderla no migra datos |
-| DL-30 | **El desfase horario lo manda el servidor**; hora de 24 h y cifras 0–9 forzadas | Recomendada, probada | Confiar en el navegador: en Marruecos da una hora de más desde el 20-9-2026 | — | Fácil |
-| DL-31 | **Un mes de crudo con paquetes sin decodificar o con error no se borra solo.** La clave contra duplicados vive más que el crudo | Recomendada, probada | Borrar por fecha sin mirar | Falta de disco | Fácil |
-| DL-32 | **El producto crece dentro de `contratos/go`**, en `cmd/`. Un solo módulo y un solo binario, `gps`, con subórdenes: `ingestar`, `decodificar`, `reglas`, `tareas`, `api`, `migrar` | Recomendada, sin probar | Repositorio nuevo: habría que duplicar o publicar los contratos, y `go mod verify` falla con un `replace` local | Que moleste el nombre de la carpeta | Fácil |
-| DL-33 | **Migraciones numeradas en SQL, solo hacia delante.** `esquema.sql` es la primera. Las aplica `gps migrar`, con bloqueo y tabla de versiones | Recomendada, sin probar | Herramienta externa: una dependencia para unas 40 líneas. Migración automática del ORM: no hay ORM | Más de una persona cambiando el esquema a la vez | Fácil |
-| DL-34 | **Contraseña con Argon2id** (19 MiB, 2 pasadas, 1 hilo) y cookie `__Host-`, `HttpOnly`, `Secure`, `SameSite=Lax`. El token es aleatorio y la base guarda solo su SHA-256 | Recomendada. La parte de la base está probada; el resto no existe | JWT: no se puede revocar al momento, y DL-28 lo exige | Entrada con cuenta de empresa (SSO) | Media |
-| DL-35 | **Cierre por inactividad del servidor: 360 s**, más que el *Open link timeout* de fábrica (300 s). Quien no envíe su IMEI en 10 s se cierra | Recomendada, sin probar | 30 s, lo que usan las pruebas: cortaría a equipos sanos | Medir con el GPS real | Fácil, es configuración |
-| DL-36 | **Versiones fijadas:** Go 1.27.5, Node 26.15.1 (LTS activa «Lithium»), PostgreSQL 18.7 (mínimo 17.12), pgx 5.13.0, psycopg 3.3.2, pnpm 12.30.1 | Recomendada, probada | Node 24 quedó en mantenimiento LTS: la 26 es la LTS activa hasta el 30-4-2029. Go 1.27.0: 21 avisos de seguridad en su librería estándar. PostgreSQL 19: salió hace 5 semanas | Un aviso de seguridad | Fácil |
-| DL-37 | **Una petición HTTP = una transacción**, abierta con `seg.abrir`. Nunca se fija la identidad en la conexión | Recomendada, probada en la base | Fijarla por sesión: con un agrupador de conexiones, la siguiente petición hereda la identidad anterior | — | Cara |
-| DL-38 | **Las tareas diarias usan un rol propio, `app_tareas`**, que solo puede crear particiones y retirar crudo. Alarma si quedan menos de 40 días de particiones | Recomendada, sin probar | Que las haga la ingestión: tendría permiso para borrar meses enteros | — | Fácil |
-| DL-39 | **mise es el gestor de entornos y tareas del desarrollo**: `mise.toml` + `mise.lock` fijan Go 1.27.5, Node 26.15.1, pnpm 12.30.1, Python 3.14, uv 0.14.0 y PostgreSQL 18.7 (conda-forge); `[env]` exporta `PG_BIN`, `PG_DSN`, `PG_CTL` y `UV_EXCLUDE_NEWER=7 days`; las tareas `probar`, `probar-todo`, `rapido`, `maqueta`, `base` y `base-parar` son la entrada. Se programa en **Fedora 45 (Linux)**, lo que responde P-2 | **Confirmada** · probada en Fedora 45 | Instalar Go, Node, uv y PostgreSQL a mano (apt/curl) | Otro gestor de entornos | Fácil |
-| DL-40 | **Gestor de paquetes de la interfaz: pnpm 12.30.1** en lugar de npm. La política vive en `pnpm-workspace.yaml` (`saveExact`, `engineStrict`, `ignoreScripts`, `strictDepBuilds`, `allowBuilds` vacío, `minimumReleaseAge: 10080`, `minimumReleaseAgeStrict`, `trustPolicy: no-downgrade`, `blockExoticSubdeps`) y el `.npmrc` solo lleva registro. `verificar.py` lee `pnpm-lock.yaml` | **Confirmada** · probada | npm 11 con `package-lock.json`; Bun 1.5; aube 2.13.0 (8 meses de vida) | Que pnpm rompa la puerta de suministro o que H1-17 no lo justifique | Fácil |
+| DL-10 | PostgreSQL 18 + PostGIS, native monthly partitions. PostGIS is not needed in Milestone 1 | Recommended; partitions tested | TimescaleDB: its compression clashes with RLS | That TimescaleDB allows it, or exceeding 500 GB hot | Medium |
+| DL-11 | React + Vite + TanStack Query, Router and Table. A single page, no SSR or TanStack Start | **Confirmed** | Svelte 5: lighter, less RTL solved | — | Expensive |
+| DL-12 | MapLibre 6.22.0 + PMTiles on our own server. Arabic no longer needs a plugin | Recommended | Google, Mapbox: foreign exchange and data outside | Needing traffic or exact addresses | Easy |
+| DL-13 | Own *outbox* in PostgreSQL with `SKIP LOCKED`, no broker or library | Recommended. The mechanism is tested in ingestion; the notice queue does not exist yet | River: another dependency for something that already works. NATS, Kafka | More than one ingestion node | Easy |
+| DL-14 | VictoriaMetrics, VictoriaLogs, Grafana; OpenTelemetry as contract | Recommended | Loki + Tempo + Mimir | Embedding panels in the product | Easy |
+| DL-15 | TCP only with 8 and 8E. Device ACK in **AVL** mode (parameter 1004 = 1). With 0, the device takes the datum as delivered without waiting for our ACK | Recommended | UDP from the start | A customer with UDP-only devices | Easy |
+| DL-16 | Hosting in Algeria, no foreign managed services | Recommended, **required by the tender** | European cloud | Selling in another country: another installation | Medium |
+| DL-17 | Retention **per organization and per data kind**. Initial: **raw 90 days (confirmed)**, positions 12 months, summaries 3 years. **Pharmacy profile: temperature, humidity, calibrations and reports, 5 years** | Raw: **Confirmed**. Rest: recommended, confirm with legal adviser | Global constant | [Arrêté of 30-9-2025, art. 13 and 29](https://joradp.dz/FTP/jo-francais/2026/F2026018.pdf). That the temperature history is a "document" is my interpretation. The 1-year limit in Morocco is `PENDING VERIFICATION` | Easy to extend, **impossible to recover what was deleted** |
+| DL-18 | No video or microphone | Recommended, **prohibited by the tender** | — | Another country | Easy |
+| DL-19 | Engine cut-off outside the first delivery | Recommended | Include it now, like local rivals | Roles, auditing and double confirmation finished | Easy |
+| DL-20 | A new decoder is compared with Traccar using the same captures | Recommended | Trusting only the wiki, which has errata | — | Easy |
+| DL-21 | Python only with `uv` | **Confirmed** | `pip` | — | Easy |
+| DL-22 | **Access log not modifiable, 1 year minimum.** Records registrations, changes, **reads**, exports and deletions. With a separate query role | Recommended, **required by the tender (art. 23) and Law 25-11 (art. 41 bis 3)** | Recording only changes | The regulation of the law, which I did not find | **Expensive:** what is not recorded is not recovered |
+| DL-23 | Export for ARPCE (customers, beacons, tariffs, installed equipment, in stock and faulty) and customer registration with verified identity **before** activating the service | Recommended, **required by the tender (art. 22 and 29)** | Prepare it when they ask | — | Easy |
+| DL-24 | JavaScript dependencies: exact version, only from the lock file, no install scripts, 7-day wait and build without credentials. `pnpm install --frozen-lockfile` does not apply the wait to what is already locked: [verify.py](../contracts/supply/verify.py) covers it | Recommended, tested | Automatic update | — | Easy |
+| DL-25 | Web: only Obscura, and every source carries a date, type and validity in `SOURCES.md` | **Confirmed** | Quoting search-engine snippets | — | Easy |
+| DL-26 | **Two servers from the first customer**, continuous asynchronous copy and restore rehearsed every month | **Confirmed** · not set up | One server: 246 DA less per vehicle with 100, but a broken disk loses already acknowledged data | — | Easy |
+| DL-27 | **Initial alerts:** 10 min to open, 10 min to close, 0.5 °C margin | **Confirmed** · tested | Notifying on every reading | Pilot data | Easy, it is configuration |
+| DL-28 | **30-day session per device, revocable.** Second factor only for administering and exporting | **Confirmed** · tested in the database | Daily expiry, the complaint from 33 reviews | A real session theft | Easy |
+| DL-29 | **Four-level hierarchy written; in v1 only platform and customer act.** Switch off by default | **Confirmed** · tested | Writing it when the first distributor arrives | First distributor. Before that, decide whether it sees its customers without their permission | Turning it on migrates no data |
+| DL-30 | **The server sets the time offset**; 24 h time and 0–9 figures forced | Recommended, tested | Trusting the browser: in Morocco it gives an extra hour since 20-9-2026 | — | Easy |
+| DL-31 | **A month of raw data with undecoded or errored packets is not deleted automatically.** The deduplication key lives longer than the raw data | Recommended, tested | Deleting by date without looking | Lack of disk | Easy |
+| DL-32 | **The product grows inside `contracts/go`**, in `cmd/`. A single module and a single binary, `gps`, with subcommands: `ingest`, `decode`, `rules`, `tasks`, `api`, `migrate` | Recommended, not tested | New repository: the contracts would have to be duplicated or published, and `go mod verify` fails with a local `replace` | That the folder name bothers you | Easy |
+| DL-33 | **Numbered SQL migrations, forward only.** `schema.sql` is the first one. `gps migrate` applies them, with a lock and version table | Recommended, not tested | External tool: a dependency for about 40 lines. Automatic ORM migration: there is no ORM | More than one person changing the schema at once | Easy |
+| DL-34 | **Password with Argon2id** (19 MiB, 2 passes, 1 thread) and cookie `__Host-`, `HttpOnly`, `Secure`, `SameSite=Lax`. The token is random and the database stores only its SHA-256 | Recommended. The database part is tested; the rest does not exist | JWT: cannot be revoked immediately, and DL-28 requires it | Sign-in with a company account (SSO) | Medium |
+| DL-35 | **Server inactivity close: 360 s**, more than the factory *Open link timeout* (300 s). Whoever does not send their IMEI in 10 s is closed | Recommended, not tested | 30 s, what the tests use: it would cut healthy devices | Measure with the real GPS | Easy, it is configuration |
+| DL-36 | **Pinned versions:** Go 1.27.5, Node 26.15.1 (active LTS "Lithium"), PostgreSQL 18.7 (minimum 17.12), pgx 5.13.0, psycopg 3.3.2, pnpm 12.30.1 | Recommended, tested | Node 24 went into LTS maintenance: 26 is the active LTS until 30-4-2029. Go 1.27.0: 21 security advisories in its standard library. PostgreSQL 19: released 5 weeks ago | A security advisory | Easy |
+| DL-37 | **One HTTP request = one transaction**, opened with `security.open_request`. Identity is never set on the connection | Recommended, tested in the database | Setting it per session: with a connection pooler, the next request inherits the previous identity | — | Expensive |
+| DL-38 | **Daily tasks use their own role, `app_tasks`**, which can only create partitions and retire raw data. Alarm if fewer than 40 days of partitions remain | Recommended, not tested | Having ingestion do them: it would have permission to delete whole months | — | Easy |
+| DL-39 | **mise is the development environment and task manager**: `mise.toml` + `mise.lock` pin Go 1.27.5, Node 26.15.1, pnpm 12.30.1, Python 3.14, uv 0.14.0 and PostgreSQL 18.7 (conda-forge); `[env]` exports `PG_BIN`, `PG_DSN`, `PG_CTL` and `UV_EXCLUDE_NEWER=7 days`; the tasks `test`, `test-all`, `quick`, `mockup`, `db` and `db-stop` are the entry points. Development is on **Fedora 45 (Linux)**, which answers P-2 | **Confirmed** · tested on Fedora 45 | Installing Go, Node, uv and PostgreSQL by hand (apt/curl) | Another environment manager | Easy |
+| DL-40 | **Interface package manager: pnpm 12.30.1** instead of npm. The policy lives in `pnpm-workspace.yaml` (`saveExact`, `engineStrict`, `ignoreScripts`, `strictDepBuilds`, empty `allowBuilds`, `minimumReleaseAge: 10080`, `minimumReleaseAgeStrict`, `trustPolicy: no-downgrade`, `blockExoticSubdeps`) and `.npmrc` carries only the registry. `verify.py` reads `pnpm-lock.yaml` | **Confirmed** · tested | npm 11 with `package-lock.json`; Bun 1.5; aube 2.13.0 (8 months old) | That pnpm breaks the supply gate or that H1-17 does not justify it | Easy |
+| DL-41 | **Annotated `vX.Y.Z` tags on `main`**. `v0.1.0` when `demo.sh` passes 3 times, `mise run test-all` passes and CI is green, all on the same commit; not sellable. Production deploys only from tags; `gps version` reports version, commit and build date. Rollback returns to the previous tag without touching the database. Migrations expand before they contract. The binary requires a minimum schema version, tolerates later compatible migrations and refuses to start if the database records a later incompatible one. Last resort: restore the daily backup (up to 24 h of acknowledged data lost). PITR is evaluated before the pilot | Recommended, not tested | Tagging after hardware tests; down migrations | First pilot deployment | Easy |
 
-**Sobre DL-17.** Tres efectos en el diseño: las lecturas de sensor y las posiciones van en **tablas separadas**, para borrarlas a ritmos distintos; el certificado de calibración de cada sensor se guarda con sus fechas; y el tamaño es asumible, del orden de 1 GB por vehículo en 5 años con 4 sensores `[I]`.
+**About DL-17.** Three effects on the design: sensor readings and positions go in **separate tables**, to delete them at different rates; each sensor's calibration certificate is stored with its dates; and the size is manageable, on the order of 1 GB per vehicle in 5 years with 4 sensors `[I]`.
 
-**Sobre DL-22.** Anotar cada lectura fila a fila hundiría el rendimiento. Se registra **la petición**: quién, qué organización, qué activo, qué intervalo, cuándo y desde dónde. Lo escribe la base al abrirla (`seg.abrir`), así que la API no puede olvidarlo. El mapa en vivo deja una fila cada 5 minutos.
+**About DL-22.** Recording every reading row by row would sink performance. **The request** is recorded: who, which organization, which asset, which interval, when and from where. The database writes it when opening it (`security.open_request`), so the API cannot forget it. The live map leaves one row every 5 minutes.
 
 ---
 
-## 5. Evidencia en contra
+## 5. Evidence against
 
-Lo que encontré **contra** cada decisión importante, y por qué se mantiene. «Medido» es del 24-12-2026.
+What I found **against** each important decision, and why it is kept. "Measured" is from 24-12-2026.
 
-| Decisión | En contra | Qué hacemos |
+| Decision | Against | What we do |
 |---|---|---|
-| **CC-1** Ingestión propia | Teltonika tiene erratas y códigos especiales que Traccar ya conoce. Hoy apareció uno: el byte `0xFF` rompía nuestra trama (medido) | Se mantiene. DL-20: comparar cada decodificador con Traccar usando las mismas capturas |
-| **CC-4** RLS | Con RLS, [un índice no se usa si su operador no es `LEAKPROOF`](https://www.postgresql.org/docs/18/rules-privileges.html). Las claves ajenas [siempre se la saltan](https://www.postgresql.org/docs/18/ddl-rowsecurity.html). Ha tenido fallos en 2026, como [CVE-2026-120154](https://www.postgresql.org/support/security/CVE-2026-120154/). Leer cuesta entre 1,6 y 2,3 veces más (medido) | Se mantiene. Versión mínima exigida por el propio esquema, geocercas fuera de SQL y API sin acceso a particiones |
-| **CC-6** Huella de los bytes | Nadie ha comprobado que el GPS reenvíe bytes idénticos | Se mantiene. Primera prueba con hardware |
-| **CC-8** ACK tras guardar | El [parámetro 1004](https://wiki.teltonika-gps.com/view/FMC130_Parameter_list) en 0 anula nuestra garantía: basta el ACK de TCP. Con servidor *Duplicate*, borra solo si confirman los dos | Se mantiene. 1004 = 1 y sin *Duplicate*, comprobado en cada instalación |
-| **CC-9** Modo MAC | Máximo 4 sensores, y la trama no trae la MAC. Hay [firmware de EYE](https://wiki.teltonika-gps.com/view/BTS_firmware_errata) con un fallo que puede dejarlo mudo | Se mantiene para el piloto. Anotar el firmware de cada sensor |
-| **DL-10** Particiones mensuales | Si falta una, **se para toda la ingestión** (medido con el reloj en 1-1-2027) | Se mantiene, con DL-38 |
-| **DL-11, DL-24** React y pnpm | [Ataque a TanStack en 2026](https://tanstack.com/blog/npm-supply-chain-compromise-postmortem) desde su propio flujo de publicación (leído el 23-12) | Se mantiene. 7 días de espera y sin scripts. `pnpm audit`: 0 avisos hoy |
-| **DL-13** Cola en PostgreSQL | Una transacción larga [degrada la cola](https://brandur.org/postgres-queues). A nuestra escala no fue concluyente (medido) | Se mantiene. Ninguna transacción de más de 30 s |
-| **DL-26** Copia asíncrona | PostgreSQL avisa de que [puede perder lo último confirmado](https://www.postgresql.org/docs/18/warm-standby.html), y el GPS ya lo habrá borrado | Se mantiene: es lo que aceptaste. Alarma a los 60 s de retraso |
-| **DL-28** Sesión de 30 días | NIST recomienda [30 días como máximo **en total**](https://pages.nist.gov/800-63-4/sp800-63b.html) con un solo factor. OWASP pide [un límite absoluto y justificarlo](https://raw.githubusercontent.com/OWASP/ASVS/v5.0.0/5.0/en/0x16-V7-Session-Management.md) (7.1.1 y 7.3.2). La nuestra se renueva sin fin | Se mantiene. **Te toca decidir** si añadimos un tope: [PREGUNTAS.md](PREGUNTAS.md) |
+| **CC-1** Own ingestion | Teltonika has errata and special codes that Traccar already knows. Today one appeared: the `0xFF` byte broke our frame (measured) | Kept. DL-20: compare each decoder with Traccar using the same captures |
+| **CC-4** RLS | With RLS, [an index is not used if its operator is not `LEAKPROOF`](https://www.postgresql.org/docs/18/rules-privileges.html). Foreign keys [always bypass it](https://www.postgresql.org/docs/18/ddl-rowsecurity.html). It has had bugs in 2026, such as [CVE-2026-120154](https://www.postgresql.org/support/security/CVE-2026-120154/). Reading costs between 1.6 and 2.3 times more (measured) | Kept. Minimum version required by the schema itself, geofences outside SQL and API with no access to partitions |
+| **CC-6** Fingerprint of the bytes | Nobody has checked that the GPS resends identical bytes | Kept. First hardware test |
+| **CC-8** ACK after saving | [Parameter 1004](https://wiki.teltonika-gps.com/view/FMC130_Parameter_list) at 0 cancels our guarantee: TCP's ACK is enough. With a *Duplicate* server, it erases only if both confirm | Kept. 1004 = 1 and no *Duplicate*, checked on every installation |
+| **CC-9** MAC mode | At most 4 sensors, and the frame does not carry the MAC. There is [EYE firmware](https://wiki.teltonika-gps.com/view/BTS_firmware_errata) with a bug that can leave it mute | Kept for the pilot. Record each sensor's firmware |
+| **DL-10** Monthly partitions | If one is missing, **all ingestion stops** (measured with the clock on 1-1-2027) | Kept, with DL-38 |
+| **DL-11, DL-24** React and pnpm | [TanStack attack in 2026](https://tanstack.com/blog/npm-supply-chain-compromise-postmortem) from its own publishing pipeline (read on 23-12) | Kept. 7-day wait and no scripts. `pnpm audit`: 0 advisories today |
+| **DL-13** Queue in PostgreSQL | A long transaction [degrades the queue](https://brandur.org/postgres-queues). At our scale it was not conclusive (measured) | Kept. No transaction longer than 30 s |
+| **DL-26** Asynchronous copy | PostgreSQL warns that it [can lose the last acknowledged data](https://www.postgresql.org/docs/18/warm-standby.html), and the GPS will already have erased it | Kept: it is what you accepted. Alarm at 60 s delay |
+| **DL-28** 30-day session | NIST recommends [30 days maximum **in total**](https://pages.nist.gov/800-63-4/sp800-63b.html) with a single factor. OWASP asks for [an absolute cap and to justify it](https://raw.githubusercontent.com/OWASP/ASVS/v5.0.0/5.0/en/0x16-V7-Session-Management.md) (7.1.1 and 7.3.2). Ours renews without end | Kept. **It is your call** whether we add a cap: [QUESTIONS.md](QUESTIONS.md) |
 
 ---
 
-## 6. Los 12 puntos heredados
+## 6. The 12 inherited points
 
-**Etiqueta de todos: `HIPÓTESIS NO VERIFICADAS CONTRA FUENTE PRIMARIA`.**
-Critican `Dossier_Teltonika_EYE_GPS.pdf`, que no está disponible. Los uso como lista de riesgos: valen por su lógica, no porque haya comprobado que el dossier dijera eso.
+**Label on all: `UNVERIFIED HYPOTHESES AGAINST PRIMARY SOURCE`.**
+They criticise `Dossier_Teltonika_EYE_GPS.pdf`, which is not available. I use them as a risk list: they are worth it for their logic, not because I checked that the dossier said that.
 
-| ID | Punto heredado (págs. del PDF) | Qué hacemos | ¿Hay respaldo independiente? |
+| ID | Inherited point (PDF pages) | What we do | Is there independent backing? |
 |---|---|---|---|
-| HD-01 | Varios "MVP" incompatibles (51) | CC-2 | Sí: se repite dentro del propio PDF |
-| HD-02 | Modelo centrado en el GPS, no en el activo (51–52) | CC-3, CC-5: activo con asignaciones históricas | No hace falta: es criterio de diseño |
-| HD-03 | Dos sensores con el mismo nombre (52–53) | CC-9: MAC | **Sí**, wiki de Teltonika. Matiz nuevo: el modo Nombre **puede** llevar la MAC |
-| HD-04 | Deduplicar por hora pierde datos (53–54) | CC-6 | **Sí**, prueba propia |
-| HD-05 | ACK antes de guardar (54) | CC-8 | **Sí**, reproducido en Traccar |
-| HD-06 | "95 % online" mal definido (54–55) | Silencio respecto a la cadencia de cada equipo | No |
-| HD-07 | Dato offline tratado como actual (55–56) | CC-7 | **Sí**: Teltonika envía por defecto lo nuevo primero |
-| HD-08 | Alertas sin estados (56–57) | **Resuelto en el motor:** en curso, terminada, sin datos, silenciada y detectada después. Falta el proceso que lo ejecuta | **Sí**, prueba propia |
-| HD-09 | Aislamiento solo en la aplicación (57) | CC-4 | **Sí**, prueba propia, y con fugas incluso usando RLS |
-| HD-10 | EN 12830 simplificado (58) | Fuera de la primera entrega. No usar esa etiqueta comercialmente. La ley argelina leída pide equipo "qualifié et étalonné", sin citar esa norma | **Parcial**: Teltonika lo reserva para otra variante. No leí la norma |
-| HD-11 | Latencia mal calculada (58–59) | Medir por tramos: equipo, red, servidor, pantalla | No. Requiere hardware |
-| HD-12 | Vacío en UX (59) | **Resuelto en contrato y maqueta:** cinco flujos, tres de ellos dibujados. Sin probar con usuarios | Sí: el PDF tiene dos navegaciones distintas |
+| HD-01 | Several incompatible "MVPs" (51) | CC-2 | Yes: it repeats within the PDF itself |
+| HD-02 | GPS-centric model, not asset-centric (51–52) | CC-3, CC-5: asset with historical assignments | Not needed: it is a design criterion |
+| HD-03 | Two sensors with the same name (52–53) | CC-9: MAC | **Yes**, Teltonika wiki. New nuance: Name mode **can** carry the MAC |
+| HD-04 | Deduplicating by time loses data (53–54) | CC-6 | **Yes**, our own test |
+| HD-05 | ACK before saving (54) | CC-8 | **Yes**, reproduced in Traccar |
+| HD-06 | "95 % online" badly defined (54–55) | Silence regarding each device's cadence | No |
+| HD-07 | Offline datum treated as current (55–56) | CC-7 | **Yes**: Teltonika sends the new first by default |
+| HD-08 | Alerts without states (56–57) | **Resolved in the engine:** open, closed, no data, silenced and detected later. The process that runs it is missing | **Yes**, our own test |
+| HD-09 | Isolation only in the application (57) | CC-4 | **Yes**, our own test, and with leaks even using RLS |
+| HD-10 | EN 12830 simplified (58) | Outside the first delivery. Do not use that label commercially. The Algerian law as read asks for "qualifié et étalonné" equipment, without citing that standard | **Partial**: Teltonika reserves it for another variant. I did not read the standard |
+| HD-11 | Latency badly calculated (58–59) | Measure per segment: device, network, server, screen | No. Requires hardware |
+| HD-12 | Empty in UX (59) | **Resolved in contract and mockup:** five flows, three of them drawn. Not tested with users | Yes: the PDF has two different navigations |
 
 ---
 
-## 7. Supuestos vigentes
+## 7. Current assumptions
 
-| ID | Supuesto | Si es falso |
+| ID | Assumption | If it is false |
 |---|---|---|
-| S-01 | Las p. 1–42 prevalecen sobre las p. 42–72 | Cambia poco: las decisiones ya están aquí |
-| S-02 | Donde `AGENTS.md` y el PDF chocan, manda `AGENTS.md`. El original no estaba entre los archivos: el de hoy es nuevo | — |
-| S-03 | "Vehículos" incluye remolques | CC-3 pierde urgencia, no validez |
-| ~~S-04~~ | Jerarquía distribuidor → subdistribuidor → cliente | **Cerrado:** ver DL-29 |
-| S-05 | El diagnóstico sobre el dossier es correcto | Se revisa si aportas el archivo |
-| S-06 | Un equipo que no recibe ACK conserva y reenvía el registro. **La documentación de Teltonika lo apoya**; falta el equipo real | **Cae la política de CC-8.** Primera prueba con hardware |
-| S-07 | 4 sensores por remolque como máximo en el piloto | Obliga al modo Nombre |
-| S-08 | Los 30 días de sesión cuentan **sin uso**; usarla la renueva | Un cambio en una función |
-| S-09 | El segundo factor vale 12 h en ese dispositivo | Ídem |
-| S-10 | Los umbrales de DL-27 sirven igual en farmacia y alimentación | Valores por tipo de carga |
+| S-01 | p. 1–42 prevail over p. 42–72 | Changes little: the decisions are already here |
+| S-02 | Where `AGENTS.md` and the PDF clash, `AGENTS.md` governs. The original was not among the files: today's is new | — |
+| S-03 | "Vehicles" includes trailers | CC-3 loses urgency, not validity |
+| ~~S-04~~ | Distributor → subdistributor → customer hierarchy | **Closed:** see DL-29 |
+| S-05 | The diagnosis of the dossier is correct | It is reviewed if you provide the file |
+| S-06 | A device that does not receive an ACK keeps and resends the record. **Teltonika's documentation supports it**; the real device is missing | **The CC-8 policy falls.** First hardware test |
+| S-07 | 4 sensors per trailer at most in the pilot | Forces Name mode |
+| S-08 | The 30 session days count **without use**; using it renews it | A change in one function |
+| S-09 | The second factor lasts 12 h on that device | Same |
+| S-10 | The DL-27 thresholds work the same in pharmacy and food | Values per cargo type |

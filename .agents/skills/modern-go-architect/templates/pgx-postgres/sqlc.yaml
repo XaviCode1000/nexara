@@ -1,0 +1,44 @@
+# sqlc.yaml — sqlc configuration (verified with sqlc v1.32.0).
+#
+# Flow:
+#   sqlc generate        # generates typed Go from schema.sql + queries.sql
+#   sqlc vet             # validates that queries can be explained (real DDL)
+#   sqlc diff            # detects drift between SQL and generated code (CI)
+#
+# Why sqlc and not an ORM:
+#   - you write SQL, not a DSL: anyone can review it and Postgres can explain it;
+#   - the generated code is normal Go, with no runtime reflection;
+#   - if a query stops compiling against the schema, the build fails.
+#
+# Format version: "2" (the one in sqlc >= 1.27). Format v1 is still accepted
+# but is obsolete; `sqlc vet` warns if you mix both.
+version: "2"
+
+sql:
+  - engine: "postgresql"
+    schema: "schema.sql"
+    queries: "queries.sql"
+    # Generate the structs in a separate package: the domain does not import the driver.
+    gen:
+      go:
+        package: "db"
+        out: "internal/db"
+        # pgx/v5 instead of database/sql: takes advantage of Postgres native types
+        # and avoids the reflect layer of the standard driver.
+        sql_package: "pgx/v5"
+        emit_json_tags: true
+        emit_pointers_for_null_types: true
+        emit_empty_slices: true
+        # Interfaces let you substitute the store in tests without a real DB.
+        emit_interface: true
+        # Explicit method and struct names, no abbreviations.
+        emit_exact_table_names: false
+        overrides:
+          # timestamptz -> time.Time (sqlc's default for pgx already does this,
+          # but we leave it explicit so nobody changes it by accident).
+          - db_type: "timestamptz"
+            go_type: "time.Time"
+          - db_type: "uuid"
+            go_type:
+              import: "uuid"
+              type: "UUID"

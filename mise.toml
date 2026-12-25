@@ -1,6 +1,6 @@
-# Stack del proyecto fijado a nivel C (mise). Tras clonar o cambiar versiones:
+# Project stack pinned at level C (mise). After cloning or changing versions:
 #   mise install && mise lock -p linux-x64
-# PostgreSQL por conda (precompilado). PG_BIN, PG_DSN y PG_CTL salen de [env].
+# PostgreSQL via conda (precompiled). PG_BIN, PG_DSN and PG_CTL come from [env].
 [tools]
 go = "1.27.5"
 node = "26.15.1"
@@ -11,32 +11,32 @@ pnpm = "12.30.1"
 
 [env]
 PG_BIN = { value = '{{ tools["conda:postgresql"].path }}/bin', tools = true }
-PG_DSN = "host={{ config_root }}/.gps-pg port=5440 user=postgres dbname=prueba_permisos"
-PG_CTL = { value = '{{ tools["conda:postgresql"].path }}/bin/pg_ctl -D {{ config_root }}/.gps-pg -l {{ config_root }}/.gps-pg/registro.log -w', tools = true }
+PG_DSN = "host={{ config_root }}/.gps-pg port=5440 user=postgres dbname=test_permissions"
+PG_CTL = { value = '{{ tools["conda:postgresql"].path }}/bin/pg_ctl -D {{ config_root }}/.gps-pg -l {{ config_root }}/.gps-pg/server.log -w', tools = true }
 UV_EXCLUDE_NEWER = "7 days"
 
-[tasks.probar]
-description = "Batería antes de cada commit"
-dir = "contratos"
-run = "./probar.sh"
+[tasks.test]
+description = "Test suite before each commit"
+dir = "contracts"
+run = "./test.sh"
 
-[tasks.probar-todo]
-description = "Batería completa antes de cerrar tarea: carreras y 27 roturas"
-dir = "contratos"
-run = "./probar.sh --todo"
+[tasks.test-all]
+description = "Full test suite before closing a task: races and 27 mutations"
+dir = "contracts"
+run = "./test.sh --todo"
 
-[tasks.rapido]
-description = "Núcleo sin base: go vet y go test"
-dir = "contratos/go"
+[tasks.quick]
+description = "Core without database: go vet and go test"
+dir = "contracts/go"
 run = "go vet ./... && go test ."
 
-[tasks.maqueta]
-description = "Regenera la maqueta desde maqueta.src.html y mensajes.json"
-dir = "contratos/ui"
-run = "node construir.mjs"
+[tasks.mockup]
+description = "Regenerates the mockup from mockup.src.html and messages.json"
+dir = "contracts/ui"
+run = "node build.mjs"
 
-[tasks.base]
-description = "Crea y arranca la base de desarrollo en el puerto 5440 (.gps-pg/)"
+[tasks.db]
+description = "Creates and starts the development database on port 5440 (.gps-pg/)"
 run = '''
 set -e
 D="{{ config_root }}/.gps-pg"
@@ -51,22 +51,22 @@ CONF
 fi
 sed -i "s/^listen_addresses=.*/listen_addresses=''/" "$D/postgresql.conf"
 $PG_CTL status >/dev/null 2>&1 || $PG_CTL start
-if ! "$PG_BIN/psql" -h "$D" -p 5440 -U postgres -d postgres -tAc "select 1 from pg_database where datname='prueba_permisos'" | grep -q 1; then
-  "$PG_BIN/psql" -h "$D" -p 5440 -U postgres -d postgres -q -c 'create database prueba_permisos'
+if ! "$PG_BIN/psql" -h "$D" -p 5440 -U postgres -d postgres -tAc "select 1 from pg_database where datname='test_permissions'" | grep -q 1; then
+  "$PG_BIN/psql" -h "$D" -p 5440 -U postgres -d postgres -q -c 'create database test_permissions'
 fi
-echo "Base de desarrollo lista. PG_DSN=$PG_DSN"
+echo "Development database ready. PG_DSN=$PG_DSN"
 '''
 
-[tasks.base-parar]
-description = "Para la base de desarrollo"
+[tasks.db-stop]
+description = "Stops the development database"
 run = '''
 set -e
 D="{{ config_root }}/.gps-pg"
 if [ ! -f "$D/PG_VERSION" ]; then
-  echo "La base de desarrollo no existe"
+  echo "The development database does not exist"
 elif $PG_CTL status >/dev/null 2>&1; then
   $PG_CTL stop
 else
-  echo "La base de desarrollo ya está parada"
+  echo "The development database is already stopped"
 fi
 '''

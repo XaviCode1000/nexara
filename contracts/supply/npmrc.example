@@ -1,0 +1,2 @@
+# Registry and credentials only: pnpm 11+ does not read other options from .npmrc.
+registry=https://registry.npmjs.org/

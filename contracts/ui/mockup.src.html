@@ -1,0 +1,90 @@
+<!doctype html><html lang="fr" dir="ltr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>First delivery mockup</title>
+<style>
+/* Rule: logical properties only. The only physical exception is the geographic position (.pin). */
+:root{--ink:#16211f;--mut:#5a6966;--line:#d5dcda;--bg:#eef2f0;--card:#fff;--ok:#1f6b4a;--late:#8a5a00;--bad:#b3261e;--gone:#56616b;--act:#0b5563}
+*{box-sizing:border-box}body{margin:0;font:15px/1.45 "DejaVu Sans","Noto Sans Arabic",system-ui,sans-serif;color:var(--ink);background:var(--bg);height:100vh;display:flex;flex-direction:column}
+button,input{font:inherit;color:inherit}button{cursor:pointer;min-height:40px;white-space:nowrap}
+:focus-visible{outline:3px solid var(--act);outline-offset:2px}
+header{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;background:var(--card);border-block-end:1px solid var(--line);padding-inline:12px}
+nav{display:flex;flex:1}nav button,.lang button{flex:none;background:none;border:0;padding:12px 10px;border-block-end:3px solid transparent}
+[aria-current=true]{border-block-end-color:var(--act)!important;color:var(--act)}
+.banner{background:#fff3d6;border-block-end:1px solid #e2c47c;padding:10px 14px}
+main{flex:1;display:flex;min-height:0}
+.list{inline-size:372px;background:var(--card);border-inline-end:1px solid var(--line);overflow:auto;flex:none}
+.tools{padding:10px 12px;border-block-end:1px solid var(--line)}.tools input{inline-size:100%;padding:8px 10px;border:1px solid var(--mut);border-radius:6px;background:#fff}
+.seg{display:flex;gap:6px;align-items:center;margin-block-start:8px}.seg button{border:1px solid var(--line);background:#fff;border-radius:6px;padding:4px 12px}.seg [aria-pressed=true]{border-color:var(--act);color:var(--act);font-weight:700}.seg span{margin-inline-start:auto;color:var(--mut)}
+.row{display:block;white-space:normal;inline-size:100%;text-align:start;background:none;border:0;border-block-end:1px solid var(--line);padding:10px 12px}.row[aria-pressed=true]{background:#e3eff0}
+.l{display:flex;justify-content:space-between;gap:10px;align-items:baseline}.name{font-weight:700}.v{font-size:18px;font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}
+.sub{color:var(--mut);font-size:13px}.st{font-size:13px}.up_to_date{color:var(--ok)}.delayed{color:var(--late)}.no_data,.never{color:var(--gone)}.out{color:var(--bad)}
+.map{flex:1;position:relative;overflow:hidden;background:#dfe8e2;min-inline-size:0}.map svg{position:absolute;inset:0;width:100%;height:100%}
+.pin{position:absolute;transform:translate(-50%,-50%);background:#fff;border:2px solid currentColor;border-radius:8px;padding:8px 11px;min-height:40px;font-size:13px;font-weight:700;white-space:nowrap}.pin.no_data{border-style:dashed}
+.note{position:absolute;inset-block-end:8px;inset-inline-end:10px;background:#fffc;padding:2px 8px;font-size:12px;color:var(--mut)}
+.det{inline-size:352px;flex:none;background:var(--card);border-inline-start:1px solid var(--line);overflow:auto;padding:12px 14px}.det h1{font-size:19px;margin:4px 0}.det h2{font-size:14px;margin:16px 0 0}
+.sen{border-block-start:1px solid var(--line);padding-block:10px}.sen .v{font-size:22px}.back{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:#fff;border-radius:6px;padding:4px 12px}.back i{display:inline-block;font-style:normal}[dir=rtl] .back i{transform:scaleX(-1)}
+.page{flex:1;overflow:auto;padding:18px 24px;inline-size:100%;max-inline-size:900px;margin-inline:auto}.page h2{font-size:16px;margin:18px 0 6px}.it{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px 14px;margin-block-end:8px}.act{display:flex;gap:8px;margin-block-start:8px}.act button{border:1px solid var(--act);color:var(--act);background:#fff;border-radius:6px;padding:4px 14px}
+@media(max-width:760px){main{flex-direction:column}.map{order:-1;flex:0 0 38%}.list{inline-size:auto;flex:1;border:0}.det{inline-size:auto;flex:1;border:0}.with-detail .list,.with-detail .map{display:none}.page{padding:12px}header{padding-inline:6px}nav button{padding:12px 9px}.pin{padding:8px 12px}.pin bdi{display:none}}
+</style></head><body><header><nav id="nav"></nav><div class="lang" id="lang"></div></header><div id="ban" role="status"></div><main id="main"></main>
+<script>
+const M=/*MESSAGES*/{};
+const q=new URLSearchParams(location.hash.slice(1)),S={lang:q.get('lang')||'fr',view:q.get('view')||'map',asset:q.get('asset'),scene:q.get('scene')||'ok',filter:'all',find:'',ctl:q.get('ctl')};
+// Server time: arrives in server_now and advances with the monotonic clock. The phone clock is never used.
+const T0=Date.parse('2026-12-23T10:30:20Z'),P0=performance.now(),now=()=>T0+(performance.now()-P0),t=s=>Date.parse('2026-12-23T'+s+'Z');
+const LOC={fr:'fr-DZ',ar:'ar-DZ',en:'en-GB'};
+const hm=x=>new Intl.DateTimeFormat(LOC[S.lang],{hour:'2-digit',minute:'2-digit',hourCycle:'h23',timeZone:'Africa/Algiers'}).format(x);
+const deg=x=>new Intl.NumberFormat(LOC[S.lang],{minimumFractionDigits:1,maximumFractionDigits:1}).format(x)+'\u00a0°C';
+const sen=(label,value,at,min,max,cause)=>({label,value,at:at&&t(at),min,max,cause,fresh:at&&t(at)+6e4,lost:at&&t(at)+3e5});
+const A=[
+ {id:'2',name:'Camion 12',plate:'00871-119-09',x:56,y:40,s:[sen('Fond',11.6,'10:30:00',2,8),sen('Porte',9.2,'10:30:00',2,8)],alert:'10:05:00',seen:'10:30:00'},
+ {id:'7',name:'شاحنة 7',plate:'01234-116-16',owner:'شركة النقل Atlas',s:[sen('Fond',4.8,'10:30:00',2,8),sen('Porte',5.1,'09:58:00',2,8,'sensor_error')],seen:'10:30:00'},
+ {id:'b',name:'مبرّد (B)',plate:'04410-121-31',x:30,y:55,s:[sen('أمام',-18.4,'10:30:00',-25,-15)],seen:'10:30:00'},
+ {id:'21',name:'Remorque 21',plate:'00093-118-25',x:74,y:30,s:[sen('Fond',6.3,'10:28:00',2,8)],seen:'10:28:00'},
+ {id:'3',name:'Fourgon 3',plate:'07720-120-16',x:45,y:74,s:[sen('Fond',5.0,'08:12:00',2,8)],seen:'08:12:00'},
+ {id:'5',name:'Camion 5',plate:'03318-117-06',x:62,y:62,s:[sen('Fond',3.9,'10:29:30',2,8),sen('Porte',4.4,'09:41:00',2,8,'sensor_silent')],seen:'10:29:30'},
+ {id:'4',name:'Camion 4',plate:'05502-123-16',s:[sen('Fond',null,null,2,8)],seen:null}];
+const el=(tag,cls,...kids)=>{const e=document.createElement(tag);if(cls)e.className=cls;e.append(...kids.filter(k=>k!=null));return e};
+// ctl=1 only for captures: Obscura ignores <bdi>, but respects Unicode controls. The product uses <bdi> only, so copying stays clean.
+const iso=(s,d)=>{const b=el('bdi','',S.ctl?(d=='ltr'?'\u2066':'\u2068')+s+'\u2069':String(s));if(d)b.dir=d;return b};
+const LTR=new Set(['time','value','range','from','to','n','shown','total']);
+// Every variable enters here and leaves isolated. There is no other way to compose a sentence.
+const tx=(k,v={})=>{let m=M[k]&&M[k][S.lang];if(!m)throw Error('missing '+k);if(typeof m=='object')m=m[new Intl.PluralRules(S.lang).select(v.n)]||m.other;
+ return el('span','',S.ctl?(S.lang=='ar'?'\u200f':'\u200e'):'',...m.split(/(\{\w+\})/).filter(Boolean).map(p=>p[0]=='{'?iso(v[p.slice(1,-1)],LTR.has(p.slice(1,-1))?'ltr':'auto'):p))};
+const btn=(cls,on,...k)=>{const b=el('button',cls,...k);b.type='button';b.onclick=on;return b};
+const st=(at,f,l)=>!at?'never':now()<f?'up_to_date':now()<l?'delayed':'no_data';
+const sst=s=>st(s.at,s.fresh,s.lost),ast=a=>st(a.seen&&t(a.seen),a.seen&&t(a.seen)+6e4,a.seen&&t(a.seen)+3e5);
+const ICON={up_to_date:'●',delayed:'◐',no_data:'○',never:'–'};
+const fresh=(k,at)=>el('span','st '+k,ICON[k]+' ',tx('fresh.'+k,{time:at&&hm(at)}));
+const rng=s=>(s.min<0?`${s.min}…${s.max}`:`${s.min}–${s.max}`)+'\u00a0°C',bad=a=>a.alert||ast(a)!='up_to_date'||a.s.some(s=>sst(s)!='up_to_date');
+const out=s=>s.value!=null&&(s.value>s.max||s.value<s.min);
+const why=(a,s)=>s.cause=='sensor_error'?tx('cause.sensor_error',{value:deg(s.value),time:hm(s.at)}):s.cause?tx('cause.'+s.cause):ast(a)=='no_data'?tx('cause.device_silent',{time:hm(t(a.seen))}):null;
+const val=s=>{const k=sst(s),gone=k=='no_data'||k=='never';const b=iso(gone?'—':deg(s.value),'ltr');b.className='v '+(gone?'no_data':out(s)?'out':'');return b};
+const go=o=>{Object.assign(S,o);draw()};
+function map(){
+ const vis=A.filter(a=>(S.filter=='all'||bad(a))&&(a.name+a.plate).toLowerCase().includes(S.find.toLowerCase()));
+ const inp=el('input');inp.type='search';inp.value=S.find;inp.dir='auto';inp.placeholder=inp.ariaLabel=M['ui.search'][S.lang];inp.oninput=()=>{S.find=inp.value;draw();const i=document.querySelector('input');i.focus();i.setSelectionRange(i.value.length,i.value.length)};
+ const f=k=>{const b=btn('',()=>go({filter:k}),tx('ui.'+k));b.ariaPressed=S.filter==k;return b};
+ const list=el('section','list',el('div','tools',inp,el('div','seg',f('all'),f('to_check'),tx('filter.count',{shown:vis.length,total:A.length}))),...vis.map(a=>{
+  const s=a.s.find(out)||a.s[0],r=btn('row',()=>go({asset:a.id}),el('div','l',Object.assign(iso(a.name,'auto'),{className:'name'}),val(s)),el('div','sub',iso(a.plate,'ltr')),el('div','',fresh(ast(a),a.seen&&t(a.seen))),
+   a.alert?el('div','st out','▲ ',tx('ui.range',{range:rng(s)})):a.s.some(s=>s.cause)?el('div','st delayed','! ',tx('ui.sensor_problem')):null);r.ariaPressed=S.asset==a.id;return r}));
+ const m=el('section','map');m.innerHTML='<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0H100V14C84 20 76 12 62 17S38 12 24 22 8 26 0 32Z" fill="#c3d8e2"/><g fill="none" stroke="#fff" stroke-width="1.4"><path d="M0 48C20 40 34 30 52 34S82 26 100 30"/><path d="M52 34C48 52 60 60 56 100"/><path d="M0 78C22 66 40 72 58 66S84 58 100 62"/></g></svg>';
+ vis.filter(a=>a.x!=null).forEach(a=>{const k=ast(a),s=a.s.find(out)||a.s[0],p=btn('pin '+(a.alert?'out':k),()=>go({asset:a.id}),(a.alert?'▲ ':ICON[k]+' '),iso(a.name,'auto'));p.ariaLabel=a.name+' · '+M['fresh.'+k][S.lang].split(/[,{]/)[0];p.style.left=a.x+'%';p.style.top=a.y+'%';m.append(p)});
+ m.append(el('div','note',tx('ui.schematic')));
+ const a=A.find(a=>a.id==S.asset);let d=null;
+ if(a)d=el('aside','det',btn('back',()=>go({asset:null}),el('i','','‹'),tx('ui.back')),el('h1','',iso(a.name,'auto')),Object.assign(iso(a.plate,'ltr'),{className:'sub'}),
+  el('div','',fresh(ast(a),a.seen&&t(a.seen))),a.owner?el('div','sub',tx('position.not_shared',{org:a.owner})):a.seen?el('div','sub',tx('ui.position_at',{time:hm(t(a.seen))})):null,
+  a.alert?el('div','it out',tx('alert.opened',{asset:a.name,value:deg(a.s[0].value),range:rng(a.s[0]),time:hm(t(a.alert))}),el('div','act',btn('',()=>{},tx('ui.acknowledge')),btn('',()=>{},tx('ui.silence')))):null,
+  el('h2','',tx('ui.sensors')),...a.s.map(s=>{const k=sst(s),w=why(a,s);return el('div','sen',el('div','l',iso(s.label,'auto'),val(s)),el('div','',fresh(k,s.at)),w?el('div','st',w):null,k=='no_data'&&!s.cause?el('div','sub',tx('ui.last_valid',{value:deg(s.value),time:hm(s.at)})):null,el('div','sub',tx('ui.range',{range:rng(s)}),s.at?'':'',s.at?el('div','',tx('ui.estimated')):null))}));
+ return [list,m,d].filter(Boolean)}
+function alerts(){const a=A[0],R='2–8\u00a0°C';return [el('section','page',el('h2','',tx('ui.open_now')),el('div','it',el('div','out',tx('alert.opened',{asset:a.name,value:deg(11.6),range:R,time:hm(t('10:05:00'))})),el('div','act',btn('',()=>{},tx('ui.acknowledge')),btn('',()=>{},tx('ui.silence')))),el('div','it',tx('alert.opened',{asset:'شاحنة 9',value:deg(-9.8),range:'-25…-15\u00a0°C',time:hm(t('09:20:00'))}),el('div','sub',tx('alert.silenced',{time:hm(t('11:20:00'))}))),
+ el('h2','',tx('ui.later_found')),el('div','it',tx('alert.detected_later',{asset:'Camion 5',range:R,from:hm(t('07:10:00')),to:hm(t('07:55:00'))})),el('h2','',tx('ui.closed')),el('div','it',tx('alert.closed',{asset:'مبرّد (B)',range:'-25…-15\u00a0°C',time:hm(t('06:42:00'))})))]}
+function disconnections(){const p=S.scene=='platform',g=A.filter(a=>ast(a)=='no_data'),c=A.flatMap(a=>a.s.filter(s=>s.cause).map(s=>[a,s]));
+ return [el('section','page',el('h2','',tx('ui.our_side')),el('div','it',p?tx('cause.platform',{time:hm(t('10:21:00'))}):tx('ui.none'),p?el('div','sub',tx('ui.no_disconnection_alerts')):null),
+ el('h2','',tx('ui.gps_silent')),el('div','it',tx('alert.group_no_data',{n:g.length}),el('div','sub',tx('ui.hint_gps'))),...g.map(a=>el('div','it',Object.assign(iso(a.name,'auto'),{className:'name'}),el('div','st no_data',tx('cause.device_silent',{time:hm(t(a.seen))})))),
+ el('h2','',tx('ui.sensor_problem')),...c.map(([a,s])=>el('div','it',el('div','l',Object.assign(iso(a.name,'auto'),{className:'name'}),Object.assign(iso(s.label,'auto'),{className:'sub'})),el('div','st',why(a,s)),el('div','sub',tx('ui.hint_sensor')))))]}
+function draw(){const h=document.documentElement;h.lang=S.lang;h.dir=S.lang=='ar'?'rtl':'ltr';
+ nav.replaceChildren(...['map','alerts','disconnections'].map(k=>{const b=btn('',()=>go({view:k}),tx('ui.'+k));b.ariaCurrent=S.view==k;return b}));
+ lang.replaceChildren(...[['fr','Français'],['ar','العربية'],['en','English']].map(([k,n])=>{const b=btn('',()=>go({lang:k}),n);b.lang=k;b.ariaCurrent=S.lang==k;return b}));
+ ban.className=S.scene=='ok'?'':'banner';ban.replaceChildren(...(S.scene=='platform'?[tx('cause.platform',{time:hm(t('10:21:00'))})]:S.scene=='offline'?[tx('cause.browser_offline',{time:hm(T0)})]:[]));
+ main.className=S.view=='map'&&S.asset?'with-detail':'';main.replaceChildren(...(S.view=='map'?map():S.view=='alerts'?alerts():disconnections()))}
+const nav=document.getElementById('nav'),lang=document.getElementById('lang'),ban=document.getElementById('ban'),main=document.getElementById('main');
+draw();
+</script></body></html>
