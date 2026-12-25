@@ -53,15 +53,15 @@ The `Test…` tests are in [contracts/go](../contracts/go/) and are run with `./
 | The database stores the token's SHA-256, never the token | Tested | Permissions |
 | 30 days of inactivity; revoking also cuts what is open | Tested | Permissions |
 | Deactivating or removing someone cuts what is open | Tested | Permissions. Fixed on 24-12 |
-| Second factor for `export` and `admin.*`, valid for 12 h | Tested in the database | Permissions. The screen, in the pilot |
+| Second factor for `export` and `admin.*`, valid for 12 h; **always for support, including reads** (DL-42) | Tested in the database (`export`, `admin.*`); support rule **Pending** | Permissions; H1-04; the screen, in the pilot |
 | Support requires a reason and only reads | Tested | Permissions |
 | Password with Argon2id, 19 MiB, 2 passes ([OWASP](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html)) | **Pending** | H1-12 |
 | Attempt limit and uniform response | **Pending** | H1-12 |
 | Cookie `__Host-`, `Secure`, `HttpOnly`, and `Origin` check | **Pending** | H1-12 |
 | Closed list of actions | **Pending** | H1-04 |
 | Record rejected accesses in the log | **Pending** | H1-12. Today rejection rolls back the transaction and no row is left |
-| Absolute session cap | **Requires decision** | [QUESTIONS.md](QUESTIONS.md) |
-| Second factor always for support | **Requires decision** | [QUESTIONS.md](QUESTIONS.md) |
+| Absolute session cap: 90 days from sign-in (30 days without use kept) | **Pending** | H1-04 (DL-42) |
+| Second factor always for support, including reads (12 h) | **Pending** | H1-04 (DL-42) |
 
 ---
 
@@ -80,7 +80,7 @@ The `Test…` tests are in [contracts/go](../contracts/go/) and are run with `./
 | Minimum PostgreSQL version (17.12 or 18.7) | Tested | The schema refuses to install on an earlier one: checked with 18.6 |
 | `app_api` only enters its own database | **Pending** | H1-04. Today it can connect to the `postgres` database |
 | Isolation over HTTP | **Pending** | H1-15 |
-| A permission does not show what is before its start | **Requires decision** | [QUESTIONS.md](QUESTIONS.md). Today it does show it |
+| A permission does not show measurements before its `valid_from`, by measurement time | **Pending** | H1-04 (DL-42). Today it does show them |
 
 **The tests bite:** `mutants.sh` breaks 27 things on purpose and all 27 are detected.
 

@@ -78,12 +78,16 @@ cd go && go test -run TestMigrate ./cmd/gps
 ```
 
 ### H1-04 · Close what was left open in the database
-**Do:** one migration and two fixes in `go/pg/store.go`, for the known defects ([list](VERIFICATION.md#4-known-defects-not-fixed)).
+**Do:** one migration and fixes in `go/pg/store.go` and `sql/schema.sql`, for the known defects ([list](VERIFICATION.md#4-known-defects-not-fixed)) and DL-42.
 **Acceptance**
-- `security.open_request` rejects an action that is not in the list: `asset.live`, `asset.history`, `write`, `export`, `admin.permission`, `admin.session`.
+- `security.open_request` rejects an action that is not in the closed list: `asset.live`, `asset.history`, `alert.read`, `write`, `export`, `admin.permission`, `admin.session`.
+- `alert.read` can only read alerts and `write` records "I'm on it"; `alert.read` cannot write (DL-42).
 - `app_api`, `app_ingest` and `app_audit` may only connect to the project database.
 - Lack of a partition (SQLSTATE 23514) is no longer treated as an "impossible datum": the packet stays pending.
 - The stored position is identical to the received one: it is rounded, not truncated.
+- Absolute session cap: `expires_at <= least(created_at + interval '90 days', last_seen_at + interval '30 days')`; using a session never extends it past 90 days from sign-in (DL-42).
+- Support requires a second factor valid 12 h for every action, including reads; other roles keep it only for `export` and `admin.%` (DL-42).
+- A shared permission shows only `position` and `reading` rows with `observed_at >= asset_permission.valid_from`, even if `received_at >= valid_from`; earlier measurements stay invisible (DL-42).
 - Each point has its test and its breakage in `mutants.sh`.
 ```bash
 ./test.sh --todo
@@ -147,7 +151,7 @@ cd go && go test -run 'TestDecode|TestMultipleDecoders' ./cmd/gps ./pg
 **Acceptance**
 - A notice has a unique key: rule + asset + sensor + start + kind.
 - Another company: 0 rows on read and 0 on write. The `test_permissions.py` matrix includes them on its own.
-- Reading alerts is recorded in the log.
+- Reading alerts (`alert.read`) is recorded in the log.
 ```bash
 uv run sql/test_permissions.py "host=127.0.0.1 port=5440 user=postgres"
 ```
@@ -189,8 +193,8 @@ cd go && go test -run TestAssets ./cmd/gps
 **Do:** `GET /assets/{id}/readings`, `GET /alerts` and `POST /alerts/{id}/acknowledge`.
 **Acceptance**
 - 24 h at most per request, with gaps marked.
-- Each query leaves a row in the log, with asset and interval.
-- "I'm on it" saves who and when, and does not close the alert. A `reader` cannot use it.
+- Each query leaves a row in the log, with asset and interval (`asset.history` for readings, `alert.read` for alerts).
+- "I'm on it" uses `write`, saves who and when, and does not close the alert. A `reader` cannot use it.
 ```bash
 cd go && go test -run 'TestHistory|TestAlerts' ./cmd/gps
 ```
