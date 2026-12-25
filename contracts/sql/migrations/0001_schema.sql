@@ -7,10 +7,13 @@ do $$ declare v int := current_setting('server_version_num')::int; begin
   if v < 170012 or (v >= 180000 and v < 180007) then raise exception 'PostgreSQL % has RLS security bugs: use 17.12, 18.7 or later', current_setting('server_version'); end if;
 end $$;
 
-create role app_api login;        -- the API: reads only through RLS and executes functions
-create role app_ingest login;     -- ingestion: writes telemetry, does not serve users
-create role app_audit login;      -- log queries
-create role app_owner nologin;    -- owner of the tables; NOT a superuser, so RLS applies to it too
+-- Roles are shared by all databases on the server: create them only if missing (H1-03).
+do $$ begin
+  if not exists (select 1 from pg_roles where rolname = 'app_api') then create role app_api login; end if;         -- the API: reads only through RLS and executes functions
+  if not exists (select 1 from pg_roles where rolname = 'app_ingest') then create role app_ingest login; end if; -- ingestion: writes telemetry, does not serve users
+  if not exists (select 1 from pg_roles where rolname = 'app_audit') then create role app_audit login; end if;   -- log queries
+  if not exists (select 1 from pg_roles where rolname = 'app_owner') then create role app_owner nologin; end if; -- owner of the tables; NOT a superuser, so RLS applies to it too
+end $$;
 do $$ begin execute format('grant create on database %I to app_owner', current_database()); end $$;
 grant create on schema public to app_owner;
 set role app_owner;

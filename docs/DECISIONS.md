@@ -1,6 +1,6 @@
 # Decisions
 
-24 December 2026 · Replaces the previous record ([version 3](historico/DECISIONS_LOG.md)) · What remains open: [QUESTIONS.md](QUESTIONS.md) · Sources: [SOURCES.md](SOURCES.md)
+24 December 2026 · Replaces the previous record · What remains open: [QUESTIONS.md](QUESTIONS.md) · Sources: [SOURCES.md](SOURCES.md)
 
 **Statuses**
 - **Confirmed:** you said it. It is not changed without you.
@@ -16,7 +16,7 @@
 - The JSON contract moves out of this document into [its own files](../contracts/json/).
 - New on 25-12-2026: DL-41 (release, tags and rollback, Recommended) and DL-42 (P-4, P-5, P-6 and `alert.read`, **Confirmed**, amends DL-28).
 
-**Precedence:** your messages → [AGENTS.md](../AGENTS.md) → this document → the rest. Everything under `historico/` is context only.
+**Precedence:** your messages → [AGENTS.md](../AGENTS.md) → this document → the rest.
 
 ---
 
@@ -51,7 +51,7 @@
 **Consequences.**
 - The 47 "MVP" modules and the 167 checkboxes become a list of ideas, with no date.
 - The 13–23 week estimate from the PDF is **cancelled**: it was calculated with Traccar.
-- This delivery tests the core, but **is not sellable on its own**. Geofences, history and reports are missing ([parity](historico/MARKET_COMPETITORS_2026.md)).
+- This delivery tests the core, but **is not sellable on its own**. Geofences, history and reports are missing.
 
 ### CC-3 · Tractor of X, trailer of Y
 **Confirmed decision.** Sensor telemetry belongs to the owner of the sensor or asset. The tractor operator only sees it with explicit, revocable and auditable permission.
@@ -79,7 +79,7 @@
 1. Without an organization set, 0 rows. Checked.
 2. `ENABLE` and `FORCE ROW LEVEL SECURITY`. The application does not own the tables and is not a superuser.
 3. **The application has no permissions on partitions.** With RLS only on the parent table, an accidental `GRANT` allowed reading **4,000 rows from 4 organizations**. Now each partition also carries its own RLS, with no policies: it gives 0 rows even if granted.
-4. The request is opened with `security.open_request(...)` **inside the transaction**: it validates the session, writes the log and sets the organization. Without it, 0 rows ([schema](../contracts/sql/schema.sql)).
+4. The request is opened with `security.open_request(...)` **inside the transaction**: it validates the session, writes the log and sets the organization. Without it, 0 rows ([schema](../contracts/sql/migrations/0001_schema.sql)).
 5. The ingestion process uses another role, with no access from the API.
 6. The suite walks all tables the API can touch: read, insert, modify and delete on another organization. A new table without a policy turns it red ([test](../contracts/sql/test_permissions.py)).
 7. No new function can be executed without explicit permission. PostgreSQL opens them to everyone by default.
@@ -266,7 +266,7 @@ Decoding outside the ACK keeps a decoder failure from blocking the device or los
 | DL-30 | **The server sets the time offset**; 24 h time and 0–9 figures forced | Recommended, tested | Trusting the browser: in Morocco it gives an extra hour since 20-9-2026 | — | Easy |
 | DL-31 | **A month of raw data with undecoded or errored packets is not deleted automatically.** The deduplication key lives longer than the raw data | Recommended, tested | Deleting by date without looking | Lack of disk | Easy |
 | DL-32 | **The product grows inside `contracts/go`**, in `cmd/`. A single module and a single binary, `gps`, with subcommands: `ingest`, `decode`, `rules`, `tasks`, `api`, `migrate` | Recommended, not tested | New repository: the contracts would have to be duplicated or published, and `go mod verify` fails with a local `replace` | That the folder name bothers you | Easy |
-| DL-33 | **Numbered SQL migrations, forward only.** `schema.sql` is the first one. `gps migrate` applies them, with a lock and version table | Recommended, not tested | External tool: a dependency for about 40 lines. Automatic ORM migration: there is no ORM | More than one person changing the schema at once | Easy |
+| DL-33 | **Numbered SQL migrations, forward only.** `schema.sql` is the first one. `gps migrate` applies them, with a lock and version table | Recommended, tested | External tool: a dependency for about 40 lines. Automatic ORM migration: there is no ORM | More than one person changing the schema at once | Easy |
 | DL-34 | **Password with Argon2id** (19 MiB, 2 passes, 1 thread) and cookie `__Host-`, `HttpOnly`, `Secure`, `SameSite=Lax`. The token is random and the database stores only its SHA-256 | Recommended. The database part is tested; the rest does not exist | JWT: cannot be revoked immediately, and DL-28 requires it | Sign-in with a company account (SSO) | Medium |
 | DL-35 | **Server inactivity close: 360 s**, more than the factory *Open link timeout* (300 s). Whoever does not send their IMEI in 10 s is closed | Recommended, not tested | 30 s, what the tests use: it would cut healthy devices | Measure with the real GPS | Easy, it is configuration |
 | DL-36 | **Pinned versions:** Go 1.27.5, Node 26.15.1 (active LTS "Lithium"), PostgreSQL 18.7 (minimum 17.12), pgx 5.13.0, psycopg 3.3.2, pnpm 12.30.1 | Recommended, tested | Node 24 went into LTS maintenance: 26 is the active LTS until 30-4-2029. Go 1.27.0: 21 security advisories in its standard library. PostgreSQL 19: released 5 weeks ago | A security advisory | Easy |
