@@ -6,7 +6,7 @@ import (
 	"errors"
 	"time"
 
-	. "contracts"
+	"contracts"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -21,13 +21,13 @@ func (s Store) Lookup(ctx context.Context, imei string) (id int64, err error) {
 		return id, err
 	}
 	// Attempt only; no telemetry. If this fails the response does not change.
-	s.Pool.Exec(ctx, `insert into security.unknown_imei (imei) values ($1)
+	_, _ = s.Pool.Exec(ctx, `insert into security.unknown_imei (imei) values ($1)
 		on conflict (imei) do update set attempts = security.unknown_imei.attempts + 1, last_seen = now()`, imei)
-	return 0, ErrUnknownDevice
+	return 0, contracts.ErrUnknownDevice
 }
 
 // SavePacket returns nil only after COMMIT. Requires fsync and synchronous_commit enabled.
-func (s Store) SavePacket(ctx context.Context, p RawPacket) (id int64, err error) {
+func (s Store) SavePacket(ctx context.Context, p contracts.RawPacket) (id int64, err error) {
 	err = s.Pool.QueryRow(ctx, `insert into security.raw_packet (received_at, device_id, codec, record_count, frame)
 		values ($1, $2, $3, $4, $5) returning id`, p.ReceivedAt, p.DeviceID, p.Protocol, p.Records, p.Bytes).Scan(&id)
 	return id, err
@@ -35,14 +35,14 @@ func (s Store) SavePacket(ctx context.Context, p RawPacket) (id int64, err error
 
 // ProcessNext decodes a pending packet. It runs in its own transaction, after the ACK:
 // if it fails, the packet is left flagged and the device never knows or blocks.
-func (s Store) ProcessNext(ctx context.Context, d Decoder) (found bool, res SaveResult, err error) {
+func (s Store) ProcessNext(ctx context.Context, d contracts.Decoder) (found bool, res contracts.SaveResult, err error) {
 	tx, err := s.Pool.Begin(ctx)
 	if err != nil {
 		return false, res, err
 	}
-	defer tx.Rollback(ctx)
+	defer func() { _ = tx.Rollback(ctx) }()
 	var id int64
-	var p RawPacket
+	var p contracts.RawPacket
 	err = tx.QueryRow(ctx, `select id, received_at, device_id, codec, record_count, frame from security.raw_packet
 		where decoded_at is null order by id limit 1 for update skip locked`).Scan(&id, &p.ReceivedAt, &p.DeviceID, &p.Protocol, &p.Records, &p.Bytes)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -60,9 +60,9 @@ func (s Store) ProcessNext(ctx context.Context, d Decoder) (found bool, res Save
 			return true, res, err // the database went down: retry the same packet
 		}
 		// A packet that can never be saved is set aside with its error; the bytes remain in raw.
-		tx.Rollback(ctx)
+		_ = tx.Rollback(ctx)
 		_, err = s.Pool.Exec(ctx, `update security.raw_packet set decoded_at = now(), error = $3 where received_at = $1 and id = $2`, p.ReceivedAt, id, err.Error())
-		return true, SaveResult{}, err
+		return true, contracts.SaveResult{}, err
 	}
 	if _, err = tx.Exec(ctx, `update security.raw_packet set decoded_at = now(), error = $3 where received_at = $1 and id = $2`, p.ReceivedAt, id, failure); err != nil {
 		return true, res, err
@@ -76,72 +76,104 @@ func permanent(err error) bool {
 	return errors.As(err, &pe) && (pe.Code[:2] == "22" || pe.Code[:2] == "23")
 }
 
-func (s Store) save(ctx context.Context, tx pgx.Tx, packet int64, p RawPacket, rs []Record) (res SaveResult, err error) {
-	var cadence time.Duration
-	if err = tx.QueryRow(ctx, `select cadence from security.device where id = $1`, p.DeviceID).Scan(&cadence); err != nil {
-		return
+func (s Store) save(ctx context.Context, tx pgx.Tx, packet int64, p contracts.RawPacket, rs []contracts.Record) (res contracts.SaveResult, err error) {
+	cadence, err := deviceCadence(ctx, tx, p.DeviceID)
+	if err != nil {
+		return res, err
 	}
 	for _, r := range rs {
-		arr := Classify(r.DeviceTime, p.ReceivedAt, cadence)
-		if arr == Quarantined { // stored apart: does not touch state, visible history or alerts
-			if _, err = tx.Exec(ctx, `insert into security.quarantine values ($1, $2, $3, $4, $5) on conflict do nothing`, p.DeviceID, r.DeviceTime, r.Hash[:], packet, p.ReceivedAt); err != nil {
-				return res, err
-			}
-			res.Quarantined++
-			continue
-		}
-		tag, err := tx.Exec(ctx, `insert into security.record values ($1, $2, $3, $4, $5, $6) on conflict do nothing`,
-			p.DeviceID, r.DeviceTime, r.Hash[:], packet, p.ReceivedAt, string(arr))
-		if err != nil {
+		if err := s.saveRecord(ctx, tx, packet, p, r, cadence, &res); err != nil {
 			return res, err
-		}
-		if tag.RowsAffected() == 0 {
-			res.Duplicate++
-			continue
-		}
-		res.New++
-		if r.Satellites > 0 {
-			// The position belongs to the asset where the device is installed at measurement time.
-			if _, err = tx.Exec(ctx, `with a as (select a.id, a.org_id from security.device_installation m join asset a on a.id = m.asset_id where m.device_id = $1 and m.validity @> $2::timestamptz),
-				h as (insert into position select org_id, id, $1, $2, $3, $4, $5, $6 from a on conflict do nothing)
-				insert into position_state select org_id, id, $2, $3, $4, $5 from a
-				on conflict (asset_id) do update set observed_at = excluded.observed_at, received_at = excluded.received_at, lat = excluded.lat, lon = excluded.lon, org_id = excluded.org_id
-				where excluded.observed_at > position_state.observed_at`,
-				p.DeviceID, r.DeviceTime, p.ReceivedAt, int32(r.Lat*1e7), int32(r.Lon*1e7), int16(r.SpeedKmh)); err != nil {
-				return res, err
-			}
-		}
-		for _, m := range r.Measurements {
-			if m.Slot == 0 {
-				continue
-			}
-			var v *float64
-			if m.Quality == Valid {
-				v = &m.Value
-			}
-			// Slot → sensor → asset, with the validity ranges of the measurement time. Without a link it is not stored as anyone's.
-			var linked int
-			if err = tx.QueryRow(ctx, `with a as (select r.sensor_id, a.id, a.org_id from security.slot r join security.sensor_installation m on m.sensor_id = r.sensor_id and m.validity @> $3::timestamptz
-				join asset a on a.id = m.asset_id where r.device_id = $1 and r.slot = $2 and r.validity @> $3::timestamptz),
-				h as (insert into reading select org_id, id, sensor_id, $4, $3, true, $5, $6::real, $7, nullif($8, ''), $1 from a on conflict do nothing),
-				e as (insert into reading_state select org_id, id, sensor_id, $4, $6::real, case when $7 = 'valid' then $3::timestamptz end, case when $7 = 'valid' then $5::timestamptz end, $3, $7 from a
-				on conflict (sensor_id, channel) do update set org_id = excluded.org_id, asset_id = excluded.asset_id,
-					value = case when excluded.observed_at is null then reading_state.value else excluded.value end,
-					observed_at = coalesce(excluded.observed_at, reading_state.observed_at), received_at = coalesce(excluded.received_at, reading_state.received_at),
-					last_attempt_at = excluded.last_attempt_at, last_quality = excluded.last_quality
-				where excluded.last_attempt_at > reading_state.last_attempt_at)
-				select count(*) from a`,
-				p.DeviceID, m.Slot, r.DeviceTime, m.Channel, p.ReceivedAt, v, string(m.Quality), m.ErrorCode).Scan(&linked); err != nil {
-				return res, err
-			}
-			// A valid reading without an owner is an installed sensor not registered: it is noted, not kept quiet.
-			if linked == 0 && m.Quality == Valid {
-				if _, err = tx.Exec(ctx, `insert into security.unlinked_slot values ($1, $2, $3, $3, 1) on conflict (device_id, slot) do update
-					set first_seen = least(security.unlinked_slot.first_seen, excluded.first_seen), last_seen = greatest(security.unlinked_slot.last_seen, excluded.last_seen), occurrences = security.unlinked_slot.occurrences + 1`, p.DeviceID, m.Slot, r.DeviceTime); err != nil {
-					return res, err
-				}
-			}
 		}
 	}
 	return res, nil
+}
+
+func deviceCadence(ctx context.Context, tx pgx.Tx, deviceID int64) (time.Duration, error) {
+	var cadence time.Duration
+	err := tx.QueryRow(ctx, `select cadence from security.device where id = $1`, deviceID).Scan(&cadence)
+	return cadence, err
+}
+
+func (s Store) saveRecord(ctx context.Context, tx pgx.Tx, packet int64, p contracts.RawPacket, r contracts.Record, cadence time.Duration, res *contracts.SaveResult) error {
+	arr := contracts.Classify(r.DeviceTime, p.ReceivedAt, cadence)
+	if arr == contracts.Quarantined { // stored apart: does not touch state, visible history or alerts
+		if _, err := tx.Exec(ctx, `insert into security.quarantine values ($1, $2, $3, $4, $5) on conflict do nothing`, p.DeviceID, r.DeviceTime, r.Hash[:], packet, p.ReceivedAt); err != nil {
+			return err
+		}
+		res.Quarantined++
+		return nil
+	}
+	tag, err := tx.Exec(ctx, `insert into security.record values ($1, $2, $3, $4, $5, $6) on conflict do nothing`,
+		p.DeviceID, r.DeviceTime, r.Hash[:], packet, p.ReceivedAt, string(arr))
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		res.Duplicate++
+		return nil
+	}
+	res.New++
+	if r.Satellites > 0 {
+		if err := savePosition(ctx, tx, p, r); err != nil {
+			return err
+		}
+	}
+	for _, m := range r.Measurements {
+		if m.Slot == 0 {
+			continue
+		}
+		if err := saveMeasurement(ctx, tx, p, r, m); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// savePosition stores the record's position for the asset where the device was installed at measurement time.
+func savePosition(ctx context.Context, tx pgx.Tx, p contracts.RawPacket, r contracts.Record) error {
+	_, err := tx.Exec(ctx, `with a as (select a.id, a.org_id from security.device_installation m join asset a on a.id = m.asset_id where m.device_id = $1 and m.validity @> $2::timestamptz),
+		h as (insert into position select org_id, id, $1, $2, $3, $4, $5, $6 from a on conflict do nothing)
+		insert into position_state select org_id, id, $2, $3, $4, $5 from a
+		on conflict (asset_id) do update set observed_at = excluded.observed_at, received_at = excluded.received_at, lat = excluded.lat, lon = excluded.lon, org_id = excluded.org_id
+		where excluded.observed_at > position_state.observed_at`,
+		p.DeviceID, r.DeviceTime, p.ReceivedAt, int32(r.Lat*1e7), int32(r.Lon*1e7), int16(r.SpeedKmh))
+	return err
+}
+
+func saveMeasurement(ctx context.Context, tx pgx.Tx, p contracts.RawPacket, r contracts.Record, m contracts.Measurement) error {
+	var v *float64
+	if m.Quality == contracts.Valid {
+		v = &m.Value
+	}
+	linked, err := linkMeasurement(ctx, tx, p, r, m, v)
+	if err != nil {
+		return err
+	}
+	// A valid reading without an owner is an installed sensor not registered: it is noted, not kept quiet.
+	if linked == 0 && m.Quality == contracts.Valid {
+		if _, err := tx.Exec(ctx, `insert into security.unlinked_slot values ($1, $2, $3, $3, 1) on conflict (device_id, slot) do update
+			set first_seen = least(security.unlinked_slot.first_seen, excluded.first_seen), last_seen = greatest(security.unlinked_slot.last_seen, excluded.last_seen), occurrences = security.unlinked_slot.occurrences + 1`, p.DeviceID, m.Slot, r.DeviceTime); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// linkMeasurement resolves slot → sensor → asset with the validity ranges of the measurement time.
+// Without a link it is not stored as anyone's.
+func linkMeasurement(ctx context.Context, tx pgx.Tx, p contracts.RawPacket, r contracts.Record, m contracts.Measurement, v *float64) (int, error) {
+	var linked int
+	err := tx.QueryRow(ctx, `with a as (select r.sensor_id, a.id, a.org_id from security.slot r join security.sensor_installation m on m.sensor_id = r.sensor_id and m.validity @> $3::timestamptz
+		join asset a on a.id = m.asset_id where r.device_id = $1 and r.slot = $2 and r.validity @> $3::timestamptz),
+		h as (insert into reading select org_id, id, sensor_id, $4, $3, true, $5, $6::real, $7, nullif($8, ''), $1 from a on conflict do nothing),
+		e as (insert into reading_state select org_id, id, sensor_id, $4, $6::real, case when $7 = 'valid' then $3::timestamptz end, case when $7 = 'valid' then $5::timestamptz end, $3, $7 from a
+		on conflict (sensor_id, channel) do update set org_id = excluded.org_id, asset_id = excluded.asset_id,
+			value = case when excluded.observed_at is null then reading_state.value else excluded.value end,
+			observed_at = coalesce(excluded.observed_at, reading_state.observed_at), received_at = coalesce(excluded.received_at, reading_state.received_at),
+			last_attempt_at = excluded.last_attempt_at, last_quality = excluded.last_quality
+		where excluded.last_attempt_at > reading_state.last_attempt_at)
+		select count(*) from a`,
+		p.DeviceID, m.Slot, r.DeviceTime, m.Channel, p.ReceivedAt, v, string(m.Quality), m.ErrorCode).Scan(&linked)
+	return linked, err
 }

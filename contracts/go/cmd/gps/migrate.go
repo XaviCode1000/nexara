@@ -129,8 +129,29 @@ func migrate(lookup func(string) (string, bool), stdout io.Writer) (err error) {
 	if err != nil {
 		return err
 	}
-	defer conn.Close(ctx)
+	defer func() { _ = conn.Close(ctx) }()
+	if err := prepareMigrator(ctx, conn); err != nil {
+		return err
+	}
+	applied, err := readApplied(ctx, conn)
+	if err != nil {
+		return err
+	}
+	if err := checkApplied(applied, files); err != nil {
+		return err
+	}
+	appliedNow, err := applyPending(ctx, conn, files, applied, stdout)
+	if err != nil {
+		return err
+	}
+	if appliedNow == 0 {
+		_, _ = fmt.Fprintln(stdout, "schema up to date")
+	}
+	return nil
+}
 
+// prepareMigrator serializes migrators and ensures the version table exists.
+func prepareMigrator(ctx context.Context, conn *pgx.Conn) error {
 	// One migrator at a time: a second process waits here.
 	if _, err := conn.Exec(ctx, "select pg_advisory_lock(hashtextextended('nexara.migrate', 0))"); err != nil {
 		return fmt.Errorf("acquire migration lock: %w", err)
@@ -144,14 +165,11 @@ func migrate(lookup func(string) (string, bool), stdout io.Writer) (err error) {
 	alter table schema_migration add column if not exists compatible boolean not null default true`); err != nil {
 		return fmt.Errorf("create schema_migration: %w", err)
 	}
-	applied, err := readApplied(ctx, conn)
-	if err != nil {
-		return err
-	}
-	byVersion := map[int]appliedMigration{}
-	for _, a := range applied {
-		byVersion[a.version] = a
-	}
+	return nil
+}
+
+// checkApplied refuses modified or missing applied files and incompatible later migrations.
+func checkApplied(applied []appliedMigration, files []migration) error {
 	fileByVersion := map[int]migration{}
 	for _, f := range files {
 		fileByVersion[f.version] = f
@@ -171,25 +189,30 @@ func migrate(lookup func(string) (string, bool), stdout io.Writer) (err error) {
 			return fmt.Errorf("migration %s was modified after it was applied", a.name)
 		}
 	}
+	return nil
+}
 
+// applyPending runs every unapplied file in order and reports how many it applied.
+func applyPending(ctx context.Context, conn *pgx.Conn, files []migration, applied []appliedMigration, stdout io.Writer) (int, error) {
+	byVersion := map[int]appliedMigration{}
+	for _, a := range applied {
+		byVersion[a.version] = a
+	}
 	appliedNow := 0
 	for _, f := range files {
 		if _, ok := byVersion[f.version]; ok {
 			continue
 		}
 		if len(applied) > 0 && f.version < applied[len(applied)-1].version {
-			return fmt.Errorf("migration %s sorts before already applied %s", f.name, applied[len(applied)-1].name)
+			return appliedNow, fmt.Errorf("migration %s sorts before already applied %s", f.name, applied[len(applied)-1].name)
 		}
 		if err := applyMigration(ctx, conn, f); err != nil {
-			return err
+			return appliedNow, err
 		}
-		fmt.Fprintf(stdout, "applied %s\n", f.name)
+		_, _ = fmt.Fprintf(stdout, "applied %s\n", f.name)
 		appliedNow++
 	}
-	if appliedNow == 0 {
-		fmt.Fprintln(stdout, "schema up to date")
-	}
-	return nil
+	return appliedNow, nil
 }
 
 func readApplied(ctx context.Context, conn *pgx.Conn) ([]appliedMigration, error) {
@@ -218,7 +241,7 @@ func applyMigration(ctx context.Context, conn *pgx.Conn, f migration) error {
 	if err != nil {
 		return fmt.Errorf("%s: %w", f.name, err)
 	}
-	defer tx.Rollback(ctx)
+	defer func() { _ = tx.Rollback(ctx) }()
 	if _, err := tx.Exec(ctx, f.sql); err != nil {
 		return fmt.Errorf("%s: %w", f.name, err)
 	}

@@ -31,47 +31,67 @@ func (s Ingest) event(k, d string) {
 
 // Handle serves a connection. Fixed order: read → validate → save → acknowledge.
 func (s Ingest) Handle(ctx context.Context, c net.Conn) {
-	defer c.Close()
-	var l [2]byte
-	c.SetDeadline(time.Now().Add(s.Idle))
-	if _, err := io.ReadFull(c, l[:]); err != nil {
+	defer func() { _ = c.Close() }()
+	imei, ok := s.readImei(c)
+	if !ok {
 		return
+	}
+	dev, ok := s.lookupDevice(ctx, c, imei)
+	if !ok {
+		return
+	}
+	s.serveFrames(ctx, c, dev, imei)
+}
+
+func (s Ingest) readImei(c net.Conn) (string, bool) {
+	var l [2]byte
+	_ = c.SetDeadline(time.Now().Add(s.Idle))
+	if _, err := io.ReadFull(c, l[:]); err != nil {
+		return "", false
 	}
 	n := binary.BigEndian.Uint16(l[:])
 	if n != 15 {
 		s.event("invalid_imei", c.RemoteAddr().String())
-		return
+		return "", false
 	}
 	imei := make([]byte, n)
 	if _, err := io.ReadFull(c, imei); err != nil {
-		return
+		return "", false
 	}
 	for _, x := range imei {
 		if x < '0' || x > '9' {
 			s.event("invalid_imei", c.RemoteAddr().String())
-			return
+			return "", false
 		}
 	}
+	return string(imei), true
+}
+
+func (s Ingest) lookupDevice(ctx context.Context, c net.Conn, imei string) (int64, bool) {
 	lctx, stop := context.WithTimeout(ctx, s.SaveFor)
-	dev, err := s.Devices.Lookup(lctx, string(imei))
+	dev, err := s.Devices.Lookup(lctx, imei)
 	stop()
 	if errors.Is(err, ErrUnknownDevice) {
-		s.event("unknown_imei", string(imei))
-		c.Write([]byte{0x00})
-		return
+		s.event("unknown_imei", imei)
+		_, _ = c.Write([]byte{0x00})
+		return 0, false
 	}
 	if err != nil { // the database does not respond: this is not a rejection
 		s.event("database_down", err.Error())
-		return
+		return 0, false
 	}
-	c.Write([]byte{0x01})
+	_, _ = c.Write([]byte{0x01})
+	return dev, true
+}
+
+func (s Ingest) serveFrames(ctx context.Context, c net.Conn, dev int64, imei string) {
 	bad := 0
 	for {
-		c.SetDeadline(time.Now().Add(s.Idle))
+		_ = c.SetDeadline(time.Now().Add(s.Idle))
 		b, err := s.readFrame(c)
 		if err != nil {
 			if errors.Is(err, ErrTooLong) {
-				s.event("frame_too_long", string(imei))
+				s.event("frame_too_long", imei)
 			}
 			return
 		}
@@ -84,19 +104,26 @@ func (s Ingest) Handle(ctx context.Context, c net.Conn) {
 			continue // no ACK: the device keeps the data
 		}
 		bad = 0
-		sctx, stop := context.WithTimeout(ctx, s.SaveFor)
-		_, err = s.Raw.SavePacket(sctx, RawPacket{DeviceID: dev, Protocol: codec, Records: recs, Bytes: b, ReceivedAt: s.Clock.Now()})
-		stop()
-		if err != nil {
-			s.event("database_down", err.Error())
-			return // silence: neither 0 nor partial ACK
-		}
-		var ack [4]byte
-		binary.BigEndian.PutUint32(ack[:], uint32(recs))
-		if _, err := c.Write(ack[:]); err != nil {
-			return // saved without acknowledging: the resend is discarded by hash
+		if !s.saveFrame(ctx, c, dev, b, recs, codec) {
+			return
 		}
 	}
+}
+
+func (s Ingest) saveFrame(ctx context.Context, c net.Conn, dev int64, b []byte, recs int, codec string) bool {
+	sctx, stop := context.WithTimeout(ctx, s.SaveFor)
+	_, err := s.Raw.SavePacket(sctx, RawPacket{DeviceID: dev, Protocol: codec, Records: recs, Bytes: b, ReceivedAt: s.Clock.Now()})
+	stop()
+	if err != nil {
+		s.event("database_down", err.Error())
+		return false // silence: neither 0 nor partial ACK
+	}
+	var ack [4]byte
+	binary.BigEndian.PutUint32(ack[:], uint32(recs))
+	if _, err := c.Write(ack[:]); err != nil {
+		return false // saved without acknowledging: the resend is discarded by hash
+	}
+	return true
 }
 
 func (s Ingest) readFrame(c net.Conn) ([]byte, error) {
