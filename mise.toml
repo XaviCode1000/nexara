@@ -70,3 +70,11 @@ else
   echo "The development database is already stopped"
 fi
 '''
+
+[tasks.start]
+description = "Start a new branch from origin/main"
+run = "sh scripts/start.sh"
+
+[tasks.test-hooks]
+description = "Test the branch-start script and pre-commit hook in a scratch repo"
+run = "sh scripts/test_hooks.sh"

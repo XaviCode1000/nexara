@@ -6,6 +6,7 @@ For people and code assistants. If something conflicts, precedence is: the user 
 1. Install and run the suite: [README.md](README.md).
 2. Pick **the first open task** in [docs/BACKLOG.md](docs/BACKLOG.md). One at a time.
 3. Write the failing test first. Then the minimum code to make it pass.
+4. Start every new branch with `mise run start <branch>` (from `origin/main`) and merge with `gh pr merge --squash --delete-branch`, so the local checkout returns to `main`.
 
 ## Tools
 
