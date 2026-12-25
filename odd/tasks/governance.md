@@ -16,10 +16,10 @@ Feature: governance · Scope: Milestone 1 preparation (no product code) · Date:
 
 ## Tasks
 
-- **T1** (S1-S5, S8) — `odd/tasks/governance.md`, `docs/DECISIONS.md` (DL-41), `docs/ARCHITECTURE.md` (CI and urgent patch), `CONTRIBUTING.md`, `.github/dependabot.yml`, `contracts/supply/exceptions.txt` · inline · commit pending
-- **T2** (S1, S6) — `.github/workflows/pr-title.yml` validating Conventional Commits via env var · inline · commit pending
-- **T3** (S7) — branch, commit, push and PR with manual GitHub settings in the description · inline · commit pending
-- **T4** (S1-S8) — verification: `mise run test`, YAML parse, title regex cases, no `${{` in `run:` · inline · pending
+- **T1** (S1-S5, S8) — `odd/tasks/governance.md`, `docs/DECISIONS.md` (DL-41), `docs/ARCHITECTURE.md` (CI and urgent patch), `CONTRIBUTING.md`, `.github/dependabot.yml`, `contracts/supply/exceptions.txt` · inline · commit `03fe450`
+- **T2** (S1, S6) — `.github/workflows/pr-title.yml` validating Conventional Commits via env var · inline · commit `03fe450`
+- **T3** (S7) — branch `chore/governance`, commit `03fe450`, push and PR #1 with manual GitHub settings in the description · inline · commit `03fe450`
+- **T4** (S1-S8) — verification: `mise run test`, YAML parse, title regex cases, no `${{` in `run:`, PR checks `suite` and `title` green · inline · done
 
 Route: inline (one coupled governance change; no independent units with disjoint edit surfaces). Test-first exception: documentation and workflow YAML have no existing runnable RED harness; proportionate functional checks are run instead.
 
@@ -28,3 +28,4 @@ Route: inline (one coupled governance change; no independent units with disjoint
 - **L1** — "Mi sugerencia: arma el PR, con tres correcciones antes." (with corrections 1-3, DL-41 text and two PR cautions above).
 - **L2** — Verified: `docs/DECISIONS.md` DL-24 is `Recommended, tested`; DL-40 is `Confirmed` and pins `minimumReleaseAge: 10080`. `contracts/supply/verify.py` checks npm and Go only (`WAIT = 7 days`, ignores `#` lines in `exceptions.txt`). GitHub Docs confirm Dependabot `cooldown` applies to version updates only, not security updates, so the 7-day wait for security PRs is enforced at merge time.
 - **L3** — DL-41 status stays `Recommended, not tested`: the user has not said "confirmo DL-41".
+- **L4** — Evidence: commit `03fe450` (7 files, +113/-7), PR #1 `https://github.com/XaviCode1000/nexara/pull/1`. `mise run test`: all blocks OK (JSON, 583/583 texts, 107 packages, 67/67 permissions, core and ingestion). YAML parse OK; 4 valid / 4 invalid PR title cases OK; no `${{` in `run:`. PR checks: `suite` pass (1m4s), `title` pass (3s). Test-first exception: docs and workflow YAML have no existing runnable RED harness.
