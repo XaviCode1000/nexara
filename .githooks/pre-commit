@@ -1,0 +1,10 @@
+#!/bin/sh
+# Blocks commits on main or on a branch whose remote was deleted (after fetch --prune).
+# Activation is per clone: git config core.hooksPath .githooks && git config fetch.prune true
+set -eu
+branch=$(git symbolic-ref --quiet --short HEAD) || exit 0
+track=$(git for-each-ref --format='%(upstream:track)' "refs/heads/$branch")
+if [ "$branch" = main ] || [ "$track" = "[gone]" ]; then
+  echo "Do not commit on '$branch'. Run: mise run start <branch>" >&2
+  exit 1
+fi

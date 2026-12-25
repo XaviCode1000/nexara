@@ -23,6 +23,7 @@ step "package age and hash"       uv run -q supply/verify.py go ui supply/lock
 step "go mod verify"              sh -c 'cd go && go vet ./... && go mod verify'
 step "permissions, session, log and raw" uv run -q sql/test_permissions.py "host=$T port=5544 user=postgres"
 step "core and ingestion"         sh -c 'cd go && go test -count=1 ./...'
+step "branch hygiene hooks"       sh -c 'cd .. && sh scripts/test_hooks.sh'
 if [ "$1" = --todo ]; then
   step "data races"               sh -c 'cd go && go test -race -count=1 ./...'
   step "28 intentional breakages" sh -c 'bash mutants.sh | tee '"$T"'/m; ! grep -q SURVIVED '"$T"'/m && test $(grep -c "^detected" '"$T"'/m) = 28 && echo "28 of 28 detected"'
