@@ -36,7 +36,7 @@ mise ls --current   # no version should appear as (missing)
 
 ```bash
 mise run test        # 1–2 minutes
-mise run test-all    # 2–4 minutes: adds data races and 32 deliberate breakages
+mise run test-all    # 2–4 minutes: adds data races and 41 deliberate breakages
 ```
 
 It must finish without any `FAIL` line. The last line of `test-all` is `32 of 32 detected`.

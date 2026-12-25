@@ -8,6 +8,8 @@ import os, pathlib, statistics, sys, time
 import psycopg
 dsn = sys.argv[1]
 with psycopg.connect(dsn + " dbname=postgres", autocommit=True) as c:
+    # The migration is what closes the maintenance database: the test opens it first so a missing revoke shows.
+    c.execute("grant connect on database postgres to public")
     c.execute("drop database if exists test_permissions")
     # app_* roles are shared by every database on the server: the migration creates them only if missing.
     c.execute("create database test_permissions")
@@ -57,6 +59,15 @@ def fails(sql, args=(), conn=None, as_user=None, action="write"):
             return conn.execute(sql, args).rowcount, None
     except psycopg.Error as e:
         return None, str(e).split("\n")[0]
+def rows(sql, as_user, args=(), action="asset.history"):
+    with api.transaction():
+        api.execute("select security.open_request(%s,%s,%s)", (tok[as_user], org[as_user], action))
+        return api.execute(sql, args).fetchone()[0]
+def connect_error(user):
+    try:
+        psycopg.connect(db.replace("user=postgres", "user=" + user).replace("dbname=test_permissions", "dbname=postgres")).close(); return ""
+    except psycopg.Error as e:
+        return str(e).split("\n")[0]
 O = org
 print("\n# Isolation and access log")
 with api.transaction(): n = api.execute("select count(*) from reading").fetchone()[0]
@@ -90,15 +101,36 @@ own = psycopg.connect(db); own.execute("set role app_owner"); own.commit()
 check("not even the table owner can modify the access log", all("cannot be modified" in str(fails(q, conn=own)[1]) for q in ("update security.access_log set action='x'", "delete from security.access_log", "truncate security.access_log")))
 check("support without a reason, rejected", "reason" in str(visible("platform"))); check("support with a reason sees customers", visible("platform", reason="ticket 1234 without temperature") == {O[k] for k in "ABXY"})
 
-print("\n# Session: 30 days without use, second factor only for administration and export")
+print("\n# Closed actions: alert.read only reads alerts, write only writes (DL-42)")
+check("an action outside the closed list, rejected", all("unknown action" in str(visible("A", action=a)) for a in ("asset.export", "admin.matrix", "read")))
+check("alert.read opens but sees no telemetry", visible("A", action="alert.read") == set() and visible("A", "position", action="alert.read") == set())
+check("alert.read cannot write", fails("update asset set name='alert' where id=%s", (assets["A"],), as_user="A", action="alert.read")[0] == 0)
+check("write reads no telemetry", visible("A", action="write") == set() and visible("A", "position", action="write") == set())
+check("write sees the assets of its own organization only", visible("A", "asset", action="write") == {O["A"]})
+check("write records I'm on it in its own organization", fails("update asset set name=%s where id=%s", ("act-A", assets["A"]), as_user="A", action="write")[0] == 1)
+su.execute("do $$ begin if not exists (select 1 from pg_roles where rolname = 'probe_app') then create role probe_app login; end if; end $$")
+check("only the application roles connect to the project database", not su.execute("select has_database_privilege('probe_app', current_database(), 'CONNECT')").fetchone()[0] and su.execute("select has_database_privilege('app_api', current_database(), 'CONNECT')").fetchone()[0])
+check("the maintenance database refuses the application roles", all("permission denied" in connect_error(u) for u in ("app_api", "app_ingest", "app_audit")))
+
+print("\n# Session: 30 days without use, 90 days from sign-in, second factor for support, administration and export")
 H = "where token_hash = sha256(%s)"
 su.execute("update security.session set mfa_at = null " + H, (tok["A"],))
 check("without a second factor reads normally", visible("A") == {O["A"]})
 check("without a second factor neither exports nor administers", all("second factor" in str(visible("A", action=a)) for a in ("export", "admin.permission")))
 su.execute("update security.session set mfa_at = now() - interval '13 hours' " + H, (tok["A"],)); check("second factor from 13 h ago, rejected", "second factor" in str(visible("A", action="export")))
 su.execute("update security.session set mfa_at = now() " + H, (tok["A"],)); check("with a second factor exports", visible("A", action="export") == {O["A"]})
+su.execute("update security.session set mfa_at = null " + H, (tok["platform"],))
+check("support without a second factor does not even read", "second factor" in str(visible("platform", reason="ticket 1234 without temperature")))
+su.execute("update security.session set mfa_at = now() - interval '13 hours' " + H, (tok["platform"],))
+check("support with a second factor from 13 h ago, rejected", "second factor" in str(visible("platform", reason="ticket 1234 without temperature")))
+su.execute("update security.session set mfa_at = now() " + H, (tok["platform"],))
+check("support with a second factor reads with a reason", visible("platform", reason="ticket 1234 without temperature") == {O[k] for k in "ABXY"})
 su.execute("update security.session set last_seen_at = now() - interval '29 days', expires_at = now() + interval '1 day' " + H, (tok["A"],)); visible("A")
 check("using it on day 29 renews it for another 30", su.execute("select expires_at > now() + interval '29 days' from security.session " + H, (tok["A"],)).fetchone()[0])
+su.execute("update security.session set created_at = now() - interval '80 days', last_seen_at = now() - interval '2 days', expires_at = now() + interval '8 days' " + H, (tok["A"],)); visible("A")
+check("using it on day 80 never goes past 90 days from sign-in", su.execute("select expires_at <= created_at + interval '90 days' and expires_at > now() + interval '9 days' from security.session " + H, (tok["A"],)).fetchone()[0])
+check("a session past 90 days from sign-in, rejected", "check constraint" in str(fails("update security.session set created_at = now() - interval '80 days', last_seen_at = now(), expires_at = now() + interval '20 days'", conn=own)[1]))
+su.execute("update security.session set created_at = now(), last_seen_at = now(), expires_at = now() + interval '30 days' " + H, (tok["A"],))
 su.execute("update security.session set last_seen_at = now() - interval '31 days', expires_at = now() - interval '1 day' " + H, (tok["A"],)); check("31 days without use, expired", "invalid session" in str(visible("A")))
 su.execute("update security.session set last_seen_at = now(), expires_at = now() + interval '30 days' " + H, (tok["A"],))
 check("session longer than 30 days, rejected", "check constraint" in str(fails("update security.session set expires_at = now() + interval '31 days'", conn=own)[1]))
@@ -118,10 +150,12 @@ check("reader cannot write", fails("select 1") and (lambda: (api.execute("begin"
 check("insert into another organization, rejected", "row-level security" in str(fails("insert into asset(org_id,name,kind) values (%s,'x','truck')", (O["B"],), as_user="A")[1]))
 check("X does not see Y's temperature without permission", visible("X") == {O["X"]})
 check("X cannot grant itself Y's asset", "row-level security" in str(fails("insert into asset_permission(org_id,grantee_org_id,asset_id,data_kind,valid_from) values (%s,%s,%s,'sensor',now())", (O["X"], O["X"], assets["Y"]), as_user="X", action="admin.permission")[1]))
-GRANT = "insert into asset_permission(org_id,grantee_org_id,asset_id,data_kind,valid_from) values (%s,%s,%s,'sensor',now())"
+GRANT = "insert into asset_permission(org_id,grantee_org_id,asset_id,data_kind,valid_from) values (%s,%s,%s,'sensor','2026-12-20 08:00')"
 check("granting with an ordinary request, rejected", "row-level security" in str(fails(GRANT, (O["Y"], O["X"], assets["Y"]), as_user="Y")[1]))
-check("Y grants its sensor", fails("insert into asset_permission(org_id,grantee_org_id,asset_id,data_kind,valid_from) values (%s,%s,%s,'sensor',now())", (O["Y"], O["X"], assets["Y"]), as_user="Y", action="admin.permission")[0] == 1)
+check("Y grants its sensor", fails(GRANT, (O["Y"], O["X"], assets["Y"]), as_user="Y", action="admin.permission")[0] == 1)
 check("X sees Y's temperature", visible("X") == {O["X"], O["Y"]}); check("but not its position", visible("X", "position") == {O["X"]}); check("and B still does not see it", visible("B") == {O["B"]})
+check("a shared permission shows nothing before valid_from", rows("select count(*) from reading where asset_id=%s and observed_at < '2026-12-20 08:00'", "X", (assets["Y"],)) == 0 and rows("select count(*) from reading where asset_id=%s and observed_at >= '2026-12-20 08:00'", "X", (assets["Y"],)) > 0)
+check("the owner still sees its own readings before valid_from", rows("select count(*) from reading where asset_id=%s and observed_at < '2026-12-20 08:00'", "Y", (assets["Y"],)) > 0)
 check("X cannot revoke what belongs to Y", fails("update asset_permission set revoked_at=now()", as_user="X")[0] == 0)
 check("Y revokes and X stops seeing the past too", fails("update asset_permission set revoked_at=now()", as_user="Y")[0] == 1 and visible("X") == {O["X"]})
 
@@ -137,6 +171,9 @@ check("nor can a revocation date be moved", fails("update asset_permission set r
 fails(GRANT, (O["Y"], O["X"], assets["Y"]), as_user="Y", action="admin.permission")
 check("an operator can revoke, without a second factor", visible("X") == {O["X"], O["Y"]} and fails("update asset_permission set revoked_at=now()", as_user="Yop")[0] == 1 and visible("X") == {O["X"]})
 check("a read request does not write", fails("update asset set name='z' where id=%s", (assets["A"],), as_user="A", action="asset.history")[0] == 0)
+GRANTP = "insert into asset_permission(org_id,grantee_org_id,asset_id,data_kind,valid_from) values (%s,%s,%s,'position','2026-12-20 08:00')"
+check("Y grants its position from valid_from", fails(GRANTP, (O["Y"], O["X"], assets["Y"]), as_user="Y", action="admin.permission")[0] == 1)
+check("a shared position starts at valid_from too", visible("X", "position") == {O["X"], O["Y"]} and rows("select count(*) from position where asset_id=%s and observed_at < '2026-12-20 08:00'", "X", (assets["Y"],)) == 0)
 
 print("\n# Removing someone cuts what was already open")
 def alive_after(sql, undo):
@@ -159,11 +196,11 @@ missing = [r[0] for r in rel if (r[5] or r[3] == "public") and not r[2]]; check(
 partitions = [r[0] for r in rel if r[1]]; leak = []
 for t, is_partition, _, _, has_org, _ in rel:
     for q in ([f"select * from {t} where org_id <> {O['A']}", f"update {t} set org_id = org_id where org_id <> {O['A']}", f"delete from {t} where org_id <> {O['A']}"] if has_org else [f"select * from {t}", f"delete from {t}"]):
-        n, e = fails(q, as_user="A", action="admin.matrix")
+        n, e = fails(q, as_user="A", action="admin.permission")
         if n or (is_partition and "permission denied" not in str(e)): leak.append((q, n, e))
 check(f"reading, changing and deleting others' data: 0 rows or denied, also in {len(partitions)} partitions", partitions and not leak, leak[:2] or "")
 for t in ("reading_2026_12", "position_2026_12"): su.execute(f"grant select on {t} to app_api")
-check("even if someone grants a partition by mistake, it returns 0 rows", all(fails(f"select * from {t}", as_user="A")[0] == 0 and su.execute(f"select count(*) from {t}").fetchone()[0] > 0 for t in ("reading_2026_12", "position_2026_12")))
+check("even if someone grants a partition by mistake, it returns 0 rows", all(fails(f"select * from {t}", as_user="A", action="asset.history")[0] == 0 and su.execute(f"select count(*) from {t}").fetchone()[0] > 0 for t in ("reading_2026_12", "position_2026_12")))
 for t in ("reading_2026_12", "position_2026_12"): su.execute(f"revoke select on {t} from app_api")
 su.execute("set role app_owner; create function security.new_function() returns bigint language sql security definer set search_path = pg_catalog as 'select count(*) from security.session'; reset role")
 check("a new function is not open to the API by default", "permission denied" in str(fails("select security.new_function()")[1])); su.execute("drop function security.new_function()")

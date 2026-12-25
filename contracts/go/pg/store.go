@@ -4,6 +4,8 @@ package pg
 import (
 	"context"
 	"errors"
+	"math"
+	"strings"
 	"time"
 
 	. "contracts"
@@ -44,7 +46,7 @@ func (s Store) ProcessNext(ctx context.Context, d Decoder) (found bool, res Save
 	var id int64
 	var p RawPacket
 	err = tx.QueryRow(ctx, `select id, received_at, device_id, codec, record_count, frame from security.raw_packet
-		where decoded_at is null order by id limit 1 for update skip locked`).Scan(&id, &p.ReceivedAt, &p.DeviceID, &p.Protocol, &p.Records, &p.Bytes)
+		where decoded_at is null and (retry_at is null or retry_at <= now()) order by id limit 1 for update skip locked`).Scan(&id, &p.ReceivedAt, &p.DeviceID, &p.Protocol, &p.Records, &p.Bytes)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, res, nil
 	} else if err != nil {
@@ -56,11 +58,20 @@ func (s Store) ProcessNext(ctx context.Context, d Decoder) (found bool, res Save
 		t := derr.Error()
 		failure = &t
 	} else if res, err = s.save(ctx, tx, id, p, rs); err != nil {
+		if missingPartition(err) {
+			// The partition for that date does not exist yet. Not impossible data: the packet stays pending
+			// with its error and is tried again after a pause, so the rest of the queue continues.
+			_ = tx.Rollback(ctx)
+			if _, uerr := s.Pool.Exec(ctx, `update security.raw_packet set error = $3, retry_at = now() + interval '30 seconds' where received_at = $1 and id = $2`, p.ReceivedAt, id, err.Error()); uerr != nil {
+				return true, res, uerr
+			}
+			return true, SaveResult{}, nil
+		}
 		if !permanent(err) {
 			return true, res, err // the database went down: retry the same packet
 		}
 		// A packet that can never be saved is set aside with its error; the bytes remain in raw.
-		tx.Rollback(ctx)
+		_ = tx.Rollback(ctx)
 		_, err = s.Pool.Exec(ctx, `update security.raw_packet set decoded_at = now(), error = $3 where received_at = $1 and id = $2`, p.ReceivedAt, id, err.Error())
 		return true, SaveResult{}, err
 	}
@@ -70,10 +81,17 @@ func (s Store) ProcessNext(ctx context.Context, d Decoder) (found bool, res Save
 	return true, res, tx.Commit(ctx)
 }
 
+// missingPartition tells a row whose date has no partition yet (SQLSTATE 23514) from impossible data.
+// The partition can be created later, so the packet is retried instead of being set aside.
+func missingPartition(err error) bool {
+	var pe *pgconn.PgError
+	return errors.As(err, &pe) && pe.Code == "23514" && strings.Contains(pe.Message, "no partition")
+}
+
 // permanent distinguishes impossible data (SQLSTATE classes 22 and 23) from a transient failure.
 func permanent(err error) bool {
 	var pe *pgconn.PgError
-	return errors.As(err, &pe) && (pe.Code[:2] == "22" || pe.Code[:2] == "23")
+	return errors.As(err, &pe) && !missingPartition(err) && (pe.Code[:2] == "22" || pe.Code[:2] == "23")
 }
 
 func (s Store) save(ctx context.Context, tx pgx.Tx, packet int64, p RawPacket, rs []Record) (res SaveResult, err error) {
@@ -107,7 +125,7 @@ func (s Store) save(ctx context.Context, tx pgx.Tx, packet int64, p RawPacket, r
 				insert into position_state select org_id, id, $2, $3, $4, $5 from a
 				on conflict (asset_id) do update set observed_at = excluded.observed_at, received_at = excluded.received_at, lat = excluded.lat, lon = excluded.lon, org_id = excluded.org_id
 				where excluded.observed_at > position_state.observed_at`,
-				p.DeviceID, r.DeviceTime, p.ReceivedAt, int32(r.Lat*1e7), int32(r.Lon*1e7), int16(r.SpeedKmh)); err != nil {
+				p.DeviceID, r.DeviceTime, p.ReceivedAt, int32(math.Round(r.Lat*1e7)), int32(math.Round(r.Lon*1e7)), int16(r.SpeedKmh)); err != nil {
 				return res, err
 			}
 		}

@@ -2,7 +2,7 @@
 # Runs all contract tests, IN SERIES: they share the database and running them together gives false failures.
 # Creates a disposable PostgreSQL on port 5544 and deletes it when finished.
 #   ./test.sh          what blocks a change (1–2 min)
-#   ./test.sh --todo   adds data races and the 32 intentional breakages (2–4 min)
+#   ./test.sh --todo   adds data races and the 41 intentional breakages (2–4 min)
 # Needs Go 1.27.5, Node 26, pnpm, uv and PostgreSQL 18.7 or 17.12 (or later in those branches) with btree_gist. PG_BIN = initdb and pg_ctl folder.
 cd "$(dirname "$0")" || exit 2
 PG_BIN=${PG_BIN:-$(pg_config --bindir 2>/dev/null)}
@@ -36,6 +36,6 @@ step "core and ingestion"         sh -c 'cd go && go test -count=1 -p 1 ./...'
 step "branch hygiene hooks"       sh -c 'cd .. && sh scripts/test_hooks.sh'
 if [ "$1" = --todo ]; then
   step "data races"               sh -c 'cd go && go test -race -count=1 -p 1 ./...'
-  step "32 intentional breakages" sh -c 'bash mutants.sh | tee '"$T"'/m; ! grep -q SURVIVED '"$T"'/m && test $(grep -c "^detected" '"$T"'/m) = 32 && echo "32 of 32 detected"'
+  step "41 intentional breakages" sh -c 'bash mutants.sh | tee '"$T"'/m; ! grep -q SURVIVED '"$T"'/m && test $(grep -c "^detected" '"$T"'/m) = 41 && echo "41 of 41 detected"'
 fi
 exit $fail

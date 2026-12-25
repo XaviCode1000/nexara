@@ -163,7 +163,7 @@ The ACK erases the datum from the GPS. If the only disk breaks afterwards, that 
 
 ## 6. Permissions, session and log
 
-Everything is enforced by the database, so a bug in the API cannot bypass it. **67 of 67 tests** ([test](../contracts/sql/test_permissions.py)).
+Everything is enforced by the database, so a bug in the API cannot bypass it. **84 of 84 tests** ([test](../contracts/sql/test_permissions.py)).
 
 | Rule | Detail |
 |---|---|
@@ -328,7 +328,7 @@ Reference case: [TanStack, 2026](https://tanstack.com/blog/npm-supply-chain-comp
 | On save | Format and `go vet` | 0.2 s |
 | Every change, **blocks** | Packages, hashes, core and texts | < 5 s |
 | | Acceptance with real PostgreSQL | 30–40 s |
-| Every night, notifies | `govulncheck`, OSV, 32 deliberate breakages, races | about 2 min |
+| Every night, notifies | `govulncheck`, OSV, 41 deliberate breakages, races | about 2 min |
 | Once a week | **A single** grouped update proposal | — |
 
 - **Urgent patch:** while there is a single person, the 7-day wait is not bypassed and `exceptions.txt` stays empty. An exception requires a second person's approval (P-9), re-evaluated before the pilot.
