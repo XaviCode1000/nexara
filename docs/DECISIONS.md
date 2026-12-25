@@ -14,6 +14,7 @@
 - **Fixed in the code:** eight defects ([list](VERIFICATION.md#3-defects-found-and-fixed)).
 - **New:** DL-32 to DL-38, what had to be pinned down to start programming.
 - The JSON contract moves out of this document into [its own files](../contracts/json/).
+- New on 25-12-2026: DL-41 (release, tags and rollback, Recommended) and DL-42 (P-4, P-5, P-6 and `alert.read`, **Confirmed**, amends DL-28).
 
 **Precedence:** your messages → [AGENTS.md](../AGENTS.md) → this document → the rest. Everything under `historico/` is context only.
 
@@ -69,7 +70,7 @@
 4. **Symmetric rule, confirmed:** seeing the position of Y's trailer is equivalent to seeing X's truck. Y needs X's permission; hitching it up does not grant it.
 5. **Consequence for the interface:** without that permission, Y sees its temperature **without a map**. The screen must explain it, or it will look like a fault.
 
-**Permission model:** who grants, to whom, which asset, which measurements, from, to, revoked by. Revoking also loses access to the history already seen, unless the contract says otherwise.
+**Permission model:** who grants, to whom, which asset, which measurements, from, to, revoked by. Shared data starts at `valid_from` by measurement time, not arrival time (DL-42). Revoking also loses access to the history already seen, unless the contract says otherwise.
 
 ### CC-4 · Isolation
 **Decision.** Two independent barriers: the application filters and PostgreSQL verifies with RLS. The organization comes **only** from the authenticated session. An `organization_id` sent by the client, an AI tool or an MCP is **rejected with an error**, not ignored.
@@ -260,7 +261,7 @@ Decoding outside the ACK keeps a decoder failure from blocking the device or los
 | DL-25 | Web: only Obscura, and every source carries a date, type and validity in `SOURCES.md` | **Confirmed** | Quoting search-engine snippets | — | Easy |
 | DL-26 | **Two servers from the first customer**, continuous asynchronous copy and restore rehearsed every month | **Confirmed** · not set up | One server: 246 DA less per vehicle with 100, but a broken disk loses already acknowledged data | — | Easy |
 | DL-27 | **Initial alerts:** 10 min to open, 10 min to close, 0.5 °C margin | **Confirmed** · tested | Notifying on every reading | Pilot data | Easy, it is configuration |
-| DL-28 | **30-day session per device, revocable.** Second factor only for administering and exporting | **Confirmed** · tested in the database | Daily expiry, the complaint from 33 reviews | A real session theft | Easy |
+| DL-28 | **30-day session per device, revocable.** Second factor only for administering and exporting | **Confirmed**, amended by DL-42 · tested in the database | Daily expiry, the complaint from 33 reviews | A real session theft | Easy |
 | DL-29 | **Four-level hierarchy written; in v1 only platform and customer act.** Switch off by default | **Confirmed** · tested | Writing it when the first distributor arrives | First distributor. Before that, decide whether it sees its customers without their permission | Turning it on migrates no data |
 | DL-30 | **The server sets the time offset**; 24 h time and 0–9 figures forced | Recommended, tested | Trusting the browser: in Morocco it gives an extra hour since 20-9-2026 | — | Easy |
 | DL-31 | **A month of raw data with undecoded or errored packets is not deleted automatically.** The deduplication key lives longer than the raw data | Recommended, tested | Deleting by date without looking | Lack of disk | Easy |
@@ -274,6 +275,7 @@ Decoding outside the ACK keeps a decoder failure from blocking the device or los
 | DL-39 | **mise is the development environment and task manager**: `mise.toml` + `mise.lock` pin Go 1.27.5, Node 26.15.1, pnpm 12.30.1, Python 3.14, uv 0.14.0 and PostgreSQL 18.7 (conda-forge); `[env]` exports `PG_BIN`, `PG_DSN`, `PG_CTL` and `UV_EXCLUDE_NEWER=7 days`; the tasks `test`, `test-all`, `quick`, `mockup`, `db` and `db-stop` are the entry points. Development is on **Fedora 45 (Linux)**, which answers P-2 | **Confirmed** · tested on Fedora 45 | Installing Go, Node, uv and PostgreSQL by hand (apt/curl) | Another environment manager | Easy |
 | DL-40 | **Interface package manager: pnpm 12.30.1** instead of npm. The policy lives in `pnpm-workspace.yaml` (`saveExact`, `engineStrict`, `ignoreScripts`, `strictDepBuilds`, empty `allowBuilds`, `minimumReleaseAge: 10080`, `minimumReleaseAgeStrict`, `trustPolicy: no-downgrade`, `blockExoticSubdeps`) and `.npmrc` carries only the registry. `verify.py` reads `pnpm-lock.yaml` | **Confirmed** · tested | npm 11 with `package-lock.json`; Bun 1.5; aube 2.13.0 (8 months old) | That pnpm breaks the supply gate or that H1-17 does not justify it | Easy |
 | DL-41 | **Annotated `vX.Y.Z` tags on `main`**. `v0.1.0` when `demo.sh` passes 3 times, `mise run test-all` passes and CI is green, all on the same commit; not sellable. Production deploys only from tags; `gps version` reports version, commit and build date. Rollback returns to the previous tag without touching the database. Migrations expand before they contract. The binary requires a minimum schema version, tolerates later compatible migrations and refuses to start if the database records a later incompatible one. Last resort: restore the daily backup (up to 24 h of acknowledged data lost). PITR is evaluated before the pilot | Recommended, not tested | Tagging after hardware tests; down migrations | First pilot deployment | Easy |
+| DL-42 | **Session, support second factor, permission start and alert log (P-4, P-5, P-6, `alert.read`), amending DL-28.** (a) Absolute session cap of **90 days from sign-in**, even when in use; the **30-day inactivity expiry** is kept, so `expires_at` may never exceed 90 days from `created_at` nor 30 days from `last_seen_at`. (b) The **support account requires a second factor always**, including reads, valid **12 h**; other users keep it only for `export` and `admin.*`. (c) A shared permission shows only measurements **taken from its `valid_from`**, even if they arrived later. (d) `alert.read` is the closed action for reading alerts; `write` is used for "I'm on it" | **Confirmed** · tests in H1-04 | Endless renewal; second factor only for admin and export; history before permission start; logging alert reads as `asset.history` | First pilot deployment | Easy |
 
 **About DL-17.** Three effects on the design: sensor readings and positions go in **separate tables**, to delete them at different rates; each sensor's calibration certificate is stored with its dates; and the size is manageable, on the order of 1 GB per vehicle in 5 years with 4 sensors `[I]`.
 
@@ -296,7 +298,7 @@ What I found **against** each important decision, and why it is kept. "Measured"
 | **DL-11, DL-24** React and pnpm | [TanStack attack in 2026](https://tanstack.com/blog/npm-supply-chain-compromise-postmortem) from its own publishing pipeline (read on 23-12) | Kept. 7-day wait and no scripts. `pnpm audit`: 0 advisories today |
 | **DL-13** Queue in PostgreSQL | A long transaction [degrades the queue](https://brandur.org/postgres-queues). At our scale it was not conclusive (measured) | Kept. No transaction longer than 30 s |
 | **DL-26** Asynchronous copy | PostgreSQL warns that it [can lose the last acknowledged data](https://www.postgresql.org/docs/18/warm-standby.html), and the GPS will already have erased it | Kept: it is what you accepted. Alarm at 60 s delay |
-| **DL-28** 30-day session | NIST recommends [30 days maximum **in total**](https://pages.nist.gov/800-63-4/sp800-63b.html) with a single factor. OWASP asks for [an absolute cap and to justify it](https://raw.githubusercontent.com/OWASP/ASVS/v5.0.0/5.0/en/0x16-V7-Session-Management.md) (7.1.1 and 7.3.2). Ours renews without end | Kept. **It is your call** whether we add a cap: [QUESTIONS.md](QUESTIONS.md) |
+| **DL-28** 30-day session | NIST recommends [30 days maximum **in total**](https://pages.nist.gov/800-63-4/sp800-63b.html) with a single factor. OWASP asks for [an absolute cap and to justify it](https://raw.githubusercontent.com/OWASP/ASVS/v5.0.0/5.0/en/0x16-V7-Session-Management.md) (7.1.1 and 7.3.2). Ours renews without end | **Amended by DL-42:** absolute cap of 90 days from sign-in; the 30-day inactivity expiry is kept |
 
 ---
 
@@ -333,6 +335,6 @@ They criticise `Dossier_Teltonika_EYE_GPS.pdf`, which is not available. I use th
 | S-05 | The diagnosis of the dossier is correct | It is reviewed if you provide the file |
 | S-06 | A device that does not receive an ACK keeps and resends the record. **Teltonika's documentation supports it**; the real device is missing | **The CC-8 policy falls.** First hardware test |
 | S-07 | 4 sensors per trailer at most in the pilot | Forces Name mode |
-| S-08 | The 30 session days count **without use**; using it renews it | A change in one function |
-| S-09 | The second factor lasts 12 h on that device | Same |
+| ~~S-08~~ | The 30 session days count **without use**; using it renews it | **Closed:** see DL-42 (90-day absolute cap added) |
+| ~~S-09~~ | The second factor lasts 12 h on that device | **Closed:** see DL-42 (always for support) |
 | S-10 | The DL-27 thresholds work the same in pharmacy and food | Values per cargo type |
