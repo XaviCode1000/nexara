@@ -2,7 +2,7 @@
 # Runs all contract tests, IN SERIES: they share the database and running them together gives false failures.
 # Creates a disposable PostgreSQL on port 5544 and deletes it when finished.
 #   ./test.sh          what blocks a change (1–2 min)
-#   ./test.sh --todo   adds data races and the 27 intentional breakages (2–4 min)
+#   ./test.sh --todo   adds data races and the 28 intentional breakages (2–4 min)
 # Needs Go 1.27.5, Node 26, pnpm, uv and PostgreSQL 18.7 or 17.12 (or later in those branches) with btree_gist. PG_BIN = initdb and pg_ctl folder.
 cd "$(dirname "$0")" || exit 2
 PG_BIN=${PG_BIN:-$(pg_config --bindir 2>/dev/null)}
@@ -25,6 +25,6 @@ step "permissions, session, log and raw" uv run -q sql/test_permissions.py "host
 step "core and ingestion"         sh -c 'cd go && go test -count=1 ./...'
 if [ "$1" = --todo ]; then
   step "data races"               sh -c 'cd go && go test -race -count=1 ./...'
-  step "27 intentional breakages" sh -c 'bash mutants.sh | tee '"$T"'/m; ! grep -q SURVIVED '"$T"'/m && test $(grep -c "^detected" '"$T"'/m) = 27 && echo "27 of 27 detected"'
+  step "28 intentional breakages" sh -c 'bash mutants.sh | tee '"$T"'/m; ! grep -q SURVIVED '"$T"'/m && test $(grep -c "^detected" '"$T"'/m) = 28 && echo "28 of 28 detected"'
 fi
 exit $fail

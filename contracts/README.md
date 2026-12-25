@@ -10,7 +10,7 @@ Code that fixes how the system must behave, with its tests. The product grows in
 | `json/` | JSON v1 contract: schema, example and validation |
 | `ui/` | FR/AR/EN texts, live map JSON and mockup. Edit `mockup.src.html`; `mockup.html` is generated |
 | `supply/` | Age and hash check. `lock/` is the reviewed set of UI dependency versions |
-| `test.sh`, `mutants.sh` | The test suite and the 27 deliberate mutations |
+| `test.sh`, `mutants.sh` | The test suite and the 28 deliberate mutations |
 
 mise shortcuts from the root: `mise run test`, `mise run test-all`, `mise run quick`, `mise run mockup`, `mise run db` and `mise run db-stop`. `mise.toml` pins the stack and exports `PG_BIN`, `PG_DSN`, `PG_CTL` and `UV_EXCLUDE_NEWER`.
 

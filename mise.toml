@@ -21,7 +21,7 @@ dir = "contracts"
 run = "./test.sh"
 
 [tasks.test-all]
-description = "Full test suite before closing a task: races and 27 mutations"
+description = "Full test suite before closing a task: races and 28 mutations"
 dir = "contracts"
 run = "./test.sh --todo"
 

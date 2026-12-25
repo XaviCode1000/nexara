@@ -27,6 +27,7 @@ mut "error deletes last valid" pg/store.go "case when excluded.observed_at is nu
 mut "an impossible packet blocks the queue" pg/store.go "if !permanent(err) {" "if true {" ./pg TestAbsurdDate
 mut "accepts dates from years ago" freshness.go "|| lag > maxAge" "" ./pg TestAbsurdDate
 mut "silences the unlinked slot" pg/store.go "if linked == 0 && m.Quality == Valid {" "if false {" ./pg TestUnlinkedSlot
+mut "empty env var accepted" cmd/gps/config.go 'if v, ok := lookup(name); !ok || v == "" {' 'if false {' ./cmd/gps
 # Same with SQL. It goes last because it recreates the database used by the ones above.
 mutsql(){ rm -rf $M; cp -r "$A/sql" $M; python3 - "$M/schema.sql" "$2" "$3" <<'PY'
 import sys; p,a,b=sys.argv[1:]; s=open(p).read(); assert a in s,a; open(p,'w').write(s.replace(a,b,1))

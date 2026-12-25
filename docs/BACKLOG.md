@@ -60,6 +60,7 @@ touch .env && git check-ignore .env                                     # prints
 - If a required variable is missing, it exits with code 2 and says **which one**, without showing values.
 - No log or error contains a password or a whole DSN.
 - The core still has no dependencies.
+- `gps version` reports version, commit and build date, injected at build time with `-ldflags -X` (DL-41).
 ```bash
 cd go && go test ./cmd/... && go build -o /var/tmp/gps ./cmd/gps
 env -i /var/tmp/gps ingest; echo "exit $?"                            # exit 2 and the variable name
@@ -247,7 +248,7 @@ cd web && pnpm run e2e -- map
 
 ### H1-20 · The whole chain
 **Do:** `demo.sh` starts the database, processes and simulator, and checks the four points of ["Done when"](PRD.md#done-when).
-**Acceptance:** exits with 0 on a fresh clone. Repeated three times in a row without failures. The times of each stage are left in `evidencias/`.
+**Acceptance:** exits with 0 on a fresh clone. Repeated three times in a row without failures. The times of each stage are left in `evidencias/`. Closing this task triggers annotated tag `v0.1.0` on `main`, marked not sellable (DL-41).
 ```bash
 for i in 1 2 3; do ./demo.sh || break; done; echo "exit $?"
 ```
