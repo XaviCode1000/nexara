@@ -11,12 +11,16 @@ git config core.hooksPath .githooks
 git config fetch.prune true
 ```
 
-Start every new branch with `mise run start <branch>` (fetches and branches from `origin/main`) and merge with `gh pr merge --squash --delete-branch`, so the local checkout returns to `main`. With `core.hooksPath` inside the repo, checking out another branch runs that branch's hooks; use a user-owned hooks directory if checking out untrusted branches. The ruleset on `main` remains the real enforcement.
+Start every task with `mise run start <branch>`: it fetches and creates the worktree `../nexara-wt/<branch>` on a new branch from `origin/main`, leaving the main checkout on `main` and clean. With `core.hooksPath` inside the repo, each worktree runs that branch's hooks; use a user-owned hooks directory if checking out untrusted branches. The ruleset on `main` remains the real enforcement.
 
 ## Branches and merge
 
 - **GitHub Flow:** `main` plus short-lived branches `feat/…`, `fix/…`, `chore/…`.
-- **Squash merge only, deleting the branch afterwards:** one PR becomes one commit on `main`, keeping history linear.
+- **Main checkout:** stays on `main` and clean — no commits, pulls or new branches there.
+- **One worktree per task:** commit, test and push from the task worktree.
+- **One test suite at a time:** suites share the disposable database.
+- **Squash merge only:** `gh pr merge --squash`, never `--delete-branch`. One PR becomes one commit on `main`, keeping history linear.
+- **Cleanup after merge:** verify the PR is merged and its `headRefOid` equals `git rev-parse HEAD` in the worktree, then `git worktree remove <path>` (no `--force`), delete the local branch, and run `git pull --ff-only` in the main checkout.
 - With a single developer, require a PR and green CI but **0 approvals** (you cannot approve your own PR).
 
 ## Commits and PR titles

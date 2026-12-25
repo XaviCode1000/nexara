@@ -59,19 +59,48 @@ track=$(git for-each-ref --format='%(upstream:track)' refs/heads/feat/gone)
 [ "$track" = '[gone]' ] || { echo "FAIL setup: upstream:track = $track" >&2; exit 1; }
 expect_blocked 'branch with deleted remote ([gone])'
 
-# 4. start.sh refuses a dirty tree and otherwise branches from origin/main.
-printf 'dirty\n' > file
-if sh "$A/scripts/start.sh" feat/dirty >"$T/err" 2>&1; then
-  echo 'FAIL start.sh allowed uncommitted changes' >&2
+# 4. start.sh creates a worktree and branch from origin/main, leaves the current checkout untouched.
+before=$(git symbolic-ref --short HEAD)
+sh "$A/scripts/start.sh" feat/fresh >"$T/out" 2>"$T/err"
+wt="$T/nexara-wt/feat/fresh"
+[ -d "$wt" ] || { echo 'FAIL start.sh: worktree not created' >&2; cat "$T/err" >&2; exit 1; }
+[ "$(git -C "$wt" rev-parse HEAD)" = "$(git rev-parse origin/main)" ] || { echo 'FAIL start.sh: worktree not based on origin/main' >&2; exit 1; }
+[ "$(git -C "$wt" symbolic-ref --short HEAD)" = feat/fresh ] || { echo 'FAIL start.sh: wrong worktree branch' >&2; exit 1; }
+[ "$(git symbolic-ref --short HEAD)" = "$before" ] || { echo 'FAIL start.sh: moved the current checkout' >&2; exit 1; }
+echo 'OK   start.sh creates a worktree from origin/main'
+
+# 5. start.sh refuses an existing worktree or branch without touching anything.
+if sh "$A/scripts/start.sh" feat/fresh >"$T/err" 2>&1; then
+  echo 'FAIL start.sh reused an existing worktree' >&2
   exit 1
 fi
-grep -q 'Uncommitted changes' "$T/err" || { echo 'FAIL start.sh: unexpected error' >&2; cat "$T/err" >&2; exit 1; }
-echo 'OK   start.sh refuses uncommitted changes'
+grep -q 'already exists' "$T/err" || { echo 'FAIL start.sh: unexpected error' >&2; cat "$T/err" >&2; exit 1; }
+echo 'OK   start.sh refuses an existing worktree'
 
-git restore file
-sh "$A/scripts/start.sh" feat/fresh
-[ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ] || { echo 'FAIL start.sh: not based on origin/main' >&2; exit 1; }
-[ "$(git symbolic-ref --short HEAD)" = feat/fresh ] || { echo 'FAIL start.sh: wrong branch' >&2; exit 1; }
-echo 'OK   start.sh branches from origin/main'
+git switch -q -c feat/branch-only origin/main
+if sh "$A/scripts/start.sh" feat/branch-only >"$T/err" 2>&1; then
+  echo 'FAIL start.sh reused an existing branch' >&2
+  exit 1
+fi
+grep -q 'already exists' "$T/err" || { echo 'FAIL start.sh: unexpected error' >&2; cat "$T/err" >&2; exit 1; }
+echo 'OK   start.sh refuses an existing branch'
+git switch -q "$before"
+git branch -q -d feat/branch-only
+
+# 6. start.sh rejects an invalid branch name.
+if sh "$A/scripts/start.sh" 'bad..name' >"$T/err" 2>&1; then
+  echo 'FAIL start.sh accepted an invalid branch name' >&2
+  exit 1
+fi
+grep -q 'Invalid branch name' "$T/err" || { echo 'FAIL start.sh: unexpected error' >&2; cat "$T/err" >&2; exit 1; }
+echo 'OK   start.sh rejects an invalid branch name'
+
+# 7. The pre-commit hook works inside a linked worktree: allowed on a task branch.
+if ! (cd "$wt" && git commit -q --allow-empty -m allowed 2>"$T/err"); then
+  echo 'FAIL commit in linked worktree was blocked' >&2
+  cat "$T/err" >&2
+  exit 1
+fi
+echo 'OK   commit in linked worktree is allowed'
 
 echo 'hook checks passed'
