@@ -13,13 +13,14 @@ updates:
       time: "06:00"
       timezone: "Etc/UTC"
     # Cooldown: do not adopt a release on the day it ships.
-    # Dependabot already applies 3 days by default to version updates;
-    # cooldown does NOT apply to security updates.
+    # GitHub's cooldown applies to version updates only; security PRs open
+    # immediately. While solo, security PRs also wait 7 days before merging:
+    # cooldown is not a merge gate and there is no second approver (P-9, DL-40).
     cooldown:
       default-days: 7        # general margin against a broken release
       semver-major-days: 30  # a major jump in CI is tested calmly
       semver-minor-days: 7
-      semver-patch-days: 3
+      semver-patch-days: 7
     # Grouping: one PR per week instead of one PR per action.
     groups:
       actions-minor-patch:
@@ -29,7 +30,7 @@ updates:
       actions-security:
         applies-to: security-updates
         patterns: ["*"]
-        # A security update does not wait for a window: it is merged separately and quickly.
+        # Security PRs open immediately but wait 7 days before merging while solo.
     open-pull-requests-limit: 5
     commit-message:
       prefix: "chore(ci)"

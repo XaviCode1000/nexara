@@ -331,15 +331,15 @@ Reference case: [TanStack, 2026](https://tanstack.com/blog/npm-supply-chain-comp
 | Every night, notifies | `govulncheck`, OSV, 27 deliberate breakages, races | about 2 min |
 | Once a week | **A single** grouped update proposal | — |
 
-- **Urgent patch:** does not wait 7 days. It goes into `exceptions.txt` with a reason and expiry, and a second person approves it.
-- If GitHub Actions is used: pinned by SHA, no `pull_request_target` and no credentials at build time. Today there is no CI: `mise run test` runs locally.
+- **Urgent patch:** while there is a single person, the 7-day wait is not bypassed and `exceptions.txt` stays empty. An exception requires a second person's approval (P-9), re-evaluated before the pilot.
+- GitHub Actions: `.github/workflows/ci.yml` and `nightly.yml` are pinned by SHA, with no `pull_request_target` and no credentials at build time. `mise run test` runs in CI on pushes to `main` and on pull requests.
 - Pinned versions (DL-36): **Go 1.27.5, Node 26.15.1, pnpm 12.30.1, PostgreSQL 18.7**, in `mise.toml` + `mise.lock` (DL-39). Node only builds and tests; it does not serve the web.
 - Each version keeps its component list (CycloneDX) and its hash.
 - New dependency: what it avoids writing and who maintains it. **The core allows zero.**
 
 **Publishing without breaking [D].** 58 of 221 negative reviews blame an update.
 1. First for the platform, then one customer, then everyone.
-2. Rolling back means returning to the previous version, without touching the database. The schema **adds first and deletes in another version**.
+2. Rolling back means returning to the previous version, without touching the database. The schema **adds first and deletes in another version** (DL-41).
 3. No function disappears without a replacement and a notice.
 4. A version stops by itself if load errors or session closures rise.
 

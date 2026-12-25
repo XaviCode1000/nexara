@@ -1,2 +1,3 @@
 # name@version  expires(YYYY-MM-DD)  reason
 # Only for security patches that cannot wait 7 days. Deleted when it expires.
+# While there is a single developer, no exception is approved (ARCHITECTURE.md, P-9): wait 7 days.
