@@ -1,0 +1,207 @@
+# .golangci.yml — configuración para golangci-lint v2 (verificado con v2.16.0)
+#
+# Instalación reproducible (no uses "latest" en CI):
+#   go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0
+#
+# Validación del propio fichero:
+#   golangci-lint config verify
+#
+# Migración desde v1 (formato antiguo, claves `linters-settings`, `run.skip-*`…):
+#   golangci-lint migrate -c .golangci.yml
+#
+# Filosofía: alto valor / bajo ruido. Los linters que se activan aquí detectan
+# bugs reales o corrupción de recursos. Los linters de estilo con opiniones
+# fuertes (lll, funlen, exhaustruct, varnamelen) quedan fuera a propósito:
+# generan ruido que los equipos acaban silenciando con //nolint masivos.
+
+version: "2"
+
+run:
+  # El valor por defecto (0) desactiva el timeout; en CI conviene acotarlo.
+  timeout: 5m
+  # Analiza también el código de los tests: los tests son producción también.
+  tests: true
+
+linters:
+  # "standard" = errcheck, govet, ineffassign, staticcheck, unused.
+  # Partimos de ahí y añadimos señal específica de backend/servicios.
+  default: standard
+
+  enable:
+    # --- Corrección y recursos ---
+    - bodyclose # http.Response.Body sin cerrar
+    - rowserrcheck # olvidar rows.Err() en database/sql
+    - sqlclosecheck # Rows/Stmt sin cerrar
+    - nilerr # return nil donde debería devolverse el error que se acaba de comprobar
+    - makezero # append sobre slices con longitud inicial distinta de cero
+    - wastedassign
+    - errorlint # rompe la cadena de errores con %v en lugar de %w
+    - contextcheck # context no derivado / perdido
+    - containedctx # context.Context como campo de struct (anti-patrón)
+    - fatcontext # context creado dentro de bucles (fuga de memoria)
+    - noctx # peticiones HTTP sin context
+    - errchkjson # json.Marshal de tipos que no puede serializar
+    - copyloopvar # copias de variables de bucle innecesarias (Go >= 1.22)
+    - durationcheck
+    - usestdlibvars # constantes de la stdlib en lugar de literales mágicos
+
+    # --- Seguridad ---
+    - gosec # gosec integrado; las reglas ruidosas se silencian abajo
+    - bidichk # caracteres unicode peligrosos (trojan source)
+
+    # --- Mantenibilidad con señal real ---
+    - unconvert # conversiones de tipo redundantes
+    - unparam # parámetros/resultados que siempre reciben el mismo valor
+    - misspell
+    - dupl # duplicación de bloques (umbral alto, ver settings)
+    - gocritic # con un subconjunto de checks de diagnóstico
+    - revive # reemplazo mantenido de golint, solo reglas seleccionadas
+    - prealloc # bucles append sin preasignar cuando el tamaño es conocido
+    - perfsprint # fmt.Sprintf donde basta una concatenación/conversión
+    - intrange # for i := 0; i < n; i++ -> for i := range n (Go >= 1.22)
+    - loggercheck # claves/valores pares en log/slog y loggers estructurados
+    - sloglint # consistencia y seguridad en log/slog
+    - testifylint # malos usos de testify (require vs assert, orden de args)
+
+  settings:
+    errcheck:
+      # Errores que casi siempre son un bug si se ignoran.
+      check-type-assertions: true
+      check-blank: false
+      exclude-functions:
+        - (io.Closer).Close
+        - (*os.File).Close
+        - fmt.Fprintf
+        - fmt.Fprintln
+
+    govet:
+      enable-all: true
+      disable:
+        # fieldalignment optimiza memoria a costa de legibilidad; actívalo solo
+        # en hot paths medidos con pprof.
+        - fieldalignment
+        # shadow tiene muchos falsos positivos con err reutilizado.
+        - shadow
+
+    gosec:
+      excludes:
+        # G104: errores no comprobados -> ya lo cubre errcheck, mejor afinado.
+        - G104
+        # G115: conversiones de enteros; ruidoso con IDs y contadores propios.
+        # Actívalo si manejas datos no confiables que llegan a int32/int16.
+        - G115
+
+    revive:
+      rules:
+        - name: blank-imports
+        - name: context-as-argument
+        - name: context-keys-type
+        - name: error-return
+        - name: error-strings
+        - name: error-naming
+        - name: if-return
+        - name: increment-decrement
+        - name: var-naming
+        - name: var-declaration
+        - name: package-comments
+        - name: range
+        - name: receiver-naming
+        - name: time-naming
+        - name: unexported-return
+        - name: errorf
+        - name: indent-error-flow
+        - name: superfluous-else
+        - name: unreachable-code
+        - name: redefines-builtin-id
+
+    gocritic:
+      # Solo checks de diagnóstico (no estilísticos), que señalan bugs latentes.
+      enabled-tags:
+        - diagnostic
+        - performance
+      disabled-checks:
+        - hugeParam
+        - rangeValCopy
+
+    dupl:
+      threshold: 200
+
+    prealloc:
+      simple: true
+      range-loops: true
+      for-loops: false
+
+    sloglint:
+      no-mixed-args: true
+      # kv-only exige log.Info("msg", "k", v); attr-only exige log.Info("msg", slog.String("k", v)).
+      # Son mutuamente excluyentes (comprobado: el linter falla si activas ambos).
+      # Elegimos pares clave-valor: es la forma que usa la stdlib y el resto del ecosistema.
+      kv-only: true
+      static-msg: true
+      # no-raw-keys obliga a definir constantes para cada clave de log. Es
+      # valioso en proyectos grandes ya consolidados, ruidoso en un starter.
+      no-raw-keys: false
+      key-naming-case: snake
+
+    misspell:
+      locale: US
+      # Falsos positivos típicos si el equipo comenta en español: misspell solo
+      # tiene diccionario inglés. Añade aquí las palabras de tu dominio en lugar
+      # de desactivar el linter (sigue cazando typos en inglés e identificadores).
+      ignore-rules:
+        - comando
+        - comandos
+        - argumentos
+        - patrones
+        - dependencias
+        - cancelacion
+
+  exclusions:
+    # Excluye avisos de la generación automática de código.
+    generated: lax
+    rules:
+      # En tests se permite duplicación, asserts largos y errores ignorados.
+      - path: _test\.go
+        linters:
+          - dupl
+          - errcheck
+          - gosec
+          - noctx
+          - unparam
+          - bodyclose
+      # Código generado por sqlc / protoc / mockgen.
+      - path: (^|/)(gen|generated|mocks|pb)(/|\.go$)
+        linters:
+          - revive
+          - gocritic
+          - dupl
+          - unparam
+          - gosec
+
+formatters:
+  enable:
+    - gofumpt # gofmt estricto; formato único en todo el repo
+    - goimports # agrupa imports y elimina los no usados
+  settings:
+    gofumpt:
+      # Ajusta al módulo real de tu proyecto para ordenar los imports internos
+      # en su propio grupo. Ejemplo: module-path: github.com/acme/orders
+      module-path: example.com/project
+    goimports:
+      local-prefixes:
+        - example.com/project
+
+issues:
+  # No oculta un problema por estar repetido: en un servicio, el número de
+  # sitios afectados importa.
+  max-issues-per-linter: 0
+  max-same-issues: 0
+
+output:
+  formats:
+    text:
+      path: stdout
+      colors: true
+  sort-order:
+    - linter
+    - file
