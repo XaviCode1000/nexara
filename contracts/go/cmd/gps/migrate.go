@@ -23,17 +23,22 @@ const migrationsDir = "sql/migrations"
 
 var migrationName = regexp.MustCompile(`^(\d{4})_[a-z0-9_]+\.sql$`)
 
+// compatibilityDirective lets a migration declare itself incompatible with older binaries (DL-41).
+var compatibilityDirective = regexp.MustCompile(`(?i)^--\s*compatibility:\s*(\S+)\s*$`)
+
 type migration struct {
-	version int
-	name    string
-	sql     string
-	hash    [sha256.Size]byte
+	version    int
+	name       string
+	sql        string
+	hash       [sha256.Size]byte
+	compatible bool
 }
 
 type appliedMigration struct {
-	version int
-	name    string
-	hash    []byte
+	version    int
+	name       string
+	hash       []byte
+	compatible bool
 }
 
 func loadMigrations(dir string) ([]migration, error) {
@@ -63,13 +68,43 @@ func loadMigrations(dir string) ([]migration, error) {
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, migration{version: v, name: e.Name(), sql: string(body), hash: sha256.Sum256(body)})
+		compatible, err := parseCompatibility(e.Name(), string(body))
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, migration{version: v, name: e.Name(), sql: string(body), hash: sha256.Sum256(body), compatible: compatible})
 	}
 	if len(out) == 0 {
 		return nil, fmt.Errorf("no migrations in %s", dir)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].version < out[j].version })
 	return out, nil
+}
+
+// parseCompatibility reads the optional `-- compatibility: compatible|incompatible`
+// directive. Migrations are compatible unless they declare otherwise.
+func parseCompatibility(name, body string) (bool, error) {
+	compatible, seen := true, false
+	for _, line := range strings.Split(body, "\n") {
+		m := compatibilityDirective.FindStringSubmatch(strings.TrimSpace(line))
+		if m == nil {
+			continue
+		}
+		var v bool
+		switch strings.ToLower(m[1]) {
+		case "compatible":
+			v = true
+		case "incompatible":
+			v = false
+		default:
+			return false, fmt.Errorf("%s: invalid compatibility %q (want compatible or incompatible)", name, m[1])
+		}
+		if seen && v != compatible {
+			return false, fmt.Errorf("%s: conflicting compatibility directives", name)
+		}
+		compatible, seen = v, true
+	}
+	return compatible, nil
 }
 
 // migrate applies pending forward-only migrations, waiting on a session advisory
@@ -104,7 +139,9 @@ func migrate(lookup func(string) (string, bool), stdout io.Writer) (err error) {
 		version integer primary key,
 		name text not null,
 		sha256 bytea not null,
-		applied_at timestamptz not null default now())`); err != nil {
+		compatible boolean not null default true,
+		applied_at timestamptz not null default now());
+	alter table schema_migration add column if not exists compatible boolean not null default true`); err != nil {
 		return fmt.Errorf("create schema_migration: %w", err)
 	}
 	applied, err := readApplied(ctx, conn)
@@ -122,10 +159,16 @@ func migrate(lookup func(string) (string, bool), stdout io.Writer) (err error) {
 	for _, a := range applied {
 		f, ok := fileByVersion[a.version]
 		if !ok {
+			if a.version > knownSchemaVersion {
+				if !a.compatible {
+					return fmt.Errorf("database has an incompatible migration %s (version %d) later than this binary's schema version %d; refusing to start", a.name, a.version, knownSchemaVersion)
+				}
+				continue
+			}
 			return fmt.Errorf("applied migration %s is missing from %s", a.name, migrationsDir)
 		}
 		if f.name != a.name || !bytes.Equal(f.hash[:], a.hash) {
-			return fmt.Errorf("migration %s was modified after it was applied", f.name)
+			return fmt.Errorf("migration %s was modified after it was applied", a.name)
 		}
 	}
 
@@ -150,7 +193,7 @@ func migrate(lookup func(string) (string, bool), stdout io.Writer) (err error) {
 }
 
 func readApplied(ctx context.Context, conn *pgx.Conn) ([]appliedMigration, error) {
-	rows, err := conn.Query(ctx, "select version, name, sha256 from schema_migration order by version")
+	rows, err := conn.Query(ctx, "select version, name, sha256, compatible from schema_migration order by version")
 	if err != nil {
 		return nil, fmt.Errorf("read schema_migration: %w", err)
 	}
@@ -158,7 +201,7 @@ func readApplied(ctx context.Context, conn *pgx.Conn) ([]appliedMigration, error
 	var out []appliedMigration
 	for rows.Next() {
 		var a appliedMigration
-		if err := rows.Scan(&a.version, &a.name, &a.hash); err != nil {
+		if err := rows.Scan(&a.version, &a.name, &a.hash, &a.compatible); err != nil {
 			return nil, fmt.Errorf("read schema_migration: %w", err)
 		}
 		out = append(out, a)
@@ -179,7 +222,7 @@ func applyMigration(ctx context.Context, conn *pgx.Conn, f migration) error {
 	if _, err := tx.Exec(ctx, f.sql); err != nil {
 		return fmt.Errorf("%s: %w", f.name, err)
 	}
-	if _, err := tx.Exec(ctx, "insert into schema_migration(version, name, sha256) values ($1, $2, $3)", f.version, f.name, f.hash[:]); err != nil {
+	if _, err := tx.Exec(ctx, "insert into schema_migration(version, name, sha256, compatible) values ($1, $2, $3, $4)", f.version, f.name, f.hash[:], f.compatible); err != nil {
 		return fmt.Errorf("%s: %w", f.name, err)
 	}
 	if err := tx.Commit(ctx); err != nil {

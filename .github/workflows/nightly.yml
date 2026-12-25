@@ -1,4 +1,4 @@
-# Nightly watch: the full test suite (races and 30 mutations) plus
+# Nightly watch: the full test suite (races and 32 mutations) plus
 # known vulnerabilities. Reports; does not block commits or deploy anything.
 # SHAs verified in this session with `git ls-remote --tags --refs`.
 name: nightly
@@ -35,7 +35,7 @@ jobs:
         with:
           version: "2026.12.15"
 
-      # 2–4 minutes: adds data races and the 30 deliberate mutations.
+      # 2–4 minutes: adds data races and the 32 deliberate mutations.
       - name: Full test suite
         run: mise run test-all
 
