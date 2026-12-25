@@ -74,20 +74,25 @@ func loadMigrations(dir string) ([]migration, error) {
 
 // migrate applies pending forward-only migrations, waiting on a session advisory
 // lock if another migrate is running, and rolling back any file that fails.
-func migrate(lookup func(string) (string, bool), stdout io.Writer) error {
+func migrate(lookup func(string) (string, bool), stdout io.Writer) (err error) {
 	dsn, _ := lookup("GPS_DB_MIGRATE")
-	files, err := loadMigrations(migrationsDir)
-	if err != nil {
-		return err
-	}
 	cfg, err := pgx.ParseConfig(dsn)
 	if err != nil {
 		return errors.New("invalid GPS_DB_MIGRATE value")
 	}
+	defer func() {
+		if err != nil {
+			err = errors.New(scrub(err.Error(), dsn, cfg.Password))
+		}
+	}()
+	files, err := loadMigrations(migrationsDir)
+	if err != nil {
+		return err
+	}
 	ctx := context.Background()
 	conn, err := pgx.ConnectConfig(ctx, cfg)
 	if err != nil {
-		return errors.New(scrub(err.Error(), dsn, cfg.Password))
+		return err
 	}
 	defer conn.Close(ctx)
 

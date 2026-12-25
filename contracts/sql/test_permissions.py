@@ -9,8 +9,7 @@ import psycopg
 dsn = sys.argv[1]
 with psycopg.connect(dsn + " dbname=postgres", autocommit=True) as c:
     c.execute("drop database if exists test_permissions")
-    for r in ("app_api", "app_ingest", "app_audit", "app_owner"):
-        c.execute(f"drop role if exists {r}")
+    # app_* roles are shared by every database on the server: the migration creates them only if missing.
     c.execute("create database test_permissions")
 db = dsn + " dbname=test_permissions"
 su = psycopg.connect(db, autocommit=True)

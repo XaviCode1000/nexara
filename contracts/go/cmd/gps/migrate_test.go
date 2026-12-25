@@ -346,21 +346,116 @@ func TestMigrateDetectsModifiedFileByHash(t *testing.T) {
 	}
 }
 
-// TestMigrateSQLContainsNoPasswords covers S6: no SQL file carries a password.
-func TestMigrateSQLContainsNoPasswords(t *testing.T) {
-	dir := filepath.Join(contractsRoot(t), "sql", "migrations")
+// passwordMentions scans dir/*.sql and returns how many files it read and which mention password.
+func passwordMentions(dir string) (checked int, bad []string, err error) {
 	files, err := filepath.Glob(filepath.Join(dir, "*.sql"))
-	if err != nil || len(files) == 0 {
-		t.Fatalf("no migration files in %s: %v", dir, err)
+	if err != nil {
+		return 0, nil, err
 	}
 	for _, p := range files {
 		body, err := os.ReadFile(p)
 		if err != nil {
-			t.Fatal(err)
+			return 0, nil, err
 		}
 		if strings.Contains(strings.ToLower(string(body)), "password") {
-			t.Errorf("%s mentions password", filepath.Base(p))
+			bad = append(bad, filepath.Base(p))
 		}
+	}
+	return len(files), bad, nil
+}
+
+// TestMigrateSQLContainsNoPasswords covers S6: no SQL file carries a password.
+func TestMigrateSQLContainsNoPasswords(t *testing.T) {
+	dir := filepath.Join(contractsRoot(t), "sql", "migrations")
+	checked, bad, err := passwordMentions(dir)
+	if err != nil || checked == 0 {
+		t.Fatalf("no migration files in %s: %v", dir, err)
+	}
+	if len(bad) > 0 {
+		t.Errorf("migrations mention password: %v", bad)
+	}
+}
+
+// TestMigrateSQLPasswordScanRejectsComment covers S6 at the boundary: even a comment counts.
+func TestMigrateSQLPasswordScanRejectsComment(t *testing.T) {
+	work := migrationsFixture(t, map[string]string{"0001_init.sql": "-- password lives in the environment\nselect 1;\n"})
+	_, bad, err := passwordMentions(filepath.Join(work, "sql", "migrations"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(bad) != 1 || bad[0] != "0001_init.sql" {
+		t.Errorf("password scan = %v, want [0001_init.sql]", bad)
+	}
+}
+
+// TestMigrateRefusesMissingAppliedFile covers S5: an applied migration removed from disk stops startup.
+func TestMigrateRefusesMissingAppliedFile(t *testing.T) {
+	base := os.Getenv("PG_DSN")
+	if base == "" {
+		t.Skip("PG_DSN not set")
+	}
+	bin := buildGPS(t)
+	dsn := scratchDatabase(t, base)
+	work := migrationsFixture(t, map[string]string{
+		"0001_ok.sql":    "create table kept (id int);\n",
+		"0002_extra.sql": "select 1;\n",
+	})
+	if code, out := runMigrate(t, bin, work, dsn); code != 0 {
+		t.Fatalf("initial migrate: exit = %d, output: %s", code, out)
+	}
+	if err := os.Remove(filepath.Join(work, "sql", "migrations", "0001_ok.sql")); err != nil {
+		t.Fatal(err)
+	}
+	code, out := runMigrate(t, bin, work, dsn)
+	if code == 0 {
+		t.Fatalf("migrate accepted a missing applied file; output: %s", out)
+	}
+	if !strings.Contains(out, "missing from sql/migrations") {
+		t.Errorf("output does not mention the missing file: %s", out)
+	}
+}
+
+// TestMigrateRejectsInvalidVersions covers S8: versions are 0001-9999 numbered files.
+func TestMigrateRejectsInvalidVersions(t *testing.T) {
+	base := os.Getenv("PG_DSN")
+	if base == "" {
+		t.Skip("PG_DSN not set")
+	}
+	bin := buildGPS(t)
+	for _, name := range []string{"0000_zero.sql", "00001_five.sql"} {
+		dsn := scratchDatabase(t, base)
+		work := migrationsFixture(t, map[string]string{name: "select 1;\n"})
+		code, out := runMigrate(t, bin, work, dsn)
+		if code == 0 {
+			t.Errorf("%s accepted; output: %s", name, out)
+		}
+		if !strings.Contains(out, "invalid migration") {
+			t.Errorf("%s: output does not name the invalid migration: %s", name, out)
+		}
+	}
+}
+
+// TestMigrateRefusesLowerUnrecordedVersion covers S8: forward-only, a new file below an applied one is refused.
+func TestMigrateRefusesLowerUnrecordedVersion(t *testing.T) {
+	base := os.Getenv("PG_DSN")
+	if base == "" {
+		t.Skip("PG_DSN not set")
+	}
+	bin := buildGPS(t)
+	dsn := scratchDatabase(t, base)
+	work := migrationsFixture(t, map[string]string{"0002_two.sql": "create table two (id int);\n"})
+	if code, out := runMigrate(t, bin, work, dsn); code != 0 {
+		t.Fatalf("initial migrate: exit = %d, output: %s", code, out)
+	}
+	if err := os.WriteFile(filepath.Join(work, "sql", "migrations", "0001_one.sql"), []byte("select 1;\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	code, out := runMigrate(t, bin, work, dsn)
+	if code == 0 {
+		t.Fatalf("migrate accepted a lower unrecorded version; output: %s", out)
+	}
+	if !strings.Contains(out, "sorts before already applied") {
+		t.Errorf("output does not explain the ordering refusal: %s", out)
 	}
 }
 

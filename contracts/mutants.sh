@@ -2,7 +2,7 @@
 # Intentionally breaks one rule at a time and checks that some test turns red.
 # Usage: called by test.sh with --todo; needs PG_DSN and PG_CTL
 A=$(cd "$(dirname "$0")" && pwd); M=$(mktemp -d /var/tmp/mut.XXXX)
-mut(){ rm -rf $M; mkdir -p $M; cp -r "$A/go" $M/go; cp -r "$A/sql" $M/sql; python3 - "$M/go/$2" "$3" "$4" <<'PY'
+mut(){ rm -rf $M; mkdir -p $M; cp -r "$A/go" $M/go; cp -r "$A/sql" $M/sql; cp "$A/test.sh" "$A/mutants.sh" $M; python3 - "$M/go/$2" "$3" "$4" <<'PY'
 import sys; p,a,b=sys.argv[1:]; s=open(p).read(); assert a in s,a; open(p,'w').write(s.replace(a,b,1))
 PY
  o=$(cd $M/go && timeout 45 go test -count=1 -vet=off -timeout 40s ${6:+-run $6} $5 2>&1); if echo "$o" | grep -qE '^--- FAIL|panic: test timed out'; then echo "detected   $1  ← $(echo "$o" | grep -oE '^--- FAIL: \w+' | head -1 | cut -c11-)"; else echo "SURVIVED   $1  $(echo "$o" | tail -2 | tr '\n' ' ')"; fi; }
