@@ -56,7 +56,7 @@ GPS ──TCP──▶ Ingestion ──▶ raw packet ──▶ ACK to the GPS
 
 ## 3. The pieces
 
-Each piece fulfils a contract ([ports.go](../contracts/go/ports.go), [schema.sql](../contracts/sql/schema.sql)) and can be changed without touching the others. *Latent* = the contract allows it, but it is not built.
+Each piece fulfils a contract ([ports.go](../contracts/go/ports.go), [0001_schema.sql](../contracts/sql/migrations/0001_schema.sql)) and can be changed without touching the others. *Latent* = the contract allows it, but it is not built.
 
 | Piece · contract | Milestone 1 and pilot | Latent | What justifies changing or scaling it |
 |---|---|---|---|
@@ -328,7 +328,7 @@ Reference case: [TanStack, 2026](https://tanstack.com/blog/npm-supply-chain-comp
 | On save | Format and `go vet` | 0.2 s |
 | Every change, **blocks** | Packages, hashes, core and texts | < 5 s |
 | | Acceptance with real PostgreSQL | 30–40 s |
-| Every night, notifies | `govulncheck`, OSV, 28 deliberate breakages, races | about 2 min |
+| Every night, notifies | `govulncheck`, OSV, 30 deliberate breakages, races | about 2 min |
 | Once a week | **A single** grouped update proposal | — |
 
 - **Urgent patch:** while there is a single person, the 7-day wait is not bypassed and `exceptions.txt` stays empty. An exception requires a second person's approval (P-9), re-evaluated before the pilot.

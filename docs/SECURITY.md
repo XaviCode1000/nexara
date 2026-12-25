@@ -82,7 +82,7 @@ The `Test…` tests are in [contracts/go](../contracts/go/) and are run with `./
 | Isolation over HTTP | **Pending** | H1-15 |
 | A permission does not show measurements before its `valid_from`, by measurement time | **Pending** | H1-04 (DL-42). Today it does show them |
 
-**The tests bite:** `mutants.sh` breaks 28 things on purpose and all 28 are detected.
+**The tests bite:** `mutants.sh` breaks 30 things on purpose and all 30 are detected.
 
 **What RLS does not cover:** a superuser, foreign key checks and any cache added in front. If there is ever a cache, its key carries organization, user and permission.
 
@@ -93,9 +93,9 @@ The `Test…` tests are in [contracts/go](../contracts/go/) and are run with `./
 | Rule | Status |
 |---|---|
 | No secret in the repository. Only [.env.example](../.env.example), with no values | Reviewed in this delivery. Rule in `.gitignore` |
-| The `app_*` roles are created without a password | **Pending** to move it out of the SQL: H1-03 |
+| The `app_*` roles are created without a password | Tested (H1-03): `gps migrate` creates them once, without a password; no SQL file carries a password, and PostgreSQL rejects their network login until one is set |
 | A DSN or token does not appear in logs or errors | **Pending**: H1-02 |
-| Different passwords per role and per installation | **Pending**: H1-03 |
+| Different passwords per role and per installation | **Pending**: deployment (each role's DSN carries its own password; no SQL contains one) |
 | Backup keys stored outside the two servers | **Pending**: pilot |
 | PostgreSQL superuser: only for installing | Rule. No automatic control |
 

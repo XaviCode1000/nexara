@@ -36,10 +36,10 @@ mise ls --current   # no version should appear as (missing)
 
 ```bash
 mise run test        # 1–2 minutes
-mise run test-all    # 2–4 minutes: adds data races and 28 deliberate breakages
+mise run test-all    # 2–4 minutes: adds data races and 30 deliberate breakages
 ```
 
-It must finish without any `FAIL` line. The last line of `test-all` is `28 of 28 detected`.
+It must finish without any `FAIL` line. The last line of `test-all` is `30 of 30 detected`.
 
 - It creates a disposable database on port 5544 and removes it when done. It does not touch other databases.
 - **Never run two at once.**
@@ -90,4 +90,3 @@ mise tasks:
 |---|---|
 | [contracts/](contracts/README.md) | The code that governs the system, with its tests |
 | `evidencias/` | Test outputs and screenshots |
-| `docs/historico/` | Earlier documents. **Context only: do not follow them** |

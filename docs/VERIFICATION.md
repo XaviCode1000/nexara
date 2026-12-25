@@ -38,7 +38,7 @@ The received code passed **its own** tests and still had eight defects. They app
 | Clock on 1-1-2027, received code | [futuro.sh](../evidencias/2026-12-24/futuro.sh) `8` | **Fails:** "no ACK after 200 attempts". Permissions 52 of 52: the suite did not see it |
 | Clock on 1-1-2027, 2-2-2027, 31-8-2027 and 28-1-2028, fixed code | `futuro.sh 8`, `40`, `250`, `400` | Permissions 67 of 67 and all Go tests, all four times. Repeated with this delivery at `8` and `400` ([log](../evidencias/2026-12-24/entrega_final_futuro.log)) |
 | Isolation attacks, 17.12 and 18.7 | [ataque.py](../evidencias/2026-12-24/ataque.py) | Six got in on the received code. None on the fixed code |
-| PostgreSQL 18.6, too old | `psql -f sql/schema.sql` | Rejected, with its message |
+| PostgreSQL 18.6, too old | `psql -f sql/migrations/0001_schema.sql` | Rejected, with its message |
 | Random inputs to the decoder | `go test -fuzz FuzzDecode -fuzztime 90s` | 1,942,746, 0 crashes |
 | Go vulnerabilities | `govulncheck` 1.11.0 | 0 |
 | Package vulnerabilities | `pnpm audit` in `ui` and `supply/lock` | 0 |
@@ -70,6 +70,7 @@ The received code passed **its own** tests and still had eight defects. They app
 | 6 | Any new function was left open to the API | An oversight would have exposed data | They are born closed |
 | 7 | Partitions had no RLS of their own | A `GRANT` by mistake let 4,000 rows from 4 companies be read | RLS on each one |
 | 8 | `go.mod` did not pin the Go patch | An old Go downloaded 1.27.0, with 21 advisories | `toolchain go1.27.5` |
+| 9 | **`app_*` roles created unconditionally and with no password policy** | A second database on the server could not be migrated; passwords had no owner | `gps migrate` creates the roles only if missing, without passwords; no SQL file carries a password |
 
 Also: the tests used fixed dates and expired; `test.sh` did not say why `initdb` failed; the schema did not require a minimum PostgreSQL version.
 
@@ -85,7 +86,6 @@ They are part of Milestone 1. **None blocks starting.**
 | `app_api` can connect to the `postgres` database | H1-04 |
 | Missing partition treated as an "impossible value" when decoding | H1-04 |
 | The position is truncated instead of rounded | H1-04 |
-| The `app_*` roles have no password | H1-03 |
 | Production time limits are nowhere; the test ones would cut off a healthy GPS | H1-06 |
 | The ping does not renew the connection's time limit | H1-06 |
 | No cap on connections or unknown IMEIs | H1-07 |
@@ -103,8 +103,8 @@ They are part of Milestone 1. **None blocks starting.**
 |---|---|
 | Traccar 6.18.1 confirmed records it did not store | [resultados_pruebas.md](../evidencias/2026-12-23/resultados_pruebas.md) |
 | Storing and confirming: p99 0.62 ms | Same |
-| TimescaleDB 2.32.3 rejects its compression with RLS | [Earlier sources](historico/FUENTES.md) |
-| Map sizes, prices and review analysis | [Market](historico/MARKET_COMPETITORS_2026.md) |
+| TimescaleDB 2.32.3 rejects its compression with RLS | Earlier sources |
+| Map sizes, prices and review analysis | Market |
 
 The effect of a long transaction on the queue was measured today and **is not conclusive**.
 

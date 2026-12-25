@@ -21,7 +21,7 @@ mise run test-all    # before closing a task
 | Permissions | 67 tests of isolation, session, log and raw retirement | 9–12 s |
 | Core and ingestion | ACK, cuts, duplicates, rules and sensors, with real PostgreSQL | 31 s |
 | Data races (`--todo`) | The above, with Go's detector | 40 s |
-| 27 breakages (`--todo`) | Tests fail when they should | 32 s |
+| 30 breakages (`--todo`) | Tests fail when they should | 32 s |
 
 It uses a disposable database on port 5544. **Everything runs in series:** two at once give false failures.
 
@@ -36,7 +36,7 @@ mise run db          # creates .gps-pg/ if it does not exist and starts it
 mise run db-stop     # stops it
 ```
 
-**Development only:** it has no password. The tests stop and start it (`PG_CTL`), and delete the `test_permissions` database. Do not store anything in it. The first time, the database is born empty: [section 3](#3-run-a-single-part) starts with `test_permissions.py`, which applies the schema.
+**Development only:** it has no password. The tests stop and start it (`PG_CTL`), and delete the `test_permissions` database. Do not store anything in it. The first time, the database is born empty: [section 3](#3-run-a-single-part) starts with `test_permissions.py`, which applies the migrations in `sql/migrations/`.
 
 ---
 
@@ -49,6 +49,7 @@ From `contracts/`, with the database from section 2. If the shell is not activat
 | Permissions. **Goes first:** it creates the database the others use | `uv run sql/test_permissions.py "host=127.0.0.1 port=5440 user=postgres"` |
 | Core, without database | `cd go && go test .` |
 | One test with database | `cd go && go test -count=1 -v -run TestDatabaseStopped ./pg` |
+| Migrations (lock, hash, rollback) | `cd go && go test -count=1 -v -run TestMigrate ./cmd/gps` |
 | Measure the rate | `cd go && go test -count=1 -v -run 'TestCatchUpRate\|TestMultipleDecoders' ./pg` |
 | Random inputs, 90 s | `cd go && go test -run '^$' -fuzz FuzzDecode -fuzztime 90s .` |
 | Go vulnerabilities | `cd go && go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...` |
