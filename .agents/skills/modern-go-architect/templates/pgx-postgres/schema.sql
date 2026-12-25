@@ -1,15 +1,15 @@
--- schema.sql — esquema de ejemplo para sqlc (PostgreSQL).
--- Va junto a sqlc.yaml y queries.sql.
+-- schema.sql — sample schema for sqlc (PostgreSQL).
+-- It goes next to sqlc.yaml and queries.sql.
 --
--- sqlc lee este fichero para conocer los tipos de columnas: no genera
--- migraciones. Las migraciones son otra herramienta (golang-migrate, atlas,
--- goose o tus .sql versionados). Mantén ambos alineados o sqlc generará
--- structs que no coinciden con la base de datos real.
+-- sqlc reads this file to know column types: it does not generate
+-- migrations. Migrations are another tool (golang-migrate, atlas,
+-- goose or your versioned .sql files). Keep both aligned or sqlc will generate
+-- structs that do not match the real database.
 
 CREATE TABLE IF NOT EXISTS items (
     id         bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    -- external_id es uuid: con Go 1.27 existe el paquete estándar `uuid`,
-    -- así que el override de sqlc.yaml apunta al stdlib y no a google/uuid.
+    -- external_id is uuid: with Go 1.27 the standard `uuid` package exists,
+    -- so the sqlc.yaml override points to the stdlib and not google/uuid.
     external_id uuid       NOT NULL DEFAULT gen_random_uuid(),
     name       text        NOT NULL,
     status     text        NOT NULL DEFAULT 'pending',

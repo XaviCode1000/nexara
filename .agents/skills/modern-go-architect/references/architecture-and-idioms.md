@@ -1,46 +1,46 @@
-# Arquitectura e idiomas de Go: decisiones que envejecen bien
+# Go architecture and idioms: decisions that age well
 
-## 1. Layout: el mínimo que funciona
+## 1. Layout: the minimum that works
 
 ```
-mi-servicio/
+my-service/
 ├── cmd/
 │   └── api/
-│       └── main.go          # solo cablea dependencias y arranca
+│       └── main.go          # only wires dependencies and starts
 ├── internal/
-│   ├── order/               # dominio: tipos, reglas, errores
+│   ├── order/               # domain: types, rules, errors
 │   │   ├── order.go
 │   │   ├── service.go
-│   │   └── store.go         # interfaz definida por el consumidor
-│   ├── postgres/            # infraestructura: implementa internal/order.Store
-│   ├── httpapi/             # transporte HTTP: handlers, DTOs, mapeo de errores
-│   └── platform/            # logger, config, telemetría transversal
+│   │   └── store.go         # interface defined by the consumer
+│   ├── postgres/            # infrastructure: implements internal/order.Store
+│   ├── httpapi/             # HTTP transport: handlers, DTOs, error mapping
+│   └── platform/            # logger, config, cross-cutting telemetry
 ├── migrations/
 ├── go.mod
 └── Makefile
 ```
 
-**Por qué no `pkg/`:** `pkg/` no significa nada para el compilador y anima a
-publicar cosas que deberían ser `internal/`. Si algo debe ser importable por
-otros módulos, muévelo a su propio módulo con su propio `go.mod`; si no,
-`internal/` te protege gratis (el compilador rechaza imports externos).
+**Why not `pkg/`:** `pkg/` means nothing to the compiler and encourages
+publishing things that should be `internal/`. If something must be importable by
+other modules, move it to its own module with its own `go.mod`; otherwise,
+`internal/` protects you for free (the compiler rejects external imports).
 
-**Por qué no capas tipo Java** (`controllers/`, `services/`, `repositories/`):
-acabas con paquetes que solo contienen *pasamanos*: un handler que llama a un
-service que llama a un repository que llama a SQL, con el mismo struct
-copiado tres veces. Agrupa por **capacidad de negocio** (`order`, `billing`,
-`auth`) y deja que cada paquete tenga su handler, su servicio y su store.
+**Why not Java-style layers** (`controllers/`, `services/`, `repositories/`):
+you end up with packages that only contain *pass-throughs*: a handler that calls a
+service that calls a repository that calls SQL, with the same struct
+copied three times. Group by **business capability** (`order`, `billing`,
+`auth`) and let each package have its handler, its service and its store.
 
-**Error frecuente:** un único paquete `models` con todas las structs. Rompe la
-cohesión y crea un nodo de dependencias por el que todo el mundo pasa.
+**Frequent mistake:** a single `models` package with all the structs. It breaks
+cohesion and creates a dependency node everything passes through.
 
-## 2. Interfaces: la regla que casi nadie respeta
+## 2. Interfaces: the rule almost nobody respects
 
-> "Accept interfaces, return structs." Y la interfaz se define **donde se usa**,
-> no donde se implementa.
+> "Accept interfaces, return structs." And the interface is defined **where it is used**,
+> not where it is implemented.
 
 ```go
-// MAL: la implementación impone la interfaz (paquete postgres)
+// WRONG: the implementation imposes the interface (postgres package)
 package postgres
 
 type Store interface{ Get(context.Context, int64) (Order, error) }
@@ -48,11 +48,11 @@ type Store interface{ Get(context.Context, int64) (Order, error) }
 type PGStore struct{ /* ... */ }
 func New() *PGStore { /* ... */ }
 
-// El consumidor ahora depende de postgres solo para declarar su dependencia.
+// The consumer now depends on postgres just to declare its dependency.
 ```
 
 ```go
-// BIEN: el consumidor declara lo mínimo que necesita (paquete order)
+// RIGHT: the consumer declares the minimum it needs (order package)
 package order
 
 type Store interface {
@@ -63,83 +63,83 @@ type Service struct{ store Store }
 func NewService(s Store) *Service { return &Service{store: s} }
 ```
 
-Ventajas concretas: los tests usan un fake de 10 líneas sin mockgen, el
-paquete `order` no importa nada de infraestructura, y la interfaz no crece
-porque otro consumidor necesite más métodos.
+Concrete advantages: tests use a 10-line fake without mockgen, the
+`order` package imports nothing from infrastructure, and the interface does not grow
+just because another consumer needs more methods.
 
-**Cuándo NO usar interfaz:** si solo hay una implementación y ningún test la
-sustituye, la interfaz es ceremonia. Empieza con el tipo concreto y extrae la
-interfaz cuando aparezca el segundo consumidor o el primer fake.
+**When NOT to use an interface:** if there is only one implementation and no test
+substitutes it, the interface is ceremony. Start with the concrete type and extract
+the interface when the second consumer or the first fake appears.
 
-**Interfaces grandes = deuda.** `interface{ Read, Write, Close, Sync, Stat, Name, ... }`
-no es reutilizable: es un tipo concreto disfrazado.
+**Large interfaces = debt.** `interface{ Read, Write, Close, Sync, Stat, Name, ... }`
+is not reusable: it is a concrete type in disguise.
 
-## 3. Genéricos: cuándo sí
+## 3. Generics: when yes
 
-**Sí:**
-- Contenedores y utilidades de colección (`Set[T]`, `Map[K,V]`, `Result[T]`).
-- Funciones que operan sobre `[]T` sin lógica de negocio.
-- Eliminar `interface{}` + type assertion en una API interna.
+**Yes:**
+- Containers and collection utilities (`Set[T]`, `Map[K,V]`, `Result[T]`).
+- Functions that operate on `[]T` without business logic.
+- Removing `interface{}` + type assertion from an internal API.
 
 **No:**
-- Para "polimorfismo" de comportamiento entre entidades de negocio: ahí
-  quieres interfaces (y probablemente ninguna de las dos cosas).
-- Cuando el tipo concreto se conoce siempre: `<T>` no aporta nada si solo se
-  instancia con un tipo.
-- Si el usuario de la API tiene que escribir tres constraints para llamarla.
+- For behavior "polymorphism" between business entities: there you
+  want interfaces (and probably neither).
+- When the concrete type is always known: `<T>` adds nothing if it is only
+  instantiated with one type.
+- If the API user has to write three constraints to call it.
 
 ```go
-// BIEN: el consumidor no necesita saber nada de tipos
+// RIGHT: the consumer needs to know nothing about types
 func Keys[K comparable, V any](m map[K]V) []K { /* ... */ }
 
-// MAL: abstracción que oculta una simple suma
-func Sum[T Number](xs []T) T  // úsalo solo si de verdad varías el tipo
+// WRONG: an abstraction hiding a simple sum
+func Sum[T Number](xs []T) T  // use it only if you really vary the type
 ```
 
-Con **métodos genéricos** (Go 1.27) recuerda el límite estructural: no
-pueden satisfacer un método de interfaz. Si necesitas ambos, el método debe
-delegar en una función genérica.
+With **generic methods** (Go 1.27) remember the structural limit: they
+cannot satisfy an interface method. If you need both, the method must
+delegate to a generic function.
 
-## 4. Errores: valores con contexto, no strings
+## 4. Errors: values with context, not strings
 
 ```go
-// MAL 1: sin contexto, imposible de depurar
+// WRONG 1: no context, impossible to debug
 if err != nil { return err }
 
-// MAL 2: pierde la cadena, errors.Is deja de funcionar
-return fmt.Errorf("cargando pedido: %v", err)
+// WRONG 2: loses the chain, errors.Is stops working
+return fmt.Errorf("loading order: %v", err)
 
-// BIEN: envuelve con %w y añade el dato que falta
-return fmt.Errorf("cargar pedido %d: %w", id, err)
+// RIGHT: wrap with %w and add the missing datum
+return fmt.Errorf("load order %d: %w", id, err)
 ```
 
-**Cuándo NO envolver:** en el borde del sistema. Un handler HTTP no debe
-devolver al cliente `pq: duplicate key value violates unique constraint`.
-Ahí se **traduce** a un error de dominio o a un status code; el detalle se
-loguea.
+**When NOT to wrap:** at the system boundary. An HTTP handler must not
+return to the client `pq: duplicate key value violates unique constraint`.
+There you **translate** it into a domain error or a status code; the detail is
+logged.
 
 ```go
-var ErrNotFound = errors.New("no encontrado")     // centinela: caso esperado
-type ValidationError struct{ Field, Msg string }  // tipo: lleva datos
+var ErrNotFound = errors.New("not found")     // sentinel: expected case
+type ValidationError struct{ Field, Msg string }  // type: carries data
 
-// El llamador decide con errors.Is (centinelas) o errors.As (tipos).
+// The caller decides with errors.Is (sentinels) or errors.As (types).
 if errors.Is(err, order.ErrNotFound) { /* 404 */ }
 var ve *order.ValidationError
-if errors.As(err, &ve) { /* 422 con ve.Field */ }
+if errors.As(err, &ve) { /* 422 with ve.Field */ }
 ```
 
-Cuándo usar cada uno: **centinela** si el llamador solo necesita "¿es este
-caso?"; **tipo** si necesita datos del fallo. Si hay varios errores
-independientes, `errors.Join` (Go 1.20+) en lugar de
-`github.com/hashicorp/go-multierror` (última release 2021-03).
+When to use each: **sentinel** if the caller only needs "is this the
+case?"; **type** if it needs data about the failure. If there are several independent
+errors, `errors.Join` (Go 1.20+) instead of
+`github.com/hashicorp/go-multierror` (last release 2021-03).
 
-**Nunca** `panic` para errores esperados. `panic` es para invariantes rotas
-del programador; en un servidor HTTP, `recover` en el borde y a seguir.
+**Never** `panic` for expected errors. `panic` is for broken programmer
+invariants; in an HTTP server, `recover` at the boundary and move on.
 
-## 5. Configuración
+## 5. Configuration
 
 ```go
-// BIEN: struct explícito, validado una vez, inyectado
+// RIGHT: explicit struct, validated once, injected
 type Config struct {
     Addr            string
     DatabaseURL     string
@@ -149,24 +149,24 @@ type Config struct {
 func Load() (Config, error) {
     cfg := Config{Addr: envOr("ADDR", ":8080"), /* ... */ }
     if cfg.DatabaseURL == "" {
-        return Config{}, errors.New("DATABASE_URL es obligatorio")
+        return Config{}, errors.New("DATABASE_URL is required")
     }
     return cfg, nil
 }
 ```
 
-- **Valida al arrancar y falla rápido.** Una config inválida debe matar el
-  pod en el arranque, no en la primera petición de un usuario.
-- **No uses `init()` para leer entorno**: hace el paquete no testeable y el
-  orden de inicialización implícito.
-- **12-factor**: variables de entorno en producción, fichero solo en local.
-  `godotenv` (última release 2023-02) está bien para desarrollo; no lo metas en
-  la imagen de producción.
-- Un `viper` global (`viper.GetString` en cualquier sitio) acopla todo el
-  programa a una variable global mutable. Si lo usas, encapsúlalo detrás de un
-  `Load()` que devuelva un struct.
+- **Validate at startup and fail fast.** An invalid config must kill the
+  pod at startup, not on a user's first request.
+- **Do not use `init()` to read the environment**: it makes the package untestable and the
+  initialization order implicit.
+- **12-factor**: environment variables in production, file only locally.
+  `godotenv` (last release 2023-02) is fine for development; do not put it into
+  the production image.
+- A global `viper` (`viper.GetString` anywhere) couples the whole
+  program to a mutable global variable. If you use it, encapsulate it behind a
+  `Load()` that returns a struct.
 
-## 6. `main` delgado y cableado explícito
+## 6. Thin `main` and explicit wiring
 
 ```go
 func main() {
@@ -183,39 +183,39 @@ func run() error {
     pool, err := postgres.NewPool(ctx, cfg.DatabaseURL)  // 3. infra
     if err != nil { return err }
     defer pool.Close()
-    svc := order.NewService(postgres.NewOrderStore(pool)) // 4. dominio
-    srv := httpapi.NewServer(svc, log)                    // 5. transporte
-    return srv.Run(ctx)                                   // 6. ciclo de vida
+    svc := order.NewService(postgres.NewOrderStore(pool)) // 4. domain
+    srv := httpapi.NewServer(svc, log)                    // 5. transport
+    return srv.Run(ctx)                                   // 6. lifecycle
 }
 ```
 
-`func run() error` es el patrón que hace el arranque testeable y elimina los
-`os.Exit` esparcidos. Ver `templates/http-server-starter.go` para la versión
-completa con señales y `Shutdown`.
+`func run() error` is the pattern that makes startup testable and removes
+scattered `os.Exit` calls. See `templates/http-server-starter.go` for the full
+version with signals and `Shutdown`.
 
-## 7. Tabla de decisiones rápidas
+## 7. Quick decision table
 
-| Pregunta | Respuesta corta | Cuándo la alternativa |
+| Question | Short answer | When the alternative |
 |---|---|---|
-| ¿Interfaz o struct concreto? | Struct concreto | Interfaz pequeña cuando hay 2+ implementaciones o un fake en tests |
-| ¿Genéricos o `interface{}`? | Genéricos | Nunca `interface{}` + assertion en API interna |
-| ¿Genéricos o interfaz? | Interfaz para comportamiento, genéricos para datos | — |
-| ¿Canal o mutex? | Mutex para estado compartido; canal para transferir propiedad | ver `concurrency-and-reliability.md` |
-| ¿`slog` o logger externo? | `slog` (stdlib, cero deps) | zap/zerolog si ya están y necesitas su ecosistema; `slog` tiene handlers para ambos |
-| ¿Router propio o framework? | `net/http` ServeMux; chi al crecer | ver `web-frameworks.md` |
-| ¿ORM o SQL? | SQL + `sqlc` si el esquema es el negocio | ORM solo en CRUD administrativo simple |
-| ¿`pkg/`? | No | Módulo aparte si debe publicarse |
-| ¿`init()`? | No | Solo en paquetes que registran un driver (y aun así, documéntalo) |
+| Interface or concrete struct? | Concrete struct | Small interface when there are 2+ implementations or a fake in tests |
+| Generics or `interface{}`? | Generics | Never `interface{}` + assertion in internal APIs |
+| Generics or interface? | Interface for behavior, generics for data | — |
+| Channel or mutex? | Mutex for shared state; channel to transfer ownership | see `concurrency-and-reliability.md` |
+| `slog` or external logger? | `slog` (stdlib, zero deps) | zap/zerolog if they are already there and you need their ecosystem; `slog` has handlers for both |
+| Own router or framework? | `net/http` ServeMux; chi as it grows | see `web-frameworks.md` |
+| ORM or SQL? | SQL + `sqlc` if the schema is the business | ORM only for simple administrative CRUD |
+| `pkg/`? | No | Separate module if it must be published |
+| `init()`? | No | Only in packages that register a driver (and even then, document it) |
 
-## 8. Anti-patrones que un revisor senior rechaza
+## 8. Anti-patterns a senior reviewer rejects
 
-1. `context.Context` guardado en un struct (lo detecta `containedctx`).
-2. Logger global mutable (`log.SetOutput` en runtime).
-3. Interfaces de 10 métodos "por si acaso".
-4. `panic` en librerías.
-5. `os.Exit` fuera de `main`.
-6. Structs de dominio con tags de JSON *y* de BD *y* de validación en el mismo tipo.
-7. Paquete `utils` (o `helpers`, o `common`): nombre que garantiza que crecerá sin control.
-8. Retornar `interface{}` desde una API pública.
-9. `time.Sleep` como sincronización.
-10. Un `TODO` sin issue asociado.
+1. `context.Context` stored in a struct (`containedctx` detects it).
+2. Mutable global logger (`log.SetOutput` at runtime).
+3. Interfaces with 10 methods "just in case".
+4. `panic` in libraries.
+5. `os.Exit` outside `main`.
+6. Domain structs with JSON *and* DB *and* validation tags on the same type.
+7. A `utils` package (or `helpers`, or `common`): a name that guarantees it will grow uncontrollably.
+8. Returning `interface{}` from a public API.
+9. `time.Sleep` as synchronization.
+10. A `TODO` without an associated issue.

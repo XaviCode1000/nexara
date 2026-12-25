@@ -1,77 +1,77 @@
-# PostgreSQL: pgx v5 + sqlc (y cuándo un ORM)
+# PostgreSQL: pgx v5 + sqlc (and when an ORM)
 
-> Verificado con `github.com/jackc/pgx/v5 v5.13.0` (2026-11) y `sqlc v1.32.0`.
-> Las plantillas de esta skill **compilan y generan código** de verdad; no son
-> bocetos.
+> Verified with `github.com/jackc/pgx/v5 v5.13.0` (2026-11) and `sqlc v1.32.0`.
+> This skill's templates **really compile and generate code**; they are not
+> sketches.
 
-## 1. Elección de capa de datos
+## 1. Choosing the data layer
 
-| Opción | Última release | Úsala si | No la uses si |
+| Option | Latest release | Use it if | Do not use it if |
 |---|---|---|---|
-| **pgx nativo** (`pgxpool`) | v5.13.0 (2026-11) | COPY, LISTEN/NOTIFY, batch, jsonb/arrays/rangos, control de pooling, máximo rendimiento | necesitas `database/sql` porque el resto del stack lo exige |
-| **database/sql + pgx stdlib** | igual | herramientas que piden `*sql.DB` (instrumentación, sqlx, algunos ORMs) | quieres lo último en rendimiento |
-| **sqlc** | v1.32.0 (2026-11) | escribes SQL y quieres tipos generados, sin reflexión | consultas dinámicas muy variables (filtros combinatorios) |
-| **sqlx** | v1.4.0 (2024-04) | necesitas helpers sobre `database/sql` y ya lo tienes | proyecto nuevo: `pgx.CollectRows` cubre lo mismo |
-| **GORM** | v1.31.2 (2026-06) | CRUD administrativo simple, equipo sin SQL | el esquema es el núcleo del negocio: acabarás peleando con el ORM |
-| **ent** | v0.14.6 (2026-03) | modelo de grafos, generación de código, team grande | quieres SQL legible y revisable por DBAs |
-| **bun** | v1.3.0 (2026-10) | SQL-first con builder y migraciones | ya tienes sqlc |
+| **Native pgx** (`pgxpool`) | v5.13.0 (2026-11) | COPY, LISTEN/NOTIFY, batch, jsonb/arrays/ranges, pooling control, maximum performance | you need `database/sql` because the rest of the stack demands it |
+| **database/sql + pgx stdlib** | same | tools that ask for `*sql.DB` (instrumentation, sqlx, some ORMs) | you want the last word in performance |
+| **sqlc** | v1.32.0 (2026-11) | you write SQL and want generated types, without reflection | highly variable dynamic queries (combinatorial filters) |
+| **sqlx** | v1.4.0 (2024-04) | you need helpers over `database/sql` and already have it | new project: `pgx.CollectRows` covers the same |
+| **GORM** | v1.31.2 (2026-06) | simple administrative CRUD, team without SQL | the schema is the business core: you will end up fighting the ORM |
+| **ent** | v0.14.6 (2026-03) | graph model, code generation, large team | you want readable SQL reviewable by DBAs |
+| **bun** | v1.3.0 (2026-10) | SQL-first with builder and migrations | you already have sqlc |
 
-**Recomendación por defecto para servicios nuevos**: `pgxpool` + `sqlc`.
-Razón: el SQL lo lee un DBA, el código lo lee un compilador. Si una consulta
-deja de encajar con el esquema, el build falla en vez de fallar en producción.
+**Default recommendation for new services**: `pgxpool` + `sqlc`.
+Reason: SQL is read by a DBA, code is read by a compiler. If a query
+stops matching the schema, the build fails instead of failing in production.
 
-## 2. Pool: la configuración que evita incidentes
+## 2. Pool: the configuration that prevents incidents
 
 ```go
 cfg, err := pgxpool.ParseConfig(dsn)
-cfg.MaxConns = 10                       // <= max_connections / nº de réplicas
+cfg.MaxConns = 10                       // <= max_connections / number of replicas
 cfg.MinConns = 2
-cfg.MaxConnLifetime = time.Hour          // sobrevive a failover
+cfg.MaxConnLifetime = time.Hour          // survives a failover
 cfg.MaxConnIdleTime = 15 * time.Minute
 cfg.HealthCheckPeriod = 30 * time.Second
 cfg.ConnConfig.ConnectTimeout = 5 * time.Second
 
 pool, err := pgxpool.NewWithConfig(ctx, cfg)
-// NewWithConfig NO conecta: haz Ping explícito para fallar en el arranque,
-// no en la primera petición de un usuario.
+// NewWithConfig does NOT connect: do an explicit Ping to fail at startup,
+// not on a user's first request.
 if err := pool.Ping(ctx); err != nil { return err }
 ```
 
-Errores clásicos:
-- **`MaxConns` por defecto (max(4, GOMAXPROCS)) × réplicas > `max_connections`
-  de Postgres** → `too many clients already` bajo carga. Calcula:
-  `max_connections × 0.8 / réplicas`.
-- **No hacer `Ping` al arrancar** → el pod arranca "sano" y falla al primer request.
-- **`MinConns` alto en muchos pods** → cientos de conexiones ociosas consumiendo
-  memoria en el servidor.
-- **Olvidar `defer pool.Close()`** en procesos con vida corta (CLI, jobs).
+Classic mistakes:
+- **Default `MaxConns` (max(4, GOMAXPROCS)) × replicas > Postgres
+  `max_connections`** → `too many clients already` under load. Compute:
+  `max_connections × 0.8 / replicas`.
+- **Not doing `Ping` at startup** → the pod starts "healthy" and fails on the first request.
+- **High `MinConns` in many pods** → hundreds of idle connections consuming
+  server memory.
+- **Forgetting `defer pool.Close()`** in short-lived processes (CLI, jobs).
 
-## 3. Consultas idiomáticas
+## 3. Idiomatic queries
 
 ```go
-// Una fila: QueryRow + Scan (sin Rows, sin cierre manual)
+// One row: QueryRow + Scan (no Rows, no manual close)
 err := pool.QueryRow(ctx, `SELECT id, name FROM items WHERE id = $1`, id).
     Scan(&it.ID, &it.Name)
-if errors.Is(err, pgx.ErrNoRows) { return ErrNotFound }   // traduce al dominio
+if errors.Is(err, pgx.ErrNoRows) { return ErrNotFound }   // translate to the domain
 
-// Muchas filas: CollectRows + RowToStructByName (mapea por tag `db`)
+// Many rows: CollectRows + RowToStructByName (maps by `db` tag)
 rows, _ := pool.Query(ctx, q, ids)
 items, err := pgx.CollectRows(rows, pgx.RowToStructByName[Item])
 
-// Transacción: BeginFunc gestiona rollback ante error, panic o ctx cancelado
+// Transaction: BeginFunc manages rollback on error, panic or canceled ctx
 err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
     if _, err := tx.Exec(ctx, q1, a); err != nil { return err }
-    return tx.Commit(ctx)   // en BeginFunc, Commit se llama explícitamente
+    return tx.Commit(ctx)   // in BeginFunc, Commit is called explicitly
 })
 ```
 
-**Nunca** devuelvas `pgx.ErrNoRows` al dominio: es un detalle del driver.
-Traduce a `ErrNotFound` y que el handler decida el 404.
+**Never** return `pgx.ErrNoRows` to the domain: it is a driver detail.
+Translate it to `ErrNotFound` and let the handler decide the 404.
 
-**Nunca** hagas `Query` sin consumir y cerrar `rows` (olvidarlo deja la conexión
-ocupada hasta el timeout). `rows.Err()` después del bucle es obligatorio.
+**Never** run `Query` without consuming and closing `rows` (forgetting it leaves the connection
+busy until timeout). `rows.Err()` after the loop is mandatory.
 
-## 4. Errores de Postgres: SQLSTATE, no strings
+## 4. Postgres errors: SQLSTATE, not strings
 
 ```go
 var pgErr *pgconn.PgError
@@ -81,19 +81,19 @@ if errors.As(err, &pgErr) {
         return ErrConflict
     case "23503":   // foreign_key_violation
         return ErrInvalidReference
-    case "40001":   // serialization_failure (SERIALIZABLE): reintentar
+    case "40001":   // serialization_failure (SERIALIZABLE): retry
         return ErrRetry
     }
 }
 ```
 
-Usar `strings.Contains(err.Error(), "duplicate key")` funciona hasta el día que
-cambia el idioma del servidor o la versión de Postgres. `pgErr.Code` es el
-contrato estable del protocolo.
+Using `strings.Contains(err.Error(), "duplicate key")` works until the day the
+server language or the Postgres version changes. `pgErr.Code` is the stable
+contract of the protocol.
 
-## 5. sqlc: SQL tipado sin magia
+## 5. sqlc: typed SQL without magic
 
-Configuración verificada (`templates/pgx-postgres/sqlc.yaml`, formato `version: "2"`):
+Verified configuration (`templates/pgx-postgres/sqlc.yaml`, format `version: "2"`):
 
 ```yaml
 version: "2"
@@ -112,7 +112,7 @@ sql:
         emit_interface: true
 ```
 
-Consultas anotadas:
+Annotated queries:
 
 ```sql
 -- name: GetItem :one
@@ -127,82 +127,82 @@ ORDER BY created_at DESC
 LIMIT $1 OFFSET $2;
 ```
 
-**Flujo verificado en esta sesión:**
+**Flow verified in this session:**
 
 ```
 $ sqlc generate && go build ./...
 SQLC_BUILD_OK
 ```
 
-Detalles que descubrimos al ejecutarlo, y que ahorran tiempo:
-- **Los comentarios se filtran.** sqlc copia el comentario que precede a una
-  consulta al doc del método generado. Un bloque de 10 líneas explicativo acabó
-  dentro de `Querier`. Deja una línea por consulta; las explicaciones largas van
-  en `sqlc.yaml` o en un README.
-- **`sqlc` no genera migraciones.** Lee `schema.sql` para conocer tipos. Mantén
-  `schema.sql` y tus migraciones alineados o generarás structs que no existen
-  en la BD.
-- **`uuid` del stdlib funciona.** Con Go 1.27, el override
-  `db_type: "uuid"` → `go_type: {import: "uuid", type: "UUID"}` generó
-  `import "uuid"` (paquete estándar) y compiló sin añadir `google/uuid`:
+Details we discovered by running it, and that save time:
+- **Comments leak.** sqlc copies the comment preceding a
+  query into the generated method's doc. A 10-line explanatory block ended up
+  inside `Querier`. Leave one line per query; long explanations go
+  in `sqlc.yaml` or a README.
+- **`sqlc` does not generate migrations.** It reads `schema.sql` to know types. Keep
+  `schema.sql` and your migrations aligned or you will generate structs that do not exist
+  in the DB.
+- **stdlib `uuid` works.** With Go 1.27, the override
+  `db_type: "uuid"` → `go_type: {import: "uuid", type: "UUID"}` generated
+  `import "uuid"` (standard package) and compiled without adding `google/uuid`:
 
 ```
 $ head -12 internal/db/models.go
 import ( "time"; "uuid" )
 ```
 
-Esto elimina la dependencia `github.com/google/uuid` (v1.6.0, 2024-01) en
-proyectos con `go 1.27+`.
+This removes the `github.com/google/uuid` dependency (v1.6.0, 2024-01) in
+projects with `go 1.27+`.
 
-Comandos útiles:
+Useful commands:
 ```bash
-sqlc generate      # genera
-sqlc vet           # valida que las consultas se pueden explicar (necesita DSN opcional)
-sqlc diff          # CI: falla si el código generado no coincide con el SQL
+sqlc generate      # generates
+sqlc vet           # validates that queries can be explained (optional DSN needed)
+sqlc diff          # CI: fails if generated code does not match the SQL
 ```
 
-## 6. Migraciones
+## 6. Migrations
 
-| Herramienta | Última release | Cuándo |
+| Tool | Latest release | When |
 |---|---|---|
-| **goose** | v3.30.2 (2026-11) | SQL + Go, embebible en el binario (`//go:embed migrations`), ideal para servicios |
-| golang-migrate | v4.20.1 (2026-09) | ya lo tienes; CLI madura y muchos drivers |
-| atlas | v1.4.0 (2026-11) | quieres diff declarativo de esquema, lint de migraciones y políticas de equipo |
+| **goose** | v3.30.2 (2026-11) | SQL + Go, embeddable in the binary (`//go:embed migrations`), ideal for services |
+| golang-migrate | v4.20.1 (2026-09) | you already have it; mature CLI and many drivers |
+| atlas | v1.4.0 (2026-11) | you want declarative schema diff, migration lint and team policies |
 
-Reglas que evitan caídas:
-1. **Migraciones inmutables**: una aplicada no se edita, se corrige con otra.
-2. **Compatibles hacia atrás**: despliega código tolerante a ambos esquemas
-   (expand → migrate → contract), no al revés.
-3. **Sin `ALTER TABLE ... SET NOT NULL` sobre tablas grandes sin estrategia**:
-   bloquea. Usa `NOT VALID` + `VALIDATE CONSTRAINT`.
-4. **Índices con `CREATE INDEX CONCURRENTLY`** fuera de transacción.
-5. **Migración y código en el mismo PR**, con el rollback documentado.
+Rules that prevent outages:
+1. **Immutable migrations**: an applied one is not edited, it is fixed with another.
+2. **Backward compatible**: deploy code tolerant of both schemas
+   (expand → migrate → contract), not the other way around.
+3. **No `ALTER TABLE ... SET NOT NULL` on large tables without a strategy**:
+   it blocks. Use `NOT VALID` + `VALIDATE CONSTRAINT`.
+4. **Indexes with `CREATE INDEX CONCURRENTLY`** outside a transaction.
+5. **Migration and code in the same PR**, with rollback documented.
 
-## 7. N+1: el problema que sí te va a pasar
+## 7. N+1: the problem that really will happen to you
 
 ```go
-// MAL: 1 consulta + N consultas (N+1)
+// WRONG: 1 query + N queries (N+1)
 for _, o := range orders {
-    lines, _ := q.ListLinesByOrderID(ctx, o.ID)   // 100 pedidos -> 101 round-trips
+    lines, _ := q.ListLinesByOrderID(ctx, o.ID)   // 100 orders -> 101 round-trips
 }
 
-// BIEN: una consulta con ANY($1)
+// RIGHT: one query with ANY($1)
 lines, _ := q.ListLinesByOrderIDs(ctx, orderIDs)
-// o un JOIN que devuelva el agregado y lo agrupe en memoria
+// or a JOIN returning the aggregate and grouping it in memory
 ```
 
-Detéctalo con `pg_stat_statements` o con un log de queries en desarrollo.
-Añade un contador de queries por petición en tests de integración: si sube con
-el número de filas, tienes un N+1.
+Detect it with `pg_stat_statements` or with a query log in development.
+Add a query counter per request in integration tests: if it grows with
+the number of rows, you have an N+1.
 
-## 8. Checklist de capa de datos
+## 8. Data layer checklist
 
-- [ ] `MaxConns` calculado contra `max_connections` real, no por defecto.
-- [ ] `Ping` en el arranque y readiness probe que lo comprueba.
-- [ ] `context.Context` en **todas** las llamadas; sin `context.Background()` interno.
-- [ ] Errores del driver traducidos a errores de dominio (`ErrNotFound`, `ErrConflict`).
-- [ ] SQLSTATE (`pgErr.Code`) en lugar de comparar strings.
-- [ ] Sin `SELECT *`; columnas explícitas.
-- [ ] Sin N+1; sin queries dinámicas concatenadas.
-- [ ] Migraciones versionadas, inmutables y compatibles hacia atrás.
-- [ ] Tests de integración con Postgres real (testcontainers), no solo mocks.
+- [ ] `MaxConns` computed against real `max_connections`, not by default.
+- [ ] `Ping` at startup and a readiness probe that checks it.
+- [ ] `context.Context` in **all** calls; no internal `context.Background()`.
+- [ ] Driver errors translated to domain errors (`ErrNotFound`, `ErrConflict`).
+- [ ] SQLSTATE (`pgErr.Code`) instead of comparing strings.
+- [ ] No `SELECT *`; explicit columns.
+- [ ] No N+1; no concatenated dynamic queries.
+- [ ] Versioned, immutable, backward-compatible migrations.
+- [ ] Integration tests with real Postgres (testcontainers), not only mocks.

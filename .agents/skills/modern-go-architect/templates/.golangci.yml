@@ -1,71 +1,71 @@
-# .golangci.yml — configuración para golangci-lint v2 (verificado con v2.16.0)
+# .golangci.yml — configuration for golangci-lint v2 (verified with v2.16.0)
 #
-# Instalación reproducible (no uses "latest" en CI):
+# Reproducible installation (do not use "latest" in CI):
 #   go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0
 #
-# Validación del propio fichero:
+# Validation of the file itself:
 #   golangci-lint config verify
 #
-# Migración desde v1 (formato antiguo, claves `linters-settings`, `run.skip-*`…):
+# Migration from v1 (old format, `linters-settings`, `run.skip-*` keys…):
 #   golangci-lint migrate -c .golangci.yml
 #
-# Filosofía: alto valor / bajo ruido. Los linters que se activan aquí detectan
-# bugs reales o corrupción de recursos. Los linters de estilo con opiniones
-# fuertes (lll, funlen, exhaustruct, varnamelen) quedan fuera a propósito:
-# generan ruido que los equipos acaban silenciando con //nolint masivos.
+# Philosophy: high value / low noise. The linters enabled here detect
+# real bugs or resource corruption. Opinionated style linters
+# (lll, funlen, exhaustruct, varnamelen) are left out on purpose:
+# they generate noise that teams end up silencing with massive //nolint directives.
 
 version: "2"
 
 run:
-  # El valor por defecto (0) desactiva el timeout; en CI conviene acotarlo.
+  # The default value (0) disables the timeout; in CI it is worth bounding it.
   timeout: 5m
-  # Analiza también el código de los tests: los tests son producción también.
+  # Also analyze test code: tests are production too.
   tests: true
 
 linters:
   # "standard" = errcheck, govet, ineffassign, staticcheck, unused.
-  # Partimos de ahí y añadimos señal específica de backend/servicios.
+  # We start there and add backend/service-specific signal.
   default: standard
 
   enable:
-    # --- Corrección y recursos ---
-    - bodyclose # http.Response.Body sin cerrar
-    - rowserrcheck # olvidar rows.Err() en database/sql
-    - sqlclosecheck # Rows/Stmt sin cerrar
-    - nilerr # return nil donde debería devolverse el error que se acaba de comprobar
-    - makezero # append sobre slices con longitud inicial distinta de cero
+    # --- Correctness and resources ---
+    - bodyclose # http.Response.Body not closed
+    - rowserrcheck # forgetting rows.Err() in database/sql
+    - sqlclosecheck # Rows/Stmt not closed
+    - nilerr # return nil where the error just checked should be returned
+    - makezero # append on slices with non-zero initial length
     - wastedassign
-    - errorlint # rompe la cadena de errores con %v en lugar de %w
-    - contextcheck # context no derivado / perdido
-    - containedctx # context.Context como campo de struct (anti-patrón)
-    - fatcontext # context creado dentro de bucles (fuga de memoria)
-    - noctx # peticiones HTTP sin context
-    - errchkjson # json.Marshal de tipos que no puede serializar
-    - copyloopvar # copias de variables de bucle innecesarias (Go >= 1.22)
+    - errorlint # breaks the error chain with %v instead of %w
+    - contextcheck # non-derived / lost context
+    - containedctx # context.Context as a struct field (anti-pattern)
+    - fatcontext # context created inside loops (memory leak)
+    - noctx # HTTP requests without context
+    - errchkjson # json.Marshal of types that cannot be serialized
+    - copyloopvar # unnecessary loop variable copies (Go >= 1.22)
     - durationcheck
-    - usestdlibvars # constantes de la stdlib en lugar de literales mágicos
+    - usestdlibvars # stdlib constants instead of magic literals
 
-    # --- Seguridad ---
-    - gosec # gosec integrado; las reglas ruidosas se silencian abajo
-    - bidichk # caracteres unicode peligrosos (trojan source)
+    # --- Security ---
+    - gosec # integrated gosec; noisy rules are silenced below
+    - bidichk # dangerous unicode characters (trojan source)
 
-    # --- Mantenibilidad con señal real ---
-    - unconvert # conversiones de tipo redundantes
-    - unparam # parámetros/resultados que siempre reciben el mismo valor
+    # --- Maintainability with real signal ---
+    - unconvert # redundant type conversions
+    - unparam # parameters/results that always receive the same value
     - misspell
-    - dupl # duplicación de bloques (umbral alto, ver settings)
-    - gocritic # con un subconjunto de checks de diagnóstico
-    - revive # reemplazo mantenido de golint, solo reglas seleccionadas
-    - prealloc # bucles append sin preasignar cuando el tamaño es conocido
-    - perfsprint # fmt.Sprintf donde basta una concatenación/conversión
+    - dupl # duplicated blocks (high threshold, see settings)
+    - gocritic # with a subset of diagnostic checks
+    - revive # maintained replacement for golint, only selected rules
+    - prealloc # append loops without preallocation when the size is known
+    - perfsprint # fmt.Sprintf where concatenation/conversion is enough
     - intrange # for i := 0; i < n; i++ -> for i := range n (Go >= 1.22)
-    - loggercheck # claves/valores pares en log/slog y loggers estructurados
-    - sloglint # consistencia y seguridad en log/slog
-    - testifylint # malos usos de testify (require vs assert, orden de args)
+    - loggercheck # key/value pairs in log/slog and structured loggers
+    - sloglint # consistency and safety in log/slog
+    - testifylint # bad testify uses (require vs assert, arg order)
 
   settings:
     errcheck:
-      # Errores que casi siempre son un bug si se ignoran.
+      # Errors that are almost always a bug if ignored.
       check-type-assertions: true
       check-blank: false
       exclude-functions:
@@ -77,18 +77,18 @@ linters:
     govet:
       enable-all: true
       disable:
-        # fieldalignment optimiza memoria a costa de legibilidad; actívalo solo
-        # en hot paths medidos con pprof.
+        # fieldalignment optimizes memory at the cost of readability; enable it only
+        # on hot paths measured with pprof.
         - fieldalignment
-        # shadow tiene muchos falsos positivos con err reutilizado.
+        # shadow has many false positives with reused err.
         - shadow
 
     gosec:
       excludes:
-        # G104: errores no comprobados -> ya lo cubre errcheck, mejor afinado.
+        # G104: unchecked errors -> errcheck already covers it, better tuned.
         - G104
-        # G115: conversiones de enteros; ruidoso con IDs y contadores propios.
-        # Actívalo si manejas datos no confiables que llegan a int32/int16.
+        # G115: integer conversions; noisy with IDs and own counters.
+        # Enable it if you handle untrusted data that reaches int32/int16.
         - G115
 
     revive:
@@ -115,7 +115,7 @@ linters:
         - name: redefines-builtin-id
 
     gocritic:
-      # Solo checks de diagnóstico (no estilísticos), que señalan bugs latentes.
+      # Diagnostic checks only (not stylistic), which flag latent bugs.
       enabled-tags:
         - diagnostic
         - performance
@@ -133,21 +133,21 @@ linters:
 
     sloglint:
       no-mixed-args: true
-      # kv-only exige log.Info("msg", "k", v); attr-only exige log.Info("msg", slog.String("k", v)).
-      # Son mutuamente excluyentes (comprobado: el linter falla si activas ambos).
-      # Elegimos pares clave-valor: es la forma que usa la stdlib y el resto del ecosistema.
+      # kv-only requires log.Info("msg", "k", v); attr-only requires log.Info("msg", slog.String("k", v)).
+      # They are mutually exclusive (verified: the linter fails if you enable both).
+      # We choose key-value pairs: it is the form the stdlib and the rest of the ecosystem use.
       kv-only: true
       static-msg: true
-      # no-raw-keys obliga a definir constantes para cada clave de log. Es
-      # valioso en proyectos grandes ya consolidados, ruidoso en un starter.
+      # no-raw-keys forces defining constants for each log key. It is
+      # valuable in large already-consolidated projects, noisy in a starter.
       no-raw-keys: false
       key-naming-case: snake
 
     misspell:
       locale: US
-      # Falsos positivos típicos si el equipo comenta en español: misspell solo
-      # tiene diccionario inglés. Añade aquí las palabras de tu dominio en lugar
-      # de desactivar el linter (sigue cazando typos en inglés e identificadores).
+      # Typical false positives if the team comments in Spanish: misspell only
+      # has an English dictionary. Add your domain words here instead of
+      # disabling the linter (it still catches English typos and identifiers).
       ignore-rules:
         - comando
         - comandos
@@ -157,10 +157,10 @@ linters:
         - cancelacion
 
   exclusions:
-    # Excluye avisos de la generación automática de código.
+    # Exclude warnings from automatic code generation.
     generated: lax
     rules:
-      # En tests se permite duplicación, asserts largos y errores ignorados.
+      # In tests, duplication, long asserts and ignored errors are allowed.
       - path: _test\.go
         linters:
           - dupl
@@ -169,7 +169,7 @@ linters:
           - noctx
           - unparam
           - bodyclose
-      # Código generado por sqlc / protoc / mockgen.
+      # Code generated by sqlc / protoc / mockgen.
       - path: (^|/)(gen|generated|mocks|pb)(/|\.go$)
         linters:
           - revive
@@ -180,20 +180,20 @@ linters:
 
 formatters:
   enable:
-    - gofumpt # gofmt estricto; formato único en todo el repo
-    - goimports # agrupa imports y elimina los no usados
+    - gofumpt # strict gofmt; single format across the repo
+    - goimports # groups imports and removes unused ones
   settings:
     gofumpt:
-      # Ajusta al módulo real de tu proyecto para ordenar los imports internos
-      # en su propio grupo. Ejemplo: module-path: github.com/acme/orders
+      # Match your project's real module to order internal imports
+      # in their own group. Example: module-path: github.com/acme/orders
       module-path: example.com/project
     goimports:
       local-prefixes:
         - example.com/project
 
 issues:
-  # No oculta un problema por estar repetido: en un servicio, el número de
-  # sitios afectados importa.
+  # Do not hide a problem because it is repeated: in a service, the number of
+  # affected sites matters.
   max-issues-per-linter: 0
   max-same-issues: 0
 

@@ -1,186 +1,186 @@
-# Auditoría de un repositorio Go existente sin romper producción
+# Auditing an existing Go repository without breaking production
 
-> Objetivo: pasar de "no sé qué hay aquí" a un informe accionable, ordenado por
-> riesgo, sin tocar comportamiento en el primer paso.
+> Goal: go from "I don't know what's in here" to an actionable report, ordered by
+> risk, without touching behavior in the first step.
 
-## Fase 0 — Reconocimiento (solo lectura, 15 min)
+## Phase 0 — Reconnaissance (read-only, 15 min)
 
 ```bash
-# ¿Qué versión de lenguaje y de toolchain exige?
+# What language and toolchain version does it require?
 head -20 go.mod
 go version
 
-# ¿Qué dependencias directas, y cuántas en total?
+# What direct dependencies, and how many in total?
 go list -m -f '{{if not .Indirect}}{{.Path}} {{.Version}}{{end}}' all | sort
 go mod graph | wc -l
 
-# ¿Cuánto código, y dónde está el grueso?
+# How much code, and where is the bulk?
 find . -name '*.go' -not -name '*_test.go' | xargs wc -l | tail -1
 find . -name '*.go' | sed 's|/[^/]*$||' | sort | uniq -c | sort -rn | head -15
 
-# ¿Hay señales de peligro evidentes?
+# Are there obvious danger signs?
 grep -rn "http.DefaultClient\|InsecureSkipVerify\|SELECT \*\|fmt.Sprintf(\"SELECT" --include='*.go' . | head -20
 grep -rn "time.Sleep" --include='*_test.go' . | wc -l
 grep -rn "os.Exit" --include='*.go' . | grep -v "cmd/" | head
 grep -rln "context.Background()" --include='*.go' . | head
 ```
 
-Salida esperada de esta fase: versión de Go, número de dependencias directas,
-paquetes más grandes, y una lista de "sospechosos" que se confirma o descarta
-en la fase 1.
+Expected output of this phase: Go version, number of direct dependencies,
+largest packages, and a list of "suspects" to confirm or discard
+in phase 1.
 
-## Fase 1 — Línea base: qué está roto **hoy**
+## Phase 1 — Baseline: what is broken **today**
 
-Ejecuta todo antes de cambiar una línea. Guarda la salida; es tu "antes".
+Run everything before changing a line. Save the output; it is your "before".
 
 ```bash
 go build ./... 2>&1 | tee /tmp/audit-build.txt
 go vet ./... 2>&1 | tee /tmp/audit-vet.txt
 go test ./... -count=1 2>&1 | tee /tmp/audit-test.txt
-go test ./... -race -count=1 2>&1 | tee /tmp/audit-race.txt    # el que más veces falla
+go test ./... -race -count=1 2>&1 | tee /tmp/audit-race.txt    # the one that fails most often
 govulncheck ./... 2>&1 | tee /tmp/audit-vuln.txt
 golangci-lint run ./... 2>&1 | tee /tmp/audit-lint.txt
 ```
 
-Interpretación rápida:
+Quick interpretation:
 
-| Síntoma | Significado | Prioridad |
+| Symptom | Meaning | Priority |
 |---|---|---|
-| `go build` falla | el repo no compila con el toolchain actual | bloqueante |
-| `go vet` con `lostcancel` | `cancel()` sin llamar: fuga de recursos | alta |
-| `go vet` con `waitgroup` | `wg.Add` mal colocado | alta |
-| `-race` con carreras | bug real, reproducible | crítica |
-| `govulncheck`: *affected by* > 0 | CVE **llamada** desde tu código | crítica |
-| `govulncheck`: solo *in packages/modules* | dependencia vulnerable no invocada | media (planificar) |
-| `staticcheck` SA1019 | uso de API deprecada (ej. `chi.RealIP`) | media |
-| `errcheck` en masa | errores silenciados | media |
-| tests inexistentes en `internal/` | cambio sin red de seguridad | **alta antes de tocar nada** |
+| `go build` fails | the repo does not compile with the current toolchain | blocking |
+| `go vet` with `lostcancel` | `cancel()` not called: resource leak | high |
+| `go vet` with `waitgroup` | `wg.Add` misplaced | high |
+| `-race` with races | real, reproducible bug | critical |
+| `govulncheck`: *affected by* > 0 | CVE **called** from your code | critical |
+| `govulncheck`: only *in packages/modules* | vulnerable dependency not invoked | medium (plan) |
+| `staticcheck` SA1019 | use of deprecated API (e.g. `chi.RealIP`) | medium |
+| `errcheck` en masse | silenced errors | medium |
+| no tests in `internal/` | change without a safety net | **high before touching anything** |
 
-Si no hay tests, el primer entregable de la auditoría **no es un refactor**: es
-una red de seguridad mínima (tests de caracterización de los 3-5 flujos
-principales) que permita refactorizar sin miedo.
+If there are no tests, the first deliverable of the audit **is not a refactor**: it is
+a minimal safety net (characterization tests of the 3-5 main flows) that allows
+refactoring without fear.
 
-## Fase 2 — Orden de cambios por riesgo (de menor a mayor)
+## Phase 2 — Order of changes by risk (lowest to highest)
 
-### Nivel 0 — Sin cambio de comportamiento, cero riesgo
-1. `gofmt`/`gofmt -l -w .` y `goimports`.
-2. Añadir `.golangci.yml` con la config de esta skill y **no arreglar nada
-   todavía**: solo medir el ruido real.
-3. Añadir `Makefile` con `check`/`ci` (ver plantilla) y ejecutar en local.
-4. Añadir `govulncheck` al CI.
-5. Documentar en un `.md` los hallazgos de la fase 1.
+### Level 0 — No behavior change, zero risk
+1. `gofmt`/`gofmt -l -w .` and `goimports`.
+2. Add `.golangci.yml` with this skill's config and **do not fix anything
+   yet**: only measure the real noise.
+3. Add a `Makefile` with `check`/`ci` (see template) and run it locally.
+4. Add `govulncheck` to CI.
+5. Document the phase 1 findings in a `.md`.
 
-### Nivel 1 — Cambios mecánicos, verificables por compilador
-6. `go fix ./...` en una rama, revisando el diff (modernizers).
-7. Sustituir APIs deprecadas por su equivalente (`staticcheck` SA1019).
-8. Eliminar dependencias muertas: `go mod tidy` y comprobar con
-   `go list -m all` que no reaparecen.
-9. `-trimpath`/`-buildvcs` en el build.
+### Level 1 — Mechanical changes, verifiable by the compiler
+6. `go fix ./...` on a branch, reviewing the diff (modernizers).
+7. Replace deprecated APIs with their equivalent (`staticcheck` SA1019).
+8. Remove dead dependencies: `go mod tidy` and verify with
+   `go list -m all` that they do not reappear.
+9. `-trimpath`/`-buildvcs` in the build.
 
-### Nivel 2 — Cambios localizados con test
-10. Timeouts en `http.Client` y `http.Server` (los que falten).
-11. `http.MaxBytesReader` en endpoints que leen cuerpo.
-12. Contexto: propagar `ctx` en vez de `context.Background()` interno.
-13. Errores: `%v` → `%w` donde se perdió la cadena; centinelas donde se comparan
-    strings.
-14. Logging: pasar a `log/slog` solo si ya hay que tocar esos ficheros.
+### Level 2 — Localized changes with a test
+10. Timeouts on `http.Client` and `http.Server` (those missing).
+11. `http.MaxBytesReader` on endpoints that read a body.
+12. Context: propagate `ctx` instead of an internal `context.Background()`.
+13. Errors: `%v` → `%w` where the chain was lost; sentinels where strings
+    are compared.
+14. Logging: move to `log/slog` only if those files have to be touched anyway.
 
-### Nivel 3 — Cambios estructurales (necesitan equipo)
-15. Introducir interfaces del consumidor y fakes en lugar de mocks generados.
-16. Mover paquetes a `cmd/` + `internal/` (coordinar imports).
-17. Cambiar de ORM a `sqlc`/pgx (por módulo, no de golpe).
-18. Subir el `go` de `go.mod` y activar el nuevo comportamiento
-    (`GOMAXPROCS` cgroup-aware, `stdversion`, `go mod tidy` consolidado).
+### Level 3 — Structural changes (need a team)
+15. Introduce consumer interfaces and fakes instead of generated mocks.
+16. Move packages to `cmd/` + `internal/` (coordinate imports).
+17. Switch from ORM to `sqlc`/pgx (module by module, not all at once).
+18. Raise the `go` in `go.mod` and enable the new behavior
+    (`GOMAXPROCS` cgroup-aware, `stdversion`, consolidated `go mod tidy`).
 
-**Regla de oro:** cada nivel es un PR independiente. Un PR que mezcla "arreglar
-timeouts" con "reestructurar paquetes" no se puede revisar ni revertir.
+**Golden rule:** each level is an independent PR. A PR that mixes "fix
+timeouts" with "restructure packages" can be neither reviewed nor reverted.
 
-## Fase 3 — Riesgos específicos de Go (checklist de inspección)
+## Phase 3 — Go-specific risks (inspection checklist)
 
-Busca y confirma/descarta uno por uno. Cada línea es un grep concreto.
+Search and confirm/discard one by one. Each line is a concrete grep.
 
-### Concurrencia
-- [ ] `go func()` sin `ctx` ni condición de salida clara.
+### Concurrency
+- [ ] `go func()` without `ctx` or a clear exit condition.
       `grep -rn "go func" --include='*.go' .`
-- [ ] `sync.WaitGroup` con `Add` dentro de la goroutine (carrera con `Wait`).
-- [ ] Canales cerrados por el receptor.
-- [ ] `select` sin `<-ctx.Done()` en bucles de fondo.
-- [ ] `context.WithTimeout` dentro de un bucle sin `cancel()` (`fatcontext`).
-- [ ] Paralelismo sin límite en llamadas a red/BD (`errgroup.SetLimit`).
+- [ ] `sync.WaitGroup` with `Add` inside the goroutine (race with `Wait`).
+- [ ] Channels closed by the receiver.
+- [ ] `select` without `<-ctx.Done()` in background loops.
+- [ ] `context.WithTimeout` inside a loop without `cancel()` (`fatcontext`).
+- [ ] Unbounded parallelism in network/DB calls (`errgroup.SetLimit`).
 
-### Errores y recursos
-- [ ] `defer resp.Body.Close()` tras cada `http.Client` (y antes de leer errores).
-- [ ] `rows.Close()` y `rows.Err()` en cada consulta manual.
-- [ ] `defer cancel()` tras cada `WithContext`/`WithTimeout`.
-- [ ] `os.Open`/`os.Create` con `defer Close()`.
+### Errors and resources
+- [ ] `defer resp.Body.Close()` after every `http.Client` (and before reading errors).
+- [ ] `rows.Close()` and `rows.Err()` on every manual query.
+- [ ] `defer cancel()` after every `WithContext`/`WithTimeout`.
+- [ ] `os.Open`/`os.Create` with `defer Close()`.
 
-### Seguridad
-- [ ] `http.DefaultClient` en producción → timeouts ausentes.
+### Security
+- [ ] `http.DefaultClient` in production → missing timeouts.
 - [ ] `InsecureSkipVerify: true` → MITM.
-- [ ] rutas construidas con `filepath.Join(dir, input)` → path traversal
-      (usar `os.Root`).
-- [ ] SQL concatenado → inyección.
-- [ ] `text/template` renderizando HTML → XSS.
-- [ ] CORS con `Access-Control-Allow-Origin: *` + credenciales.
-- [ ] `/debug/pprof` expuesto en el puerto público.
-- [ ] Secretos en repo, en logs o en variables de entorno impresas.
+- [ ] paths built with `filepath.Join(dir, input)` → path traversal
+      (use `os.Root`).
+- [ ] concatenated SQL → injection.
+- [ ] `text/template` rendering HTML → XSS.
+- [ ] CORS with `Access-Control-Allow-Origin: *` + credentials.
+- [ ] `/debug/pprof` exposed on the public port.
+- [ ] secrets in the repo, in logs or in printed environment variables.
 
-### Configuración y arranque
-- [ ] Config leída con `init()` o variable global mutable.
-- [ ] Validación de config ausente (arranca con valores vacíos).
-- [ ] `os.Exit` fuera de `main` (imposibilita `defer`s).
-- [ ] Sin graceful shutdown (`Shutdown`/`GracefulStop`).
-- [ ] Sin health/readiness endpoints, o liveness que consulta la BD.
+### Configuration and startup
+- [ ] Config read with `init()` or a mutable global variable.
+- [ ] Missing config validation (starts with empty values).
+- [ ] `os.Exit` outside `main` (makes `defer`s impossible).
+- [ ] No graceful shutdown (`Shutdown`/`GracefulStop`).
+- [ ] No health/readiness endpoints, or liveness that queries the DB.
 
-### Dependencias
-- [ ] Alguna de las "trampas" de `ecosystem-and-pitfalls.md`
+### Dependencies
+- [ ] Any of the "pitfalls" from `ecosystem-and-pitfalls.md`
       (`pkg/errors`, `golang/mock`, `satori/go.uuid`, `patrickmn/go-cache`,
-      `gorilla/mux`, `httprouter`, `automaxprocs` con `go >= 1.25`).
-- [ ] Dependencias sin release en > 3 años.
-- [ ] `go.sum` desactualizado o ausente.
+      `gorilla/mux`, `httprouter`, `automaxprocs` with `go >= 1.25`).
+- [ ] Dependencies with no release in > 3 years.
+- [ ] `go.sum` outdated or missing.
 
-## Fase 4 — Informe de auditoría (plantilla)
+## Phase 4 — Audit report (template)
 
 ```markdown
-# Auditoría Go — <repo> — <fecha>
+# Go Audit — <repo> — <date>
 
-## Entorno
-- Go del repo: <go.mod> · Toolchain usado: <go version>
-- Dependencias directas: N · Total módulos: M
+## Environment
+- Repo Go: <go.mod> · Toolchain used: <go version>
+- Direct dependencies: N · Total modules: M
 
-## Línea base
-- build: OK/FALLA (detalle)
-- vet: N avisos (top 3)
-- tests: N paquetes, cobertura X %, -race OK/FALLA
-- govulncheck: N vulnerabilidades alcanzables (IDs)
-- golangci-lint: N issues (por linter)
+## Baseline
+- build: OK/FAIL (details)
+- vet: N warnings (top 3)
+- tests: N packages, X % coverage, -race OK/FAIL
+- govulncheck: N reachable vulnerabilities (IDs)
+- golangci-lint: N issues (by linter)
 
-## Riesgos por severidad
-| # | Riesgo | Evidencia | Impacto | Acción | Nivel |
-|---|--------|-----------|---------|--------|-------|
-| 1 | Sin ReadHeaderTimeout | main.go:42 | DoS Slowloris | añadir timeout | 2 |
-| 2 | pkg/errors | go.mod | mantenimiento nulo | migrar a %w | 1 |
+## Risks by severity
+| # | Risk | Evidence | Impact | Action | Level |
+|---|------|----------|--------|--------|-------|
+| 1 | No ReadHeaderTimeout | main.go:42 | Slowloris DoS | add timeout | 2 |
+| 2 | pkg/errors | go.mod | no maintenance | migrate to %w | 1 |
 
-## Trampas del ecosistema detectadas
-- (de ecosystem-and-pitfalls.md) ...
+## Ecosystem pitfalls detected
+- (from ecosystem-and-pitfalls.md) ...
 
-## Propuesta por fases
-- PR 1 (nivel 0): ...
-- PR 2 (nivel 1): ...
+## Phased proposal
+- PR 1 (level 0): ...
+- PR 2 (level 1): ...
 
-## Lo que NO se tocó y por qué
-- (justificación explícita, con riesgos asumidos)
+## What was NOT touched and why
+- (explicit justification, with assumed risks)
 ```
 
-La sección "lo que NO se tocó" es la que distingue un informe honesto de una
-lista de deseos.
+The "what was NOT touched" section is what distinguishes an honest report from a
+wish list.
 
-## Fase 5 — Verificación posterior
+## Phase 5 — Post-change verification
 
 ```bash
 go build ./... && go vet ./... && go test ./... -race && govulncheck ./... && golangci-lint run
 ```
 
-Y compara con la línea base: si el número de issues subió, el cambio introdujo
-regresiones. Si bajó pero el comportamiento cambió, no es una mejora: es un
-cambio funcional disfrazado.
+And compare with the baseline: if the number of issues went up, the change introduced
+regressions. If it went down but behavior changed, it is not an improvement: it is a
+functional change in disguise.

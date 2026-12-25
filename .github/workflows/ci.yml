@@ -1,6 +1,6 @@
-# Integración continua de Nexara: la batería que bloquea un cambio.
-# Solo pruebas: sin secretos, sin despliegue y con permisos de lectura.
-# SHAs verificados en esta sesión con `git ls-remote --tags --refs`.
+# Nexara continuous integration: the test suite that blocks a change.
+# Tests only: no secrets, no deployment and read-only permissions.
+# SHAs verified in this session with `git ls-remote --tags --refs`.
 name: ci
 
 on:
@@ -8,37 +8,37 @@ on:
     branches: [main]
   pull_request:
 
-# Mínimo privilegio: este workflow solo lee el repositorio.
+# Least privilege: this workflow only reads the repository.
 permissions:
   contents: read
 
-# Cancela corridas obsoletas de la misma rama o PR: son solo pruebas, no despliegue.
+# Cancels stale runs of the same branch or PR: these are only tests, not deployment.
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  bateria:
-    name: batería
+  suite:
+    name: suite
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - name: Descargar el repositorio
+      - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      # Instala mise y, con él, el stack fijado en mise.toml + mise.lock:
-      # Go 1.27.5, Node 26.15.1, pnpm 12.30.1, Python 3.14, uv 0.14.0 y
-      # PostgreSQL 18.7 por conda. Con `install: true` (por defecto) la action
-      # ejecuta `mise install --locked` y exporta el [env] de mise.toml
-      # (PG_BIN, PG_CTL, UV_EXCLUDE_NEWER) para los pasos siguientes.
-      - name: Instalar mise y el stack
+      # Installs mise and, with it, the stack pinned in mise.toml + mise.lock:
+      # Go 1.27.5, Node 26.15.1, pnpm 12.30.1, Python 3.14, uv 0.14.0 and
+      # PostgreSQL 18.7 via conda. With `install: true` (the default) the action
+      # runs `mise install --locked` and exports the [env] from mise.toml
+      # (PG_BIN, PG_CTL, UV_EXCLUDE_NEWER) for the following steps.
+      - name: Install mise and the stack
         uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
         with:
-          # Misma versión de mise que generó mise.lock (lockfile_version = 5).
+          # Same mise version that generated mise.lock (lockfile_version = 5).
           version: "2026.12.15"
 
-      # 1–2 minutos: base desechable en el puerto 5544 por socket, sin .env.
-      - name: Ejecutar la batería
-        run: mise run probar
+      # 1–2 minutes: disposable database on port 5544 over socket, without .env.
+      - name: Run the test suite
+        run: mise run test

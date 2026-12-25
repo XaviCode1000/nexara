@@ -1,262 +1,262 @@
-# Ecosistema y trampas: error común → por qué falla en producción → alternativa moderna
+# Ecosystem and pitfalls: common error → why it fails in production → modern alternative
 
-> **Cómo se construyó esta página.** No es un volcado de `awesome-go`: se
-> tomaron las entradas relevantes de
-> [avelino/awesome-go](https://github.com/avelino/awesome-go) (secciones
+> **How this page was built.** It is not a dump of `awesome-go`: the relevant
+> entries from
+> [avelino/awesome-go](https://github.com/avelino/awesome-go) were taken (sections
 > *Routers*, *Web Frameworks*, *ORM*, *SQL Query Builders*, *Error Handling*,
 > *Logging*, *Mock*, *Testing Frameworks*, *Configuration*, *Caches*, *UUID*,
-> *Database Schema Migration*, *Code Analysis*), se comprobó la **fecha de la
-> última release** de cada módulo contra `proxy.golang.org` y se contrastó con
-> el comportamiento real de la stdlib de Go 1.26/1.27 en este entorno.
+> *Database Schema Migration*, *Code Analysis*), the **latest release
+> date** of each module was checked against `proxy.golang.org`, and it was compared with
+> the real behavior of the Go 1.26/1.27 stdlib in this environment.
 >
-> Conclusión de fondo: **las listas de "awesome" envejecen**. `awesome-go`
-> todavía enlaza `sqlc` a `kyleconroy/sqlc` (hoy `sqlc-dev/sqlc`) y `ent` a
-> `facebook/ent` (hoy `ent/ent`). Ninguna lista es una fuente de verdad sobre
-> qué está mantenido: eso se verifica con el proxy de módulos y con las release
-> notes oficiales.
+> Underlying conclusion: **"awesome" lists age**. `awesome-go`
+> still links `sqlc` to `kyleconroy/sqlc` (today `sqlc-dev/sqlc`) and `ent` to
+> `facebook/ent` (today `ent/ent`). No list is a source of truth about
+> what is maintained: that is verified with the module proxy and with the official
+> release notes.
 
-## Tabla de salud verificada (proxy.golang.org, 2026-12-24)
+## Verified health table (proxy.golang.org, 2026-12-24)
 
-| Módulo | Última release | Estado | Veredicto |
+| Module | Latest release | Status | Verdict |
 |---|---|---|---|
-| `github.com/go-chi/chi/v5` | v5.5.0 · 2026-10-14 | activo | recomendado |
-| `github.com/labstack/echo/v4` | v4.16.6 · 2026-11-20 | activo | correcto |
-| `github.com/gin-gonic/gin` | v1.12.0 · 2026-02-28 | activo | correcto |
-| `github.com/gofiber/fiber/v3` | v3.8.0 · 2026-12-14 | activo | solo si aceptas no-`net/http` |
-| `github.com/gorilla/mux` | v1.8.1 · **2023-10-18** | mantenimiento | superado por `net/http`/chi |
-| `github.com/julienschmidt/httprouter` | v1.3.0 · **2019-09-29** | parado | no usar en proyecto nuevo |
-| `github.com/justinas/alice` | v1.2.0 · **2019-11-05** | parado | encadenar middleware son 15 líneas |
-| `github.com/jackc/pgx/v5` | v5.13.0 · 2026-11-11 | activo | recomendado |
-| `github.com/jmoiron/sqlx` | v1.4.0 · **2024-04-15** | estable/maduro | válido, pero pgx lo cubre |
-| `gorm.io/gorm` | v1.31.2 · 2026-06-22 | activo | no para dominio complejo |
-| `entgo.io/ent` | v0.14.6 · 2026-03-17 | activo | correcto si querías ent |
-| `github.com/Masterminds/squirrel` | v1.5.4 · **2023-03-17** | parado | usa sqlc o SQL explícito |
-| `github.com/pkg/errors` | v0.9.1 · **2020-01-14** | obsoleto | `errors.Join`, `%w` (Go 1.20+) |
-| `github.com/hashicorp/go-multierror` | v1.1.1 · **2021-03-11** | obsoleto | `errors.Join` |
-| `golang.org/x/xerrors` | 2024-09 | deprecado | errores de la stdlib |
-| `github.com/sirupsen/logrus` | v1.10.2 · 2026-08-25 | mantenimiento | `log/slog` |
-| `go.uber.org/zap` | v1.28.0 · 2026-04-28 | activo | válido vía `slog` handler |
-| `github.com/rs/zerolog` | v1.35.1 · 2026-04-20 | activo | válido vía `slog` handler |
-| `github.com/golang/mock` | v1.6.0 · **2021-06-11** | archivado | `go.uber.org/mock` v0.6.0 |
-| `github.com/vektra/mockery/v2` | v2.53.8 · 2026-10-16 | activo | alternativa a gomock |
-| `github.com/stretchr/testify` | v1.12.1 · 2026-08-17 | activo | recomendado |
-| `github.com/testcontainers/testcontainers-go` | v0.45.0 · 2026-11-05 | activo | recomendado |
-| `github.com/ory/dockertest/v3` | v3.12.0 · 2025-03-12 | activo | alternativa ligera |
-| `github.com/google/uuid` | v1.6.0 · **2024-01-23** | congelado de facto | paquete **`uuid` de la stdlib (1.27)** |
-| `github.com/satori/go.uuid` | v1.2.0 · **2018-01-03** | abandonado | nunca |
-| `github.com/kelseyhightower/envconfig` | v1.4.0 · **2019-05-24** | parado | `os.Getenv` + validación propia |
-| `github.com/joho/godotenv` | v1.5.1 · 2023-02-05 | estable | solo para desarrollo local |
-| `github.com/spf13/viper` | v1.21.0 · 2025-09-08 | activo | encapsulado, no global |
-| `github.com/knadh/koanf/v2` | v2.4.1 · 2026-10-18 | activo | recomendado si quieres config por capas |
-| `github.com/pressly/goose/v3` | v3.30.2 · 2026-11-25 | activo | recomendado |
-| `github.com/golang-migrate/migrate/v4` | v4.20.1 · 2026-09-09 | activo | válido |
-| `ariga.io/atlas` | v1.4.0 · 2026-11-17 | activo | si quieres diff declarativo |
-| `github.com/patrickmn/go-cache` | v2.1.0 · **2017-07-22** | abandonado | `sync.Map`/mapa+mutex |
-| `github.com/dgraph-io/ristretto/v2` | v2.4.2 · 2026-07-07 | activo | caché con límite de memoria |
-| `github.com/ulule/limiter/v3` | v3.11.2 · **2023-05-24** | parado | `golang.org/x/time/rate` |
-| `github.com/golangci/golangci-lint` | v2.16.0 · 2026-12-09 | activo | fijado en esta skill |
+| `github.com/go-chi/chi/v5` | v5.5.0 · 2026-10-14 | active | recommended |
+| `github.com/labstack/echo/v4` | v4.16.6 · 2026-11-20 | active | correct |
+| `github.com/gin-gonic/gin` | v1.12.0 · 2026-02-28 | active | correct |
+| `github.com/gofiber/fiber/v3` | v3.8.0 · 2026-12-14 | active | only if you accept non-`net/http` |
+| `github.com/gorilla/mux` | v1.8.1 · **2023-10-18** | maintenance | superseded by `net/http`/chi |
+| `github.com/julienschmidt/httprouter` | v1.3.0 · **2019-09-29** | stalled | do not use in a new project |
+| `github.com/justinas/alice` | v1.2.0 · **2019-11-05** | stalled | chaining middleware is 15 lines |
+| `github.com/jackc/pgx/v5` | v5.13.0 · 2026-11-11 | active | recommended |
+| `github.com/jmoiron/sqlx` | v1.4.0 · **2024-04-15** | stable/mature | valid, but pgx covers it |
+| `gorm.io/gorm` | v1.31.2 · 2026-06-22 | active | not for a complex domain |
+| `entgo.io/ent` | v0.14.6 · 2026-03-17 | active | correct if you wanted ent |
+| `github.com/Masterminds/squirrel` | v1.5.4 · **2023-03-17** | stalled | use sqlc or explicit SQL |
+| `github.com/pkg/errors` | v0.9.1 · **2020-01-14** | obsolete | `errors.Join`, `%w` (Go 1.20+) |
+| `github.com/hashicorp/go-multierror` | v1.1.1 · **2021-03-11** | obsolete | `errors.Join` |
+| `golang.org/x/xerrors` | 2024-09 | deprecated | stdlib errors |
+| `github.com/sirupsen/logrus` | v1.10.2 · 2026-08-25 | maintenance | `log/slog` |
+| `go.uber.org/zap` | v1.28.0 · 2026-04-28 | active | valid via `slog` handler |
+| `github.com/rs/zerolog` | v1.35.1 · 2026-04-20 | active | valid via `slog` handler |
+| `github.com/golang/mock` | v1.6.0 · **2021-06-11** | archived | `go.uber.org/mock` v0.6.0 |
+| `github.com/vektra/mockery/v2` | v2.53.8 · 2026-10-16 | active | alternative to gomock |
+| `github.com/stretchr/testify` | v1.12.1 · 2026-08-17 | active | recommended |
+| `github.com/testcontainers/testcontainers-go` | v0.45.0 · 2026-11-05 | active | recommended |
+| `github.com/ory/dockertest/v3` | v3.12.0 · 2025-03-12 | active | lightweight alternative |
+| `github.com/google/uuid` | v1.6.0 · **2024-01-23** | de facto frozen | stdlib **`uuid` package (1.27)** |
+| `github.com/satori/go.uuid` | v1.2.0 · **2018-01-03** | abandoned | never |
+| `github.com/kelseyhightower/envconfig` | v1.4.0 · **2019-05-24** | stalled | `os.Getenv` + own validation |
+| `github.com/joho/godotenv` | v1.5.1 · 2023-02-05 | stable | local development only |
+| `github.com/spf13/viper` | v1.21.0 · 2025-09-08 | active | encapsulated, not global |
+| `github.com/knadh/koanf/v2` | v2.4.1 · 2026-10-18 | active | recommended if you want layered config |
+| `github.com/pressly/goose/v3` | v3.30.2 · 2026-11-25 | active | recommended |
+| `github.com/golang-migrate/migrate/v4` | v4.20.1 · 2026-09-09 | active | valid |
+| `ariga.io/atlas` | v1.4.0 · 2026-11-17 | active | if you want declarative diff |
+| `github.com/patrickmn/go-cache` | v2.1.0 · **2017-07-22** | abandoned | `sync.Map`/map+mutex |
+| `github.com/dgraph-io/ristretto/v2` | v2.4.2 · 2026-07-07 | active | memory-bounded cache |
+| `github.com/ulule/limiter/v3` | v3.11.2 · **2023-05-24** | stalled | `golang.org/x/time/rate` |
+| `github.com/golangci/golangci-lint` | v2.16.0 · 2026-12-09 | active | pinned in this skill |
 
-## Trampas, una por una
+## Pitfalls, one by one
 
-### 1. `chi/middleware.RealIP` para "obtener la IP real"
-- **Por qué falla en producción:** está **deprecado en chi v5.5.0** con avisos
-  de seguridad (GHSA-3fxj-6jh8-hvhx y relacionados). Reescribe `r.RemoteAddr`
-  con el valor de `X-Forwarded-For` / `True-Client-IP` **sin comprobar** que la
-  petición venga de tu proxy. Cualquiera puede falsificar su IP: se rompen
-  rate limits, listas de bloqueo y auditorías.
-- **Cómo se detectó aquí:** `golangci-lint` lo marcó como `SA1019` al compilar
-  la plantilla, y la plantilla lo eliminó.
-- **Alternativa:** ignora `X-Forwarded-For` salvo que la petición llegue de un
-  CIDR de proxies propios; en ese caso parsea la cadena de derecha a izquierda y
-  quédate con la primera IP no confiable. Log del `RemoteAddr` real, siempre.
+### 1. `chi/middleware.RealIP` to "get the real IP"
+- **Why it fails in production:** it is **deprecated in chi v5.5.0** with security
+  advisories (GHSA-3fxj-6jh8-hvhx and related). It rewrites `r.RemoteAddr`
+  with the value of `X-Forwarded-For` / `True-Client-IP` **without checking** that the
+  request comes from your proxy. Anyone can spoof their IP: rate limits, block lists
+  and audits break.
+- **How it was detected here:** `golangci-lint` flagged it as `SA1019` when compiling
+  the template, and the template removed it.
+- **Alternative:** ignore `X-Forwarded-For` unless the request comes from a
+  CIDR of your own proxies; in that case parse the chain from right to left and
+  keep the first untrusted IP. Always log the real `RemoteAddr`.
 
-### 2. Router abandonado por inercia (`httprouter`, `gorilla/mux`, `alice`)
-- **Por qué falla:** `httprouter` no tiene release desde **2019**; `gorilla/mux`
-  desde **2023-10** y está en modo mantenimiento; `alice` desde **2019**. No
-  recibirán soporte para cambios de la stdlib (por ejemplo, la semántica de
-  `ServeMux` con métodos de 1.22+, los nuevos perfiles de pprof o los cambios
-  de `net/http` en `MaxHeaderValueCount` de 1.27).
-- **Alternativa:** `net/http` ServeMux (patrones `"GET /items/{id}"`) o chi
-  v5.5.0. Encadenar middleware son 15 líneas y cero dependencias.
+### 2. Router abandoned out of inertia (`httprouter`, `gorilla/mux`, `alice`)
+- **Why it fails:** `httprouter` has no release since **2019**; `gorilla/mux`
+  since **2023-10** and is in maintenance mode; `alice` since **2019**. They
+  will not receive support for stdlib changes (for example, the semantics of
+  `ServeMux` with methods from 1.22+, the new pprof profiles or the changes
+  to `net/http` in `MaxHeaderValueCount` of 1.27).
+- **Alternative:** `net/http` ServeMux (patterns `"GET /items/{id}"`) or chi
+  v5.5.0. Chaining middleware is 15 lines and zero dependencies.
 
-### 3. `pkg/errors` y `go-multierror` en código nuevo
-- **Por qué falla:** `pkg/errors` (última release **2020**) y `go-multierror`
-  (**2021**) resolvían problemas que la stdlib ya resolvió: `%w`, `errors.Is`,
-  `errors.As` (1.13) y `errors.Join` (1.20). Mantenerlos añade una capa de
-  wrapping que interactúa mal con `errors.Is` de terceros.
-- **Alternativa:** envuelve con `%w`, agrupa con `errors.Join`, define
-  centinelas con `errors.New` y tipos de error cuando necesites datos.
+### 3. `pkg/errors` and `go-multierror` in new code
+- **Why it fails:** `pkg/errors` (last release **2020**) and `go-multierror`
+  (**2021**) solved problems the stdlib already solved: `%w`, `errors.Is`,
+  `errors.As` (1.13) and `errors.Join` (1.20). Keeping them adds a wrapping layer
+  that interacts badly with third-party `errors.Is`.
+- **Alternative:** wrap with `%w`, group with `errors.Join`, define
+  sentinels with `errors.New` and error types when you need data.
 
-### 4. `golang/mock` (archivado) y mocks generados por defecto
-- **Por qué falla:** `github.com/golang/mock` está **archivado** (última
-  release 2021-06). Además, generar mocks para todo produce tests que verifican
-  *llamadas* en lugar de *comportamiento*: refactorizas sin cambiar
-  comportamiento y se rompen 30 tests.
-- **Alternativa:** fake escrito a mano (10-30 líneas) para la mayoría de casos;
-  `go.uber.org/mock` v0.6.0 solo si ya tienes interfaces anchas.
+### 4. `golang/mock` (archived) and generated mocks by default
+- **Why it fails:** `github.com/golang/mock` is **archived** (last
+  release 2021-06). Moreover, generating mocks for everything produces tests that verify
+  *calls* instead of *behavior*: you refactor without changing
+  behavior and 30 tests break.
+- **Alternative:** hand-written fake (10-30 lines) for most cases;
+  `go.uber.org/mock` v0.6.0 only if you already have wide interfaces.
 
-### 5. `logrus` (o cualquier logger) en código nuevo
-- **Por qué falla:** logrus sigue recibiendo parches (v1.10.2, 2026-08) pero es
-  mantenimiento; y cualquier logger externo te obliga a dos APIs de logging si
-  una dependencia usa `slog`.
-- **Alternativa:** `log/slog` (stdlib desde 1.21). Si necesitas zap o zerolog
-  por su rendimiento, usa sus **handlers de slog** (`slog-zap`, `slog-zerolog`
-  aparecen en la sección *Logging* de awesome-go): mantienes una sola API.
+### 5. `logrus` (or any logger) in new code
+- **Why it fails:** logrus still receives patches (v1.10.2, 2026-08) but it is
+  maintenance; and any external logger forces you into two logging APIs if
+  a dependency uses `slog`.
+- **Alternative:** `log/slog` (stdlib since 1.21). If you need zap or zerolog
+  for their performance, use their **slog handlers** (`slog-zap`, `slog-zerolog`
+  appear in the *Logging* section of awesome-go): you keep a single API.
 
-### 6. `automaxprocs` en contenedores con Go 1.25+
-- **Por qué falla:** ya no hace falta y puede **empeorar** el rendimiento si
-  fija un valor por debajo del real. Verificado con `go doc runtime.GOMAXPROCS`:
-  el runtime deriva el default de los CPUs lógicos, la máscara de afinidad y la
-  cuota de CPU del cgroup, y **lo actualiza periódicamente**; se controla con
-  `GODEBUG=containermaxprocs` / `updatemaxprocs` y `runtime.SetDefaultGOMAXPROCS()`.
-- **Alternativa:** eliminar la dependencia. Si tu `go.mod` declara `go 1.24` o
-  menos, sube el lenguaje y entonces se activa el comportamiento nuevo.
+### 6. `automaxprocs` in containers with Go 1.25+
+- **Why it fails:** it is no longer needed and can **worsen** performance if it
+  pins a value below the real one. Verified with `go doc runtime.GOMAXPROCS`:
+  the runtime derives the default from logical CPUs, the affinity mask and the
+  cgroup CPU quota, and **updates it periodically**; it is controlled with
+  `GODEBUG=containermaxprocs` / `updatemaxprocs` and `runtime.SetDefaultGOMAXPROCS()`.
+- **Alternative:** remove the dependency. If your `go.mod` declares `go 1.24` or
+  lower, raise the language and then the new behavior activates.
 
-### 7. `GOMEMLIMIT` igual al límite del pod
-- **Por qué falla:** `GOMEMLIMIT` es un límite *soft* del heap. Si lo igualas al
-  límite del contenedor, el kernel mata el proceso por OOM antes de que el GC
-  reaccione: el runtime necesita margen para stacks, cgo y metadata.
-- **Alternativa:** `GOMEMLIMIT ≈ 0,8 × límite del pod`, y medir con el perfil
-  `heap`.
+### 7. `GOMEMLIMIT` equal to the pod limit
+- **Why it fails:** `GOMEMLIMIT` is a *soft* heap limit. If you equal it to the
+  container limit, the kernel kills the process by OOM before the GC
+  reacts: the runtime needs headroom for stacks, cgo and metadata.
+- **Alternative:** `GOMEMLIMIT ≈ 0.8 × pod limit`, and measure with the `heap`
+  profile.
 
-### 8. `http.Client` sin timeout o `http.DefaultClient` para URLs externas
-- **Por qué falla:** el timeout por defecto es **cero** (infinito). Un servidor
-  que no responde te deja goroutines colgadas hasta agotar memoria; y el
-  `Transport` por defecto es global y compartido, así que una fuga de
-  conexiones afecta a todo el proceso.
-- **Alternativa:** cliente propio con `Timeout`, `DialContext` con timeout,
-  `TLSHandshakeTimeout`, `ResponseHeaderTimeout`, límite de redirects y
-  validación de host (SSRF). Ver `security-and-supply-chain.md`.
+### 8. `http.Client` without a timeout or `http.DefaultClient` for external URLs
+- **Why it fails:** the default timeout is **zero** (infinite). A server
+  that does not respond leaves goroutines hanging until memory is exhausted; and the
+  default `Transport` is global and shared, so a connection leak
+  affects the whole process.
+- **Alternative:** own client with `Timeout`, `DialContext` with a timeout,
+  `TLSHandshakeTimeout`, `ResponseHeaderTimeout`, redirect limit and
+  host validation (SSRF). See `security-and-supply-chain.md`.
 
-### 9. `http.Server` sin `ReadHeaderTimeout`
-- **Por qué falla:** el valor por defecto de `ReadTimeout`/`ReadHeaderTimeout`
-  es 0 = **sin límite**. Slowloris abre miles de conexiones y las mantiene vivas
-  con un byte por minuto: el servidor se queda sin descriptores.
-- **Alternativa:** `ReadHeaderTimeout`, `ReadTimeout`, `WriteTimeout`,
-  `IdleTimeout` y, en 1.27, `MaxHeaderValueCount` si quieres bajar el default 500.
+### 9. `http.Server` without `ReadHeaderTimeout`
+- **Why it fails:** the default value of `ReadTimeout`/`ReadHeaderTimeout`
+  is 0 = **no limit**. Slowloris opens thousands of connections and keeps them alive
+  with one byte per minute: the server runs out of descriptors.
+- **Alternative:** `ReadHeaderTimeout`, `ReadTimeout`, `WriteTimeout`,
+  `IdleTimeout` and, in 1.27, `MaxHeaderValueCount` if you want to lower the default 500.
 
-### 10. `io.ReadAll(r.Body)` sin límite
-- **Por qué falla:** un POST de 2 GB se materializa en memoria (o en disco
-  temporal) antes de que tu código lo vea. Es un DoS de un solo paquete.
-- **Alternativa:** `http.MaxBytesReader(w, r.Body, 1<<20)` y mapear
-  `*http.MaxBytesError` a 413. **Verificado en esta sesión:** el primer intento
-  devolvía 400 porque el cuerpo de prueba era inválido antes de alcanzar el
-  límite; el test correcto usa un JSON válido y grande, y comprueba 413.
+### 10. `io.ReadAll(r.Body)` without a limit
+- **Why it fails:** a 2 GB POST is materialized in memory (or on temporary disk)
+  before your code sees it. It is a single-packet DoS.
+- **Alternative:** `http.MaxBytesReader(w, r.Body, 1<<20)` and map
+  `*http.MaxBytesError` to 413. **Verified in this session:** the first attempt
+  returned 400 because the test body was invalid before reaching the
+  limit; the correct test uses a valid, large JSON body and checks for 413.
 
-### 11. `encoding/json/v2` como "optimización" sin medir
-- **Por qué falla:** en Go 1.27 `encoding/json` **ya usa el motor v2** por
-  defecto, así que "migrar a v2" no cambia el motor: cambia el **contrato**
-  (rechaza UTF-8 inválido y nombres duplicados). Y el motor nuevo no es más
-  rápido en todo: medido aquí, `Marshal` empeoró ~46 % (~2 067 → ~3 023 ns/op)
-  mientras `Unmarshal` mejoró ~31 % (~9 225 → ~6 398 ns/op).
-- **Cómo se detectó:** benchmark propio con `GOEXPERIMENT=nojsonv2` para aislar
-  el motor.
-- **Alternativa:** mide tu payload. Si dominan las respuestas (marshal), no
-  asumas mejora; si dominan las entradas (unmarshal), probablemente ganes. Y
-  prueba la compatibilidad del contrato con clientes reales antes de desplegar.
+### 11. `encoding/json/v2` as an "optimization" without measuring
+- **Why it fails:** in Go 1.27 `encoding/json` **already uses the v2 engine** by
+  default, so "migrating to v2" does not change the engine: it changes the **contract**
+  (it rejects invalid UTF-8 and duplicate names). And the new engine is not faster
+  at everything: measured here, `Marshal` worsened ~46% (~2,067 → ~3,023 ns/op)
+  while `Unmarshal` improved ~31% (~9,225 → ~6,398 ns/op).
+- **How it was detected:** own benchmark with `GOEXPERIMENT=nojsonv2` to isolate
+  the engine.
+- **Alternative:** measure your payload. If responses dominate (marshal), do not
+  assume an improvement; if inputs dominate (unmarshal), you probably win. And
+  test contract compatibility with real clients before deploying.
 
-### 12. `google/uuid` en proyectos con Go 1.27
-- **Por qué falla:** no "falla", pero es una dependencia innecesaria:
-  `github.com/google/uuid` está congelado de facto (última release 2024-01) y
-  desde Go 1.27 existe el **paquete estándar `uuid`** (`NewV4`, `NewV7`,
-  `Parse`). Además, la entrada *UUID* de awesome-go apunta a `agext/uuid`, que
-  no es lo que la mayoría usa: prueba de que las listas no son normativas.
-- **Alternativa:** `import "uuid"` (stdlib, 1.27+). **Verificado:** `sqlc`
-  puede generar código que lo use — con el override `db_type: "uuid"` →
-  `go_type: {import: "uuid", type: "UUID"}`, el código generado importa `uuid`
-  de la stdlib y compila sin `google/uuid`.
+### 12. `google/uuid` in projects with Go 1.27
+- **Why it fails:** it does not "fail", but it is an unnecessary dependency:
+  `github.com/google/uuid` is de facto frozen (last release 2024-01) and
+  since Go 1.27 there is the **standard `uuid` package** (`NewV4`, `NewV7`,
+  `Parse`). Also, the *UUID* entry in awesome-go points to `agext/uuid`, which
+  is not what most people use: proof that lists are not normative.
+- **Alternative:** `import "uuid"` (stdlib, 1.27+). **Verified:** `sqlc`
+  can generate code that uses it — with the override `db_type: "uuid"` →
+  `go_type: {import: "uuid", type: "UUID"}`, the generated code imports `uuid`
+  from the stdlib and compiles without `google/uuid`.
 
 ### 13. `satori/go.uuid`
-- **Por qué falla:** última release **2018**; el proyecto está abandonado y
-  tenía problemas conocidos de generación de UUID v1. Es una dependencia
-  transitiva que conviene cazar.
-- **Alternativa:** stdlib `uuid` (1.27+) o `gofrs/uuid/v5` (v5.5.1, 2026-08).
+- **Why it fails:** last release **2018**; the project is abandoned and
+  had known UUID v1 generation issues. It is a transitive dependency worth
+  hunting down.
+- **Alternative:** stdlib `uuid` (1.27+) or `gofrs/uuid/v5` (v5.5.1, 2026-08).
 
-### 14. ORM para todo (`GORM`/`ent` en el núcleo del dominio)
-- **Por qué falla:** el esquema es el corazón del negocio y el ORM lo esconde.
-  Las consultas problemáticas (N+1, `SELECT *`, falta de índice) no se ven en el
-  código, y las migraciones automáticas en producción son un riesgo serio.
-- **Alternativa:** `sqlc` (v1.32.0) + `pgx` (v5.13.0): SQL revisable, tipos
-  generados, cero reflexión en runtime. ORM solo en CRUD administrativo simple.
+### 14. ORM for everything (`GORM`/`ent` in the domain core)
+- **Why it fails:** the schema is the heart of the business and the ORM hides it.
+  Problematic queries (N+1, `SELECT *`, missing index) are not visible in the
+  code, and automatic migrations in production are a serious risk.
+- **Alternative:** `sqlc` (v1.32.0) + `pgx` (v5.13.0): reviewable SQL,
+  generated types, zero reflection at runtime. ORM only for simple administrative CRUD.
 
-### 15. `SELECT *` y `rows.Err()` olvidado
-- **Por qué falla:** `SELECT *` acopla tu struct al esquema (una columna nueva
-  rompe el `Scan`), y no comprobar `rows.Err()` tras el bucle oculta errores de
-  red a mitad de lectura: devuelves datos parciales como si fueran completos.
-- **Alternativa:** columnas explícitas siempre; `pgx.CollectRows` (que ya
-  propaga el error) o `if err := rows.Err(); err != nil` obligatorio.
+### 15. `SELECT *` and forgotten `rows.Err()`
+- **Why it fails:** `SELECT *` couples your struct to the schema (a new column
+  breaks the `Scan`), and not checking `rows.Err()` after the loop hides network
+  errors mid-read: you return partial data as if it were complete.
+- **Alternative:** explicit columns always; `pgx.CollectRows` (which already
+  propagates the error) or a mandatory `if err := rows.Err(); err != nil`.
 
-### 16. Comparar errores de Postgres con strings
-- **Por qué falla:** `strings.Contains(err.Error(), "duplicate key")` depende del
-  idioma del servidor y de la versión. En producción, con `lc_messages` distinto
-  al de tu máquina, la detección deja de funcionar en silencio.
-- **Alternativa:** `errors.As(err, &pgErr)` y `pgErr.Code` (`23505` unicidad,
-  `40001` serialización, `23503` FK).
+### 16. Comparing Postgres errors with strings
+- **Why it fails:** `strings.Contains(err.Error(), "duplicate key")` depends on the
+  server language and version. In production, with `lc_messages` different
+  from your machine's, detection stops working silently.
+- **Alternative:** `errors.As(err, &pgErr)` and `pgErr.Code` (`23505` uniqueness,
+  `40001` serialization, `23503` FK).
 
-### 17. `sync.Pool` "por si acaso"
-- **Por qué falla:** añade complejidad, conserva memoria más tiempo y, si
-  olvidas resetear el objeto, produce bugs difíciles. Para objetos pequeños el
-  GC es más eficiente.
-- **Alternativa:** úsalo solo si `pprof` (perfil `allocs`) demuestra que esa
-  asignación domina, y con buffers de vida corta (`[]byte` grandes).
+### 17. `sync.Pool` "just in case"
+- **Why it fails:** it adds complexity, keeps memory longer and, if
+  you forget to reset the object, produces hard bugs. For small objects the
+  GC is more efficient.
+- **Alternative:** use it only if `pprof` (the `allocs` profile) proves that that
+  allocation dominates, and with short-lived buffers (large `[]byte`s).
 
-### 18. `time.Sleep` como sincronización en tests
-- **Por qué falla:** es la causa nº 1 de tests intermitentes: en CI lento el
-  sleep es corto, en local es largo, y el test "a veces" falla.
-- **Alternativa:** `testing/synctest` (reloj falso determinista) +
-  `httptest.NewTestServer` (red en memoria). **Verificado:** un test de timeout
-  de 1 s corre en **0.00 s** reales y pasa con `-race`.
+### 18. `time.Sleep` as synchronization in tests
+- **Why it fails:** it is the #1 cause of flaky tests: in slow CI the
+  sleep is short, locally it is long, and the test "sometimes" fails.
+- **Alternative:** `testing/synctest` (deterministic fake clock) +
+  `httptest.NewTestServer` (in-memory network). **Verified:** a 1 s timeout test
+  runs in **0.00 s** real time and passes with `-race`.
 
-### 19. `golangci-lint` con `latest` y configs heredadas de v1
-- **Por qué falla:** el esquema cambió en v2 (`linters-settings` → `linters.settings`,
-  `run.skip-*` eliminado, `version: "2"`). Una config v1 en un binario v2 falla
-  al arrancar en CI, y `latest` puede romper la build de un día para otro.
-- **Alternativa:** fija la versión (`v2.16.0`), usa `golangci-lint config verify`
-  y migra con `golangci-lint migrate`.
-- **Extra verificado:** en v2.16, `sloglint` con `kv-only: true` **y**
-  `attr-only: true` a la vez hace fallar el linter ("Options.KeyValuePairsOnly
-  and Options.AttributesOnly are incompatible"). Hay que elegir uno.
+### 19. `golangci-lint` with `latest` and configs inherited from v1
+- **Why it fails:** the schema changed in v2 (`linters-settings` → `linters.settings`,
+  `run.skip-*` removed, `version: "2"`). A v1 config in a v2 binary fails
+  on startup in CI, and `latest` can break the build overnight.
+- **Alternative:** pin the version (`v2.16.0`), use `golangci-lint config verify`
+  and migrate with `golangci-lint migrate`.
+- **Extra verified:** in v2.16, `sloglint` with `kv-only: true` **and**
+  `attr-only: true` at the same time makes the linter fail ("Options.KeyValuePairsOnly
+  and Options.AttributesOnly are incompatible"). You have to choose one.
 
-### 20. Caches sin límite ni expiración (`patrickmn/go-cache`)
-- **Por qué falla:** última release **2017**; y un mapa que crece sin límite es
-  un OOM con temporizador. En Go, el GC no te salva de una caché que retiene
-  referencias.
-- **Alternativa:** mapa + `sync.RWMutex` con TTL y tamaño máximo propio (30
-  líneas, testeable) o `ristretto` v2.4.2 si necesitas política de admisión y
-  límite por bytes.
+### 20. Unbounded caches without expiration (`patrickmn/go-cache`)
+- **Why it fails:** last release **2017**; and a map that grows without limit is
+  a timed OOM. In Go, the GC does not save you from a cache that holds
+  references.
+- **Alternative:** map + `sync.RWMutex` with your own TTL and max size (30
+  lines, testable) or `ristretto` v2.4.2 if you need an admission policy and
+  a per-byte limit.
 
-### 21. Rate limiting con librería parada (`ulule/limiter` v3.11.2, 2023)
-- **Por qué falla:** no recibe mantenimiento y añade un backend (Redis) para algo
-  que muchas veces se resuelve en proceso.
-- **Alternativa:** `golang.org/x/time/rate` (token bucket, stdlib extendida) para
-  límites por instancia; en el borde (ingress/mesh) para límites globales.
+### 21. Rate limiting with a stalled library (`ulule/limiter` v3.11.2, 2023)
+- **Why it fails:** it receives no maintenance and adds a backend (Redis) for something
+  that is often solved in-process.
+- **Alternative:** `golang.org/x/time/rate` (token bucket, extended stdlib) for
+  per-instance limits; at the edge (ingress/mesh) for global limits.
 
-### 22. Interfaces grandes "para mockear"
-- **Por qué falla:** un `UserRepository` de 14 métodos obliga a cada fake a
-  implementar 14 métodos y a cada cambio de firma a tocar 5 ficheros. Es el
-  síntoma de haber definido la interfaz en el paquete equivocado.
-- **Alternativa:** interfaces pequeñas definidas por el consumidor (1-3 métodos).
-  `containedctx` + revisión de PR detectan los casos raros.
+### 22. Large interfaces "for mocking"
+- **Why it fails:** a 14-method `UserRepository` forces every fake to
+  implement 14 methods and every signature change to touch 5 files. It is the
+  symptom of having defined the interface in the wrong package.
+- **Alternative:** small interfaces defined by the consumer (1-3 methods).
+  `containedctx` + PR review catch the rare cases.
 
-### 23. Confiar en una lista `awesome-*` como fuente de verdad
-- **Por qué falla:** se demostró en esta misma sesión: enlaces obsoletos
-  (`sqlc` → `kyleconroy/sqlc`, `ent` → `facebook/ent`), proyectos con 7 años sin
-  release listados junto a otros activos, y entradas que no son la opción
-  mayoritaria (`agext/uuid` en la sección *UUID*).
-- **Alternativa:** usa la lista para **descubrir**, y verifica salud con
-  `proxy.golang.org/<módulo>/@latest` (versión + fecha) y con las release notes
-  oficiales de Go. Ese es exactamente el método con el que se construyó esta
-  página.
+### 23. Trusting an `awesome-*` list as a source of truth
+- **Why it fails:** it was shown in this very session: outdated links
+  (`sqlc` → `kyleconroy/sqlc`, `ent` → `facebook/ent`), projects with 7 years without a
+  release listed alongside active ones, and entries that are not the majority
+  option (`agext/uuid` in the *UUID* section).
+- **Alternative:** use the list to **discover**, and verify health with
+  `proxy.golang.org/<module>/@latest` (version + date) and with the official
+  Go release notes. That is exactly the method with which this
+  page was built.
 
-## Cómo reutilizar esta página en una auditoría
+## How to reuse this page in an audit
 
-1. Genera la lista de dependencias directas:
+1. Generate the list of direct dependencies:
    ```bash
    go list -m -f '{{if not .Indirect}}{{.Path}} {{.Version}}{{end}}' all
    ```
-2. Para cada una, consulta `https://proxy.golang.org/<ruta>/@latest` y compara
-   fechas. Más de 3 años sin release = candidata a reemplazo o a "congelada con
-   justificación escrita".
-3. Cruza con la tabla de salud de arriba: si coincide con una trampa conocida,
-   aplica la alternativa indicada.
-4. Anota el resultado en el informe de auditoría (ver `audit-checklist.md`).
+2. For each one, query `https://proxy.golang.org/<path>/@latest` and compare
+   dates. More than 3 years without a release = candidate for replacement or for "frozen with
+   written justification".
+3. Cross with the health table above: if it matches a known pitfall,
+   apply the indicated alternative.
+4. Note the result in the audit report (see `audit-checklist.md`).

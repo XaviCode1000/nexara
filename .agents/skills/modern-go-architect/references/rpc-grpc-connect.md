@@ -1,27 +1,27 @@
-# RPC: Connect y gRPC
+# RPC: Connect and gRPC
 
-> Ambas plantillas de esta skill **compilan** con Go 1.27.5: `connect-rpc/`
-> se generó con `protoc 34.0` + plugins reales y se compiló contra
-> `connectrpc.com/connect v1.21.1`; `grpc-go/` contra `google.golang.org/grpc v1.86.0`.
+> Both templates in this skill **compile** with Go 1.27.5: `connect-rpc/`
+> was generated with `protoc 34.0` + real plugins and compiled against
+> `connectrpc.com/connect v1.21.1`; `grpc-go/` against `google.golang.org/grpc v1.86.0`.
 
 ## 1. Connect vs grpc-go
 
-| Criterio | Connect v1.21.1 | grpc-go v1.86.0 |
+| Criterion | Connect v1.21.1 | grpc-go v1.86.0 |
 |---|---|---|
-| Protocolos | gRPC, gRPC-Web y Connect (HTTP+JSON) en el mismo handler | gRPC y gRPC-Web (este último con proxy o wrapper) |
-| Integración con `net/http` | total: es un `http.Handler` | servidor propio (`grpc.Server`), no es `http.Handler` |
-| Middleware | interceptores + tu middleware HTTP | interceptores |
-| Depurar con `curl` | sí | no (hace falta grpcurl) |
-| Streaming alternativo (SSE, WebSocket) | disponible en el mismo servidor | fuera de su modelo |
-| Ecosistema | creciente | enorme, estándar de facto en backends grandes |
-| Cuándo elegirlo | APIs internas nuevas, BFF, servicios con clientes web | interop corporativa, streaming intensivo, xDS |
+| Protocols | gRPC, gRPC-Web and Connect (HTTP+JSON) in the same handler | gRPC and gRPC-Web (the latter with a proxy or wrapper) |
+| Integration with `net/http` | full: it is an `http.Handler` | own server (`grpc.Server`), not an `http.Handler` |
+| Middleware | interceptors + your HTTP middleware | interceptors |
+| Debug with `curl` | yes | no (grpcurl required) |
+| Alternative streaming (SSE, WebSocket) | available in the same server | outside its model |
+| Ecosystem | growing | huge, de facto standard in large backends |
+| When to choose it | new internal APIs, BFF, services with web clients | corporate interop, intensive streaming, xDS |
 
-**Regla práctica:** si tu servicio ya vive detrás de un `http.Server` con
-timeouts, métricas y middleware, Connect encaja sin fricción. Si tu organización
-ya tiene service mesh con gRPC nativo y clientes en tres lenguajes, grpc-go es
-la respuesta aburrida y correcta.
+**Practical rule:** if your service already lives behind an `http.Server` with
+timeouts, metrics and middleware, Connect fits without friction. If your organization
+already has a service mesh with native gRPC and clients in three languages, grpc-go is
+the boring and correct answer.
 
-## 2. Generación de código (verificada)
+## 2. Code generation (verified)
 
 ```bash
 protoc --proto_path=proto \
@@ -30,69 +30,69 @@ protoc --proto_path=proto \
   proto/greet/v1/greet.proto
 ```
 
-Resultado real:
+Real result:
 
 ```
 gen/greet/v1/greet.pb.go
 gen/greet/v1/greetv1connect/greet.connect.go
 ```
 
-Firma generada (leída del fichero, no supuesta):
+Generated signature (read from the file, not assumed):
 
 ```go
 func NewGreetServiceHandler(svc GreetServiceHandler, opts ...connect.HandlerOption) (string, http.Handler)
 ```
 
-Reglas de la generación:
-1. **Fija la versión de los plugins** (`protoc-gen-go@v1.36.12`,
-   `protoc-gen-connect-go@v1.21.1`). Un plugin más nuevo que el runtime de
-   protobuf produce un error de versión incompatible que confunde mucho.
-2. **Versiona los `.proto` en el repo** y genera en CI; commitea el código
-   generado solo si tu build lo necesita (monorepo sin paso de generación).
-3. **`paths=source_relative`** mantiene el árbol predecible.
+Generation rules:
+1. **Pin the plugin version** (`protoc-gen-go@v1.36.12`,
+   `protoc-gen-connect-go@v1.21.1`). A plugin newer than the protobuf
+   runtime produces a very confusing incompatible version error.
+2. **Version the `.proto` files in the repo** and generate in CI; commit the generated
+   code only if your build needs it (monorepo without a generation step).
+3. **`paths=source_relative`** keeps the tree predictable.
 
-## 3. Servidor Connect
+## 3. Connect server
 
 ```go
 path, handler := greetv1connect.NewGreetServiceHandler(
     &greetServer{log: log},
     connect.WithInterceptors(newLoggingInterceptor(log)),
 )
-mux.Handle(path, handler)   // convive con tus rutas REST en el mismo mux
+mux.Handle(path, handler)   // coexists with your REST routes in the same mux
 ```
 
-Detalle que evita un bug silencioso: la aserción en tiempo de compilación
+A detail that prevents a silent bug: the compile-time assertion
 
 ```go
 var _ greetv1connect.GreetServiceHandler = (*greetServer)(nil)
 ```
 
-Si el `.proto` gana un método y olvidas implementarlo, **el build falla** en
-lugar de devolver `Unimplemented` en producción. Añádela siempre.
+If the `.proto` gains a method and you forget to implement it, **the build fails**
+instead of returning `Unimplemented` in production. Always add it.
 
-Errores de negocio con códigos canónicos:
+Business errors with canonical codes:
 
 ```go
-return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("name es obligatorio"))
+return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("name is required"))
 ```
 
-Nunca devuelvas `fmt.Errorf` desde un handler RPC: pierdes el código de estado
-y el cliente recibe `Unknown`.
+Never return `fmt.Errorf` from an RPC handler: you lose the status code
+and the client receives `Unknown`.
 
-## 4. Cliente
+## 4. Client
 
 ```go
 client := greetv1connect.NewGreetServiceClient(httpClient, "http://localhost:8080")
 res, err := client.Greet(ctx, connect.NewRequest(&greetv1.GreetRequest{Name: "go"}))
 ```
 
-**Nunca `http.DefaultClient`**: no tiene timeout y su `Transport` es global.
-Construye uno propio, igual que para cualquier cliente HTTP (ver
+**Never `http.DefaultClient`**: it has no timeout and its `Transport` is global.
+Build your own, just like for any HTTP client (see
 `security-and-supply-chain.md`).
 
-## 5. Servidor gRPC
+## 5. gRPC server
 
-Ver `templates/grpc-go/main.go`. Lo que no puede faltar:
+See `templates/grpc-go/main.go`. What must not be missing:
 
 ```go
 hs := health.NewServer()
@@ -100,39 +100,39 @@ hs.SetServingStatus("", healthpb.HealthCheckResponse_SERVING)
 healthpb.RegisterHealthServer(srv, hs)
 ```
 
-Y en el apagado: marcar `NOT_SERVING` **antes** de `GracefulStop()` para que el
-balanceador deje de enviar tráfico mientras drena, con un deadline que fuerce
-`Stop()` si algo no suelta.
+And on shutdown: mark `NOT_SERVING` **before** `GracefulStop()` so the
+load balancer stops sending traffic while draining, with a deadline that forces
+`Stop()` if something does not let go.
 
-## 6. Timeouts y deadlines en RPC
+## 6. Timeouts and deadlines in RPC
 
-- **Cliente**: `ctx, cancel := context.WithTimeout(ctx, 2*time.Second)` en cada
-  llamada. Un RPC sin deadline puede quedarse colgado indefinidamente y, peor,
-  propagar el bloqueo hacia arriba.
-- **Servidor**: lee el deadline que llega; si tu handler necesita más que el
-  deadline del cliente, estás gastando trabajo que nadie va a usar.
-- **Reintentos**: reintenta solo operaciones **idempotentes**. Un `CreateOrder`
-  reintentado sin clave de idempotencia crea dos pedidos.
-- **Backpressure**: limita RPC concurrentes (`grpc.MaxConcurrentStreams`,
-  `connect.WithInterceptors` con un semáforo, o límites en el ingress).
+- **Client**: `ctx, cancel := context.WithTimeout(ctx, 2*time.Second)` on every
+  call. An RPC without a deadline can hang indefinitely and, worse,
+  propagate the block upward.
+- **Server**: read the incoming deadline; if your handler needs more than the
+  client's deadline, you are spending work nobody will use.
+- **Retries**: retry only **idempotent** operations. A `CreateOrder`
+  retried without an idempotency key creates two orders.
+- **Backpressure**: limit concurrent RPCs (`grpc.MaxConcurrentStreams`,
+  `connect.WithInterceptors` with a semaphore, or ingress limits).
 
-## 7. Errores: los códigos son el contrato
+## 7. Errors: codes are the contract
 
-| Situación | Código | HTTP equivalente |
+| Situation | Code | HTTP equivalent |
 |---|---|---|
-| Entrada inválida | `InvalidArgument` | 400 |
-| No autenticado | `Unauthenticated` | 401 |
-| Sin permiso | `PermissionDenied` | 403 |
-| No existe | `NotFound` | 404 |
-| Conflicto (unicidad, versión) | `AlreadyExists` / `Aborted` | 409 |
-| Deadline superado | `DeadlineExceeded` | 504 |
-| Servicio caído | `Unavailable` | 503 |
+| Invalid input | `InvalidArgument` | 400 |
+| Not authenticated | `Unauthenticated` | 401 |
+| No permission | `PermissionDenied` | 403 |
+| Does not exist | `NotFound` | 404 |
+| Conflict (uniqueness, version) | `AlreadyExists` / `Aborted` | 409 |
+| Deadline exceeded | `DeadlineExceeded` | 504 |
+| Service down | `Unavailable` | 503 |
 | Bug | `Internal` | 500 |
 
-`Internal` nunca debe llevar detalles internos en el mensaje: los detalles van
-al log con el `trace_id`.
+`Internal` must never carry internal details in the message: details go
+to the log with the `trace_id`.
 
-## 8. `protoc` en CI (receta)
+## 8. `protoc` in CI (recipe)
 
 ```makefile
 PROTOC_VERSION   ?= 34.0
@@ -140,24 +140,24 @@ PROTOC_GEN_GO    ?= v1.36.12
 PROTOC_GEN_CONN  ?= v1.21.1
 
 .PHONY: proto
-proto: ## regenera el código de los .proto
+proto: ## regenerates the code from the .proto files
 	protoc --proto_path=proto \
 	  --go_out=gen --go_opt=paths=source_relative \
 	  --connect-go_out=gen --connect-go_opt=paths=source_relative \
 	  $$(find proto -name '*.proto')
 
 .PHONY: proto-check
-proto-check: proto ## CI: falla si el código generado no está actualizado
-	@git diff --exit-code -- gen/ || { echo "código generado desactualizado: ejecuta 'make proto'"; exit 1; }
+proto-check: proto ## CI: fails if generated code is out of date
+	@git diff --exit-code -- gen/ || { echo "generated code out of date: run 'make proto'"; exit 1; }
 ```
 
-## 9. Checklist RPC
+## 9. RPC checklist
 
-- [ ] Aserción `var _ XServiceHandler = (*impl)(nil)` en cada implementación.
-- [ ] Deadline en todo cliente; timeout en todo servidor.
-- [ ] Errores con códigos canónicos, nunca `fmt.Errorf` crudo.
-- [ ] Health checking + `NOT_SERVING` antes de drenar.
-- [ ] Reflexión solo donde corresponda (fuera de producción pública).
-- [ ] Reintentos solo en operaciones idempotentes, con backoff y jitter.
-- [ ] `proto-check` en CI para que el código generado no derive.
-- [ ] TLS o mTLS en producción (aquí, o en el mesh).
+- [ ] Assertion `var _ XServiceHandler = (*impl)(nil)` in every implementation.
+- [ ] Deadline on every client; timeout on every server.
+- [ ] Errors with canonical codes, never raw `fmt.Errorf`.
+- [ ] Health checking + `NOT_SERVING` before draining.
+- [ ] Reflection only where appropriate (outside public production).
+- [ ] Retries only on idempotent operations, with backoff and jitter.
+- [ ] `proto-check` in CI so generated code does not drift.
+- [ ] TLS or mTLS in production (here, or in the mesh).

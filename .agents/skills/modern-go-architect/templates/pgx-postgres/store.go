@@ -1,24 +1,24 @@
-// Package store contiene el acceso a PostgreSQL con pgx v5: pool configurado
-// de forma explícita, consultas parametrizadas y traducción de errores del
-// driver a errores de dominio.
+// Package store contains PostgreSQL access with pgx v5: explicitly configured
+// pool, parameterized queries and translation of driver errors
+// to domain errors.
 //
-// Módulos verificados (proxy.golang.org, dic 2026):
+// Verified modules (proxy.golang.org, Dec 2026):
 //
-//	github.com/jackc/pgx/v5 v5.13.0   (incluye pgxpool y pgx/v5/pgxpool)
+//	github.com/jackc/pgx/v5 v5.13.0   (includes pgxpool and pgx/v5/pgxpool)
 //
-// Cuándo usar pgx nativo en lugar de database/sql:
-//   - quieres COPY, LISTEN/NOTIFY, batch, tipos ricos (jsonb, arrays, rangos),
-//     o control fino de pooling;
-//   - necesitas rendimiento: pgx evita la capa reflect de database/sql.
+// When to use native pgx instead of database/sql:
+//   - you want COPY, LISTEN/NOTIFY, batch, rich types (jsonb, arrays, ranges),
+//     or fine pooling control;
+//   - you need performance: pgx avoids the database/sql reflect layer.
 //
-// Cuándo usar database/sql + pgx stdlib: cuando tu código ya depende de la
-// interfaz estándar (sqlx, sqlc con driver estándar, herramientas de terceros).
+// When to use database/sql + pgx stdlib: when your code already depends on the
+// standard interface (sqlx, sqlc with standard driver, third-party tools).
 //
-// Cuándo NO usar un ORM: si el esquema es el corazón del negocio, SQL explícito
-// + sqlc (ver templates/pgx-postgres/sqlc.yaml) da consultas tipadas, revisables
-// en code review y sin queries generadas en runtime.
+// When NOT to use an ORM: if the schema is the heart of the business, explicit SQL
+// + sqlc (see templates/pgx-postgres/sqlc.yaml) gives typed queries, reviewable
+// in code review and with no queries generated at runtime.
 //
-// Verificado con Go 1.27.5: go build + go vet + golangci-lint (0 issues).
+// Verified with Go 1.27.5: go build + go vet + golangci-lint (0 issues).
 package store
 
 import (
@@ -32,12 +32,12 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// ErrNotFound desacopla la capa de datos del driver: el llamador compara con
-// errors.Is(err, ErrNotFound) y no necesita importar pgx.
-var ErrNotFound = errors.New("registro no encontrado")
+// ErrNotFound decouples the data layer from the driver: the caller compares with
+// errors.Is(err, ErrNotFound) and does not need to import pgx.
+var ErrNotFound = errors.New("record not found")
 
-// ErrConflict envuelve violaciones de unicidad, para mapear a 409 en HTTP.
-var ErrConflict = errors.New("conflicto de unicidad")
+// ErrConflict wraps uniqueness violations, to map to 409 in HTTP.
+var ErrConflict = errors.New("uniqueness conflict")
 
 type Item struct {
 	ID        int64     `json:"id" db:"id"`
@@ -49,34 +49,34 @@ type Store struct {
 	pool *pgxpool.Pool
 }
 
-// NewPool construye el pool leyendo una DSN. Los valores por defecto de pgx
-// (MaxConns = max(4, GOMAXPROCS)) no siempre encajan con el límite del servidor:
-// ajusta MaxConns al max_connections de Postgres dividido entre réplicas.
+// NewPool builds the pool from a DSN. pgx defaults
+// (MaxConns = max(4, GOMAXPROCS)) do not always fit the server limit:
+// adjust MaxConns to Postgres max_connections divided by replicas.
 func NewPool(ctx context.Context, dsn string) (*pgxpool.Pool, error) {
 	cfg, err := pgxpool.ParseConfig(dsn)
 	if err != nil {
-		return nil, fmt.Errorf("parsear DSN: %w", err)
+		return nil, fmt.Errorf("parse DSN: %w", err)
 	}
 	cfg.MaxConns = 10
 	cfg.MinConns = 2
-	cfg.MaxConnLifetime = time.Hour // evita conexiones que sobreviven a un failover
+	cfg.MaxConnLifetime = time.Hour // avoids connections that survive a failover
 	cfg.MaxConnIdleTime = 15 * time.Minute
 	cfg.HealthCheckPeriod = 30 * time.Second
 	cfg.ConnConfig.ConnectTimeout = 5 * time.Second
 
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
-		return nil, fmt.Errorf("crear pool: %w", err)
+		return nil, fmt.Errorf("create pool: %w", err)
 	}
 
-	// NewWithConfig no conecta de inmediato: compruébalo antes de declarar
-	// el servicio "listo", o los errores de credenciales aparecerán en la
-	// primera petición de un usuario en lugar de en el arranque.
+	// NewWithConfig does not connect immediately: check it before declaring
+	// the service "ready", or credential errors will appear on a user's
+	// first request instead of at startup.
 	pingCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	if err := pool.Ping(pingCtx); err != nil {
 		pool.Close()
-		return nil, fmt.Errorf("ping inicial: %w", err)
+		return nil, fmt.Errorf("initial ping: %w", err)
 	}
 	return pool, nil
 }
@@ -85,8 +85,8 @@ func New(pool *pgxpool.Pool) *Store { return &Store{pool: pool} }
 
 func (s *Store) Close() { s.pool.Close() }
 
-// GetByID consulta una fila. Nótese QueryRow + Scan, no Query: ahorra el
-// Rows y el cierre manual.
+// GetByID queries one row. Note QueryRow + Scan, not Query: it saves the
+// Rows and the manual close.
 func (s *Store) GetByID(ctx context.Context, id int64) (Item, error) {
 	const q = `SELECT id, name, created_at FROM items WHERE id = $1`
 
@@ -96,29 +96,29 @@ func (s *Store) GetByID(ctx context.Context, id int64) (Item, error) {
 		return Item{}, fmt.Errorf("item %d: %w", id, ErrNotFound)
 	}
 	if err != nil {
-		return Item{}, fmt.Errorf("consultar item %d: %w", id, err)
+		return Item{}, fmt.Errorf("query item %d: %w", id, err)
 	}
 	return it, nil
 }
 
-// ListByIDs usa pgx.CollectRows + RowToStructByName (mapeo por etiqueta db).
-// Es la forma compacta de recorrer Results sin escribir el bucle de Scan.
+// ListByIDs uses pgx.CollectRows + RowToStructByName (mapping by db tag).
+// It is the compact way to walk Results without writing the Scan loop.
 func (s *Store) ListByIDs(ctx context.Context, ids []int64) ([]Item, error) {
 	const q = `SELECT id, name, created_at FROM items WHERE id = ANY($1) ORDER BY id`
 
 	rows, err := s.pool.Query(ctx, q, ids)
 	if err != nil {
-		return nil, fmt.Errorf("listar items: %w", err)
+		return nil, fmt.Errorf("list items: %w", err)
 	}
 	items, err := pgx.CollectRows(rows, pgx.RowToStructByName[Item])
 	if err != nil {
-		return nil, fmt.Errorf("recolectar items: %w", err)
+		return nil, fmt.Errorf("collect items: %w", err)
 	}
 	return items, nil
 }
 
-// Create inserta y devuelve la fila creada en una sola ida y vuelta.
-// Traduce el error de unicidad de Postgres (SQLSTATE 23505) a ErrConflict.
+// Create inserts and returns the created row in a single round trip.
+// It translates Postgres uniqueness error (SQLSTATE 23505) to ErrConflict.
 func (s *Store) Create(ctx context.Context, name string) (Item, error) {
 	const q = `INSERT INTO items (name) VALUES ($1) RETURNING id, name, created_at`
 
@@ -127,24 +127,24 @@ func (s *Store) Create(ctx context.Context, name string) (Item, error) {
 	if err != nil {
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
-			return Item{}, fmt.Errorf("crear item %q: %w", name, ErrConflict)
+			return Item{}, fmt.Errorf("create item %q: %w", name, ErrConflict)
 		}
-		return Item{}, fmt.Errorf("crear item %q: %w", name, err)
+		return Item{}, fmt.Errorf("create item %q: %w", name, err)
 	}
 	return it, nil
 }
 
-// WithinTx ejecuta fn dentro de una transacción y hace commit o rollback.
-// pgx.BeginFunc propaga el rollback ante panic y contexto cancelado.
+// WithinTx runs fn inside a transaction and commits or rolls back.
+// pgx.BeginFunc propagates rollback on panic and canceled context.
 func (s *Store) WithinTx(ctx context.Context, fn func(tx pgx.Tx) error) error {
 	if err := pgx.BeginFunc(ctx, s.pool, fn); err != nil {
-		return fmt.Errorf("transacción: %w", err)
+		return fmt.Errorf("transaction: %w", err)
 	}
 	return nil
 }
 
-// Batch demuestra varias sentencias en un único round-trip.
-// Cuidado: un Batch no es atómico por defecto; usa WithinTx si lo necesitas.
+// Batch demonstrates several statements in a single round-trip.
+// Beware: a Batch is not atomic by default; use WithinTx if you need it.
 func (s *Store) Batch(ctx context.Context, names []string) error {
 	if len(names) == 0 {
 		return nil

@@ -1,20 +1,20 @@
-// templates/chi-api/main.go — API REST con chi, sin magia.
+// templates/chi-api/main.go — REST API with chi, no magic.
 //
-// Módulos verificados (proxy.golang.org, dic 2026):
+// Verified modules (proxy.golang.org, Dec 2026):
 //
 //	github.com/go-chi/chi/v5 v5.5.0
 //
-// Cuándo elegir chi frente a net/http puro: cuando necesitas middleware por
-// grupo de rutas (r.Route + r.Group), sub-routers montados y plantillas de URL
-// con parámetros, sin el peso de un framework completo. Si tu API tiene menos
-// de ~10 rutas, ServeMux de Go 1.22+ basta y ahorra una librería externa.
+// When to choose chi over plain net/http: when you need middleware per
+// route group (r.Route + r.Group), mounted sub-routers and URL templates
+// with parameters, without the weight of a full framework. If your API has fewer
+// than ~10 routes, Go 1.22+'s ServeMux is enough and saves an external library.
 //
-// Por qué NO Gin/Echo aquí: ver references/web-frameworks.md (matriz de decisión).
+// Why NOT Gin/Echo here: see references/web-frameworks.md (decision matrix).
 //
-// Verificado con Go 1.27.5: go build + go vet + golangci-lint (0 issues).
+// Verified with Go 1.27.5: go build + go vet + golangci-lint (0 issues).
 //
-// Package main expone una API REST de ejemplo sobre chi con middleware por
-// subárbol, paginación acotada y apagado ordenado.
+// Package main exposes a sample REST API over chi with per-subtree
+// middleware, bounded pagination and orderly shutdown.
 package main
 
 import (
@@ -82,30 +82,30 @@ func run(log *slog.Logger) error {
 func (s *Server) routes() http.Handler {
 	r := chi.NewRouter()
 
-	// Orden importa: RequestID primero genera el id que usarán los demás,
-	// Recoverer envuelve todo para que un panic no tumbe el proceso.
-	// NO uses middleware.RealIP: está deprecado en chi v5.5.0 por vulnerabilidad
-	// de suplantación de IP (GHSA-3fxj-6jh8-hvhx y relacionados). Reescribe
-	// r.RemoteAddr solo si tu servicio está detrás de un proxy propio y validas
-	// la cabecera contra la lista de proxies de confianza.
+	// Order matters: RequestID first generates the id the others will use,
+	// Recoverer wraps everything so a panic does not bring down the process.
+	// DO NOT use middleware.RealIP: it is deprecated in chi v5.5.0 for an IP
+	// spoofing vulnerability (GHSA-3fxj-6jh8-hvhx and related). It rewrites
+	// r.RemoteAddr only if your service is behind your own proxy and you validate
+	// the header against the trusted proxy list.
 	r.Use(middleware.RequestID)
-	r.Use(s.logMiddleware)                      // sustituye a middleware.Logger (usa slog)
-	r.Use(middleware.Recoverer)                 // captura panics y responde 500
-	r.Use(middleware.Timeout(10 * time.Second)) // cancela el ctx del handler
+	r.Use(s.logMiddleware)                      // replaces middleware.Logger (uses slog)
+	r.Use(middleware.Recoverer)                 // catches panics and responds 500
+	r.Use(middleware.Timeout(10 * time.Second)) // cancels the handler's ctx
 	r.Use(middleware.AllowContentType("application/json"))
 
 	r.Get("/healthz", s.handleHealth)
 	r.Get("/readyz", s.handleHealth)
 
-	// Versionado por prefijo: /api/v1. Montar sub-routers por recurso mantiene
-	// los ficheros de rutas legibles cuando el servicio crece.
+	// Prefix versioning: /api/v1. Mounting sub-routers per resource keeps
+	// route files readable as the service grows.
 	r.Route("/api/v1", func(r chi.Router) {
 		r.Route("/items", func(r chi.Router) {
 			r.Get("/", s.handleListItems)
 			r.Post("/", s.handleCreateItem)
 			r.Route("/{itemID}", func(r chi.Router) {
-				// Middleware solo para este subárbol: carga el recurso una vez
-				// en lugar de repetir la consulta en cada handler.
+				// Middleware only for this subtree: loads the resource once
+				// instead of repeating the query in every handler.
 				r.Use(s.loadItemCtx)
 				r.Get("/", s.handleGetItem)
 				r.Delete("/", s.handleDeleteItem)
@@ -113,37 +113,37 @@ func (s *Server) routes() http.Handler {
 		})
 	})
 
-	// 404/405 consistentes en JSON: r.NotFound / r.MethodNotAllowed.
+	// Consistent 404/405 in JSON: r.NotFound / r.MethodNotAllowed.
 	r.NotFound(func(w http.ResponseWriter, r *http.Request) {
-		writeError(w, http.StatusNotFound, "ruta no encontrada")
+		writeError(w, http.StatusNotFound, "route not found")
 	})
 	r.MethodNotAllowed(func(w http.ResponseWriter, r *http.Request) {
-		writeError(w, http.StatusMethodNotAllowed, "método no permitido")
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 	})
 
 	return r
 }
 
-// --- Dominio -----------------------------------------------------------------
+// --- Domain -----------------------------------------------------------------
 
-var ErrNotFound = errors.New("item no encontrado")
+var ErrNotFound = errors.New("item not found")
 
 type Item struct {
 	ID   int64  `json:"id"`
 	Name string `json:"name"`
 }
 
-// itemCtxKey es un tipo propio: evita colisiones con claves de otros paquetes.
+// itemCtxKey is its own type: avoids collisions with keys from other packages.
 type itemCtxKey struct{}
 
 func (s *Server) loadItemCtx(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		id, err := strconv.ParseInt(chi.URLParam(r, "itemID"), 10, 64)
 		if err != nil || id <= 0 {
-			writeError(w, http.StatusBadRequest, "itemID inválido")
+			writeError(w, http.StatusBadRequest, "invalid itemID")
 			return
 		}
-		// Un recorte de ejemplo: aquí iría s.store.Get(r.Context(), id).
+		// A sample shortcut: here s.store.Get(r.Context(), id) would go.
 		item := Item{ID: id, Name: "item-" + strconv.FormatInt(id, 10)}
 		ctx := context.WithValue(r.Context(), itemCtxKey{}, item)
 		next.ServeHTTP(w, r.WithContext(ctx))
@@ -162,7 +162,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (s *Server) handleListItems(w http.ResponseWriter, r *http.Request) {
-	// Paginación con límites duros: nunca aceptes limit/offset sin tope.
+	// Pagination with hard limits: never accept limit/offset without a cap.
 	limit := intParam(r, "limit", 20, 1, 100)
 	offset := intParam(r, "offset", 0, 0, 10_000)
 	writeJSON(w, s.log, http.StatusOK, map[string]any{
@@ -175,7 +175,7 @@ func (s *Server) handleListItems(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleGetItem(w http.ResponseWriter, r *http.Request) {
 	it, ok := itemFrom(r.Context())
 	if !ok {
-		writeError(w, http.StatusInternalServerError, "item ausente del contexto")
+		writeError(w, http.StatusInternalServerError, "item missing from context")
 		return
 	}
 	writeJSON(w, s.log, http.StatusOK, it)
@@ -184,11 +184,11 @@ func (s *Server) handleGetItem(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleCreateItem(w http.ResponseWriter, r *http.Request) {
 	var in Item
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&in); err != nil {
-		writeError(w, http.StatusBadRequest, "JSON inválido")
+		writeError(w, http.StatusBadRequest, "invalid JSON")
 		return
 	}
 	if in.Name == "" {
-		writeError(w, http.StatusUnprocessableEntity, "name es obligatorio")
+		writeError(w, http.StatusUnprocessableEntity, "name is required")
 		return
 	}
 	in.ID = time.Now().UnixNano()
@@ -198,10 +198,10 @@ func (s *Server) handleCreateItem(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleDeleteItem(w http.ResponseWriter, r *http.Request) {
 	it, ok := itemFrom(r.Context())
 	if !ok {
-		writeError(w, http.StatusInternalServerError, "item ausente del contexto")
+		writeError(w, http.StatusInternalServerError, "item missing from context")
 		return
 	}
-	s.log.InfoContext(r.Context(), "item borrado", "item_id", it.ID)
+	s.log.InfoContext(r.Context(), "item deleted", "item_id", it.ID)
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -212,7 +212,7 @@ func (s *Server) logMiddleware(next http.Handler) http.Handler {
 		ctx := r.Context()
 		start := time.Now()
 		ww := middleware.NewWrapResponseWriter(w, r.ProtoMajor)
-		// El logger viaja en el context: los handlers no reciben un logger extra.
+		// The logger travels in the context: handlers do not receive an extra logger.
 		log := s.log.With(
 			"request_id", middleware.GetReqID(ctx),
 			"method", r.Method,
@@ -245,7 +245,7 @@ func intParam(r *http.Request, name string, def, minV, maxV int) int {
 	if err != nil {
 		return def
 	}
-	return min(max(v, minV), maxV) // min/max integrados desde Go 1.21
+	return min(max(v, minV), maxV) // built-in min/max since Go 1.21
 }
 
 func writeJSON(w http.ResponseWriter, log *slog.Logger, status int, v any) {
@@ -259,9 +259,9 @@ func writeJSON(w http.ResponseWriter, log *slog.Logger, status int, v any) {
 func writeError(w http.ResponseWriter, status int, msg string) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(status)
-	// Si el encode falla, las cabeceras ya se enviaron: no hay status que
-	// cambiar. El error se descarta a propósito, pero de forma explícita y
-	// con un motivo escrito (no un `_ =` silencioso).
+	// If encode fails, the headers were already sent: there is no status to
+	// change. The error is discarded on purpose, but explicitly and
+	// with a written reason (not a silent `_ =`).
 	if err := json.NewEncoder(w).Encode(map[string]string{"error": msg}); err != nil {
 		return
 	}

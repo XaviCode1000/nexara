@@ -1,270 +1,270 @@
-# Tareas
+# Tasks
 
-24 de diciembre de 2026 · Alcance: [PRD.md](PRD.md) · Reglas para programar: [AGENTS.md](../AGENTS.md)
+24 December 2026 · Scope: [PRD.md](PRD.md) · Programming rules: [AGENTS.md](../AGENTS.md)
 
-**Cómo usarlo**
-- De una en una y en orden. Una tarea está hecha cuando pasa su comprobación **y** `./probar.sh --todo`.
-- Los comandos se ejecutan desde `contratos/`. Los que nombran algo que aún no existe describen lo que **debe existir al terminar**.
-- Las pruebas de Go con base necesitan `PG_DSN` y `PG_CTL`: `mise run base` deja la base de desarrollo lista ([detalle](TESTING.md#2-base-para-desarrollar)).
-- `gps` es el binario nuevo: `go/cmd/gps` (DL-32).
+**How to use it**
+- One at a time and in order. A task is done when its check passes **and** `./test.sh --todo`.
+- Commands are run from `contracts/`. Those that name something that does not exist yet describe what **must exist at the end**.
+- Go tests with a database need `PG_DSN` and `PG_CTL`: `mise run db` leaves the development database ready ([detail](TESTING.md#2-database-for-development)).
+- `gps` is the new binary: `go/cmd/gps` (DL-32).
 
 ---
 
-## Hito 1
+## Milestone 1
 
-| # | Tarea | Depende de |
+| # | Task | Depends on |
 |---|---|---|
 | **A** | **Base** | |
-| [H1-01](#h1-01--repositorio-en-marcha) | Repositorio en marcha | — |
-| [H1-02](#h1-02--binario-gps-y-configuración) | Binario `gps` y configuración | 01 |
-| [H1-03](#h1-03--migraciones-y-contraseñas-de-los-roles) | Migraciones y contraseñas de los roles | 02 |
-| [H1-04](#h1-04--cerrar-lo-que-quedó-abierto-en-la-base) | Cerrar lo que quedó abierto en la base | 03 |
-| **B** | **Entrada de datos** | |
-| [H1-05](#h1-05--simulador) | Simulador | 02 |
-| [H1-06](#h1-06--gps-ingestar) | `gps ingestar` | 03, 05 |
-| [H1-07](#h1-07--límites-de-entrada) | Límites de entrada | 06 |
-| [H1-08](#h1-08--gps-tareas) | `gps tareas`: particiones y retiro del crudo | 04 |
-| [H1-09](#h1-09--gps-decodificar) | `gps decodificar` | 06 |
-| **C** | **Regla** | |
-| [H1-10](#h1-10--tablas-de-reglas-e-incidentes) | Tablas de reglas e incidentes | 04 |
-| [H1-11](#h1-11--gps-reglas) | `gps reglas` | 09, 10 |
+| [H1-01](#h1-01--repository-up-and-running) | Repository up and running | — |
+| [H1-02](#h1-02--gps-binary-and-configuration) | `gps` binary and configuration | 01 |
+| [H1-03](#h1-03--migrations-and-role-passwords) | Migrations and role passwords | 02 |
+| [H1-04](#h1-04--close-what-was-left-open-in-the-database) | Close what was left open in the database | 03 |
+| **B** | **Data entry** | |
+| [H1-05](#h1-05--simulator) | Simulator | 02 |
+| [H1-06](#h1-06--gps-ingest) | `gps ingest` | 03, 05 |
+| [H1-07](#h1-07--input-limits) | Input limits | 06 |
+| [H1-08](#h1-08--gps-tasks) | `gps tasks`: partitions and raw retirement | 04 |
+| [H1-09](#h1-09--gps-decode) | `gps decode` | 06 |
+| **C** | **Rule** | |
+| [H1-10](#h1-10--rules-and-incident-tables) | Rules and incident tables | 04 |
+| [H1-11](#h1-11--gps-rules) | `gps rules` | 09, 10 |
 | **D** | **API** | |
-| [H1-12](#h1-12--entrar-y-salir) | Entrar y salir | 04 |
-| [H1-13](#h1-13--activos-en-vivo) | Activos en vivo | 09, 12 |
-| [H1-14](#h1-14--histórico-y-alertas) | Histórico y alertas | 11, 13 |
-| [H1-15](#h1-15--ataques-por-http) | Ataques por HTTP | 14 |
-| **E** | **Interfaz** | |
-| [H1-16](#h1-16--maqueta-en-navegadores-reales) | Maqueta en navegadores reales | 01 |
-| [H1-17](#h1-17--react-entrar-y-lista) | React: entrar y lista | 13, 16 |
-| [H1-18](#h1-18--ficha-y-alerta) | Ficha y alerta | 14, 17 |
-| [H1-19](#h1-19--mapa) | Mapa | 17 |
-| **F** | **Cierre** | |
-| [H1-20](#h1-20--la-cadena-entera) | La cadena entera | todas |
+| [H1-12](#h1-12--sign-in-and-sign-out) | Sign in and sign out | 04 |
+| [H1-13](#h1-13--live-assets) | Live assets | 09, 12 |
+| [H1-14](#h1-14--history-and-alerts) | History and alerts | 11, 13 |
+| [H1-15](#h1-15--http-attacks) | HTTP attacks | 14 |
+| **E** | **Interface** | |
+| [H1-16](#h1-16--mockup-in-real-browsers) | Mockup in real browsers | 01 |
+| [H1-17](#h1-17--react-sign-in-and-list) | React: sign in and list | 13, 16 |
+| [H1-18](#h1-18--card-and-alert) | Card and alert | 14, 17 |
+| [H1-19](#h1-19--map) | Map | 17 |
+| **F** | **Closing** | |
+| [H1-20](#h1-20--the-whole-chain) | The whole chain | all |
 
 ---
 
-### H1-01 · Repositorio en marcha
-**Hacer:** instalar lo que pide el [README](../README.md) (`mise install`), pasar la batería en tu ordenador, `git init` y primer commit.
-**Aceptación**
-- Un clon recién hecho pasa la batería sin tocar nada.
-- `.env` no se puede subir por error.
+### H1-01 · Repository up and running
+**Do:** install what the [README](../README.md) asks for (`mise install`), run the suite on your computer, `git init` and first commit.
+**Acceptance**
+- A fresh clone passes the suite without touching anything.
+- `.env` cannot be uploaded by mistake.
 ```bash
-mise run probar-todo; echo "salida $?"                                        # salida 0
-git clone -q . /var/tmp/clon && (cd /var/tmp/clon && mise run probar); echo "salida $?"
-touch .env && git check-ignore .env                                           # imprime .env
+mise run test-all; echo "exit $?"                                       # exit 0
+git clone -q . /var/tmp/clone && (cd /var/tmp/clone && mise run test); echo "exit $?"
+touch .env && git check-ignore .env                                     # prints .env
 ```
 
-### H1-02 · Binario `gps` y configuración
-**Hacer:** `go/cmd/gps` con subórdenes. La configuración sale solo de variables de entorno, según [.env.example](../.env.example).
-**Aceptación**
-- Si falta una variable obligatoria, termina con código 2 y dice **cuál**, sin mostrar valores.
-- Ningún registro ni error contiene una contraseña ni un DSN entero.
-- El núcleo sigue sin dependencias.
+### H1-02 · `gps` binary and configuration
+**Do:** `go/cmd/gps` with subcommands. Configuration comes only from environment variables, as in [.env.example](../.env.example).
+**Acceptance**
+- If a required variable is missing, it exits with code 2 and says **which one**, without showing values.
+- No log or error contains a password or a whole DSN.
+- The core still has no dependencies.
 ```bash
 cd go && go test ./cmd/... && go build -o /var/tmp/gps ./cmd/gps
-env -i /var/tmp/gps ingestar; echo "salida $?"                         # salida 2 y el nombre de la variable
+env -i /var/tmp/gps ingest; echo "exit $?"                            # exit 2 and the variable name
 ```
 
-### H1-03 · Migraciones y contraseñas de los roles
-**Hacer:** `gps migrar` aplica `sql/migraciones/0001_*.sql`, `0002_*.sql`… La 0001 es el `esquema.sql` actual, que pasa a esa carpeta (DL-33). Hay que actualizar su ruta en `probar.sh`, `prueba_permisos.py` y `mutantes.sh`.
-**Aceptación**
-- Base vacía → esquema completo. Repetirlo no cambia nada.
-- Funciona también si los roles `app_*` ya existen: son comunes a todas las bases del servidor.
-- Dos a la vez: una espera a la otra. Si un archivo falla, no queda a medias.
-- Un archivo ya aplicado y modificado después se detecta por su hash y detiene el arranque.
-- Ningún SQL contiene contraseñas. Un rol sin contraseña no puede entrar por red.
+### H1-03 · Migrations and role passwords
+**Do:** `gps migrate` applies `sql/migrations/0001_*.sql`, `0002_*.sql`… 0001 is the current `schema.sql`, which moves to that folder (DL-33). Its path must be updated in `test.sh`, `test_permissions.py` and `mutants.sh`.
+**Acceptance**
+- Empty database → full schema. Repeating it changes nothing.
+- It also works if the `app_*` roles already exist: they are shared by all databases on the server.
+- Two at once: one waits for the other. If a file fails, nothing is left half-applied.
+- A file already applied and modified afterwards is detected by its hash and stops startup.
+- No SQL contains passwords. A role without a password cannot log in over the network.
 ```bash
-cd go && go test -run TestMigrar ./cmd/gps
+cd go && go test -run TestMigrate ./cmd/gps
 ```
 
-### H1-04 · Cerrar lo que quedó abierto en la base
-**Hacer:** una migración y dos arreglos en `go/pg/store.go`, para los defectos conocidos ([lista](VERIFICACION.md#4-defectos-conocidos-sin-corregir)).
-**Aceptación**
-- `seg.abrir` rechaza una acción que no esté en la lista: `asset.live`, `asset.history`, `write`, `export`, `admin.permiso`, `admin.sesion`.
-- `app_api`, `app_ingest` y `app_audit` solo pueden conectarse a la base del proyecto.
-- Falta de partición (SQLSTATE 23514) ya no se trata como «dato imposible»: el paquete queda pendiente.
-- La posición guardada es idéntica a la recibida: se redondea, no se trunca.
-- Cada punto tiene su prueba y su rotura en `mutantes.sh`.
+### H1-04 · Close what was left open in the database
+**Do:** one migration and two fixes in `go/pg/store.go`, for the known defects ([list](VERIFICATION.md#4-known-defects-not-fixed)).
+**Acceptance**
+- `security.open_request` rejects an action that is not in the list: `asset.live`, `asset.history`, `write`, `export`, `admin.permission`, `admin.session`.
+- `app_api`, `app_ingest` and `app_audit` may only connect to the project database.
+- Lack of a partition (SQLSTATE 23514) is no longer treated as an "impossible datum": the packet stays pending.
+- The stored position is identical to the received one: it is rounded, not truncated.
+- Each point has its test and its breakage in `mutants.sh`.
 ```bash
-./probar.sh --todo
+./test.sh --todo
 ```
 
-### H1-05 · Simulador
-**Hacer:** `go/cmd/simulador`. Reutiliza el GPS falso de `go/pg/acceptance_test.go`, que pasa a un paquete común.
-**Aceptación**
-- N equipos, con ruta y temperatura repetibles a partir de una semilla.
-- Escenarios: normal, 2 h sin red, error de sensor (25000), reenvío repetido, ping `0xFF`, puerta abierta 3 min, rotura de 30 min.
-- Al terminar imprime cuántos registros le han confirmado.
-- Las pruebas actuales siguen pasando con ese mismo código.
+### H1-05 · Simulator
+**Do:** `go/cmd/simulator`. Reuses the fake GPS from `go/pg/acceptance_test.go`, which moves to a common package.
+**Acceptance**
+- N devices, with repeatable route and temperature from a seed.
+- Scenarios: normal, 2 h without network, sensor error (25000), repeated resend, `0xFF` ping, door open 3 min, 30 min break.
+- When it finishes it prints how many records have been acknowledged to it.
+- The current tests keep passing with that same code.
 ```bash
-cd go && go test ./internal/simgps ./pg && go run ./cmd/simulador --ayuda
+cd go && go test ./internal/simgps ./pg && go run ./cmd/simulator --help
 ```
 
-### H1-06 · `gps ingestar`
-**Hacer:** el proceso que escucha y usa `contratos.Ingest` con valores de producción: `MaxFrame` 1.300, `SaveFor` 5 s, `Idle` 360 s, 10 s para enviar el IMEI (DL-35).
-**Aceptación**
-- `kill -9` a mitad de carga: confirmados = guardados.
-- Una parada normal termina de guardar lo que tiene en la mano y sale en menos de 10 s.
-- Un equipo que solo manda pings cada 60 s durante 30 min sigue conectado. Hoy el ping no renueva el plazo.
-- El mismo IMEI en una segunda conexión: gana la nueva y queda anotado (CC-8).
+### H1-06 · `gps ingest`
+**Do:** the process that listens and uses `contracts.Ingest` with production values: `MaxFrame` 1,300, `SaveFor` 5 s, `Idle` 360 s, 10 s to send the IMEI (DL-35).
+**Acceptance**
+- `kill -9` in the middle of a load: acknowledged = saved.
+- A normal stop finishes saving what it has in hand and exits in less than 10 s.
+- A device that only sends pings every 60 s for 30 min stays connected. Today the ping does not renew the deadline.
+- The same IMEI on a second connection: the new one wins and it is recorded (CC-8).
 ```bash
-cd go && go test -run TestIngestar ./cmd/gps
+cd go && go test -run TestIngest ./cmd/gps
 ```
 
-### H1-07 · Límites de entrada
-**Hacer:** tope de conexiones total y por IP, y tope a los IMEI desconocidos.
-**Aceptación**
-- 5.000 conexiones mudas desde una IP no impiden que un GPS bueno entre y reciba su ACK.
-- 2.000 IMEI inventados no crean más de 100 filas por IP y hora.
-- El tope por IP es configurable: varios GPS pueden salir por la misma IP de la operadora.
+### H1-07 · Input limits
+**Do:** cap on total connections and per IP, and a cap on unknown IMEIs.
+**Acceptance**
+- 5,000 silent connections from one IP do not stop a good GPS from connecting and receiving its ACK.
+- 2,000 invented IMEIs create no more than 100 rows per IP and hour.
+- The per-IP cap is configurable: several GPS devices may go out through the same carrier IP.
 ```bash
-cd go && go test -run TestLimites ./cmd/gps
+cd go && go test -run TestLimits ./cmd/gps
 ```
 
-### H1-08 · `gps tareas`
-**Hacer:** cada día, `seg.asegurar_particiones` y `seg.retirar_crudo`, con el rol nuevo `app_tareas` (DL-38).
-**Aceptación**
-- Con el reloj adelantado 40 días, la ingestión sigue guardando.
-- `app_tareas` no puede leer telemetría, sesiones ni el diario.
-- Quedan menos de 40 días de particiones, o un mes no se puede retirar → error visible en el registro.
-- Ejecutarla dos veces no cambia nada.
+### H1-08 · `gps tasks`
+**Do:** every day, `security.ensure_partitions` and `security.retire_raw`, with the new role `app_tasks` (DL-38).
+**Acceptance**
+- With the clock 40 days ahead, ingestion keeps saving.
+- `app_tasks` cannot read telemetry, sessions or the log.
+- Fewer than 40 days of partitions remain, or a month cannot be retired → visible error in the log.
+- Running it twice changes nothing.
 ```bash
-cd go && go test -run TestTareas ./cmd/gps
+cd go && go test -run TestTasks ./cmd/gps
 ```
 
-### H1-09 · `gps decodificar`
-**Hacer:** el bucle que llama a `Store.ProcessNext`.
-**Aceptación**
-- Matarlo a mitad no pierde ni repite registros.
-- Con la base caída espera y sigue; no gasta CPU en vacío.
-- Expone el atraso: paquetes pendientes y edad del más antiguo.
+### H1-09 · `gps decode`
+**Do:** the loop that calls `Store.ProcessNext`.
+**Acceptance**
+- Killing it midway loses or repeats no records.
+- With the database down it waits and continues; it does not burn CPU for nothing.
+- It exposes the lag: pending packets and age of the oldest one.
 ```bash
-cd go && go test -run 'TestDecodificar|TestVariosDecodificadores' ./cmd/gps ./pg
+cd go && go test -run 'TestDecode|TestMultipleDecoders' ./cmd/gps ./pg
 ```
 
-### H1-10 · Tablas de reglas e incidentes
-**Hacer:** migración con `regla`, `estado_regla`, `incidente` y `aviso`, todas con RLS.
-**Aceptación**
-- Un aviso tiene clave única: regla + activo + sensor + inicio + tipo.
-- Otra empresa: 0 filas al leer y 0 al escribir. La matriz de `prueba_permisos.py` las incluye sola.
-- Leer alertas queda en el diario.
+### H1-10 · Rules and incident tables
+**Do:** migration with `rule`, `rule_state`, `incident` and `notice`, all with RLS.
+**Acceptance**
+- A notice has a unique key: rule + asset + sensor + start + kind.
+- Another company: 0 rows on read and 0 on write. The `test_permissions.py` matrix includes them on its own.
+- Reading alerts is recorded in the log.
 ```bash
-uv run sql/prueba_permisos.py "host=127.0.0.1 port=5440 user=postgres"
+uv run sql/test_permissions.py "host=127.0.0.1 port=5440 user=postgres"
 ```
 
-### H1-11 · `gps reglas`
-**Hacer:** ejecutar `Rule.Step` y `Replay` por sensor y en orden, guardando su estado. `Tick` («sin datos») es del piloto.
-**Aceptación**
-- 30 min fuera de rango: **una** alerta. 3 min: **ninguna**. Oscilación en el límite: una.
-- Reiniciarlo en cualquier punto no duplica ni pierde avisos.
-- Rotura durante 2 h sin red: un incidente «detectado después», con su hora real.
-- Un hueco sin datos no cuenta como tiempo fuera de rango.
+### H1-11 · `gps rules`
+**Do:** run `Rule.Step` and `Replay` per sensor and in order, saving their state. `Tick` ("no data") belongs to the pilot.
+**Acceptance**
+- 30 min out of range: **one** alert. 3 min: **none**. Oscillation at the boundary: one.
+- Restarting it at any point duplicates or loses no notices.
+- Break during 2 h without network: one "detected later" incident, with its real time.
+- A gap without data does not count as time out of range.
 ```bash
-cd go && go test -run TestReglas ./cmd/gps && go test -run 'Test.*(Puerta|Excursion|Oscilacion|Hueco)' .
+cd go && go test -run TestRules ./cmd/gps && go test -run 'Test.*(Door|Excursion|Oscillation|Gap)' .
 ```
 
-### H1-12 · Entrar y salir
-**Hacer:** `gps api` con `POST /api/v1/sesion` y `DELETE /api/v1/sesion` (DL-34), y una orden para crear usuarios de prueba.
-**Aceptación**
-- Correo inexistente y contraseña mala: misma respuesta y tiempo parecido.
-- 5 fallos en 15 min por cuenta frenan los intentos; también hay límite por IP.
-- Cookie `__Host-`, `HttpOnly`, `Secure`, `SameSite=Lax`. Un `POST` con otro `Origin` se rechaza.
-- Salir invalida la sesión en la base al instante.
+### H1-12 · Sign in and sign out
+**Do:** `gps api` with `POST /api/v1/session` and `DELETE /api/v1/session` (DL-34), and a command to create test users.
+**Acceptance**
+- Non-existent email and wrong password: same response and similar time.
+- 5 failures in 15 min per account slow down attempts; there is also a per-IP limit.
+- Cookie `__Host-`, `HttpOnly`, `Secure`, `SameSite=Lax`. A `POST` with another `Origin` is rejected.
+- Signing out invalidates the session in the database immediately.
 ```bash
-cd go && go test -run TestSesion ./cmd/gps
+cd go && go test -run TestSession ./cmd/gps
 ```
 
-### H1-13 · Activos en vivo
-**Hacer:** `GET /api/v1/activos`, con la forma de [live.ejemplo.json](../contratos/ui/live.ejemplo.json).
-**Aceptación**
-- Una petición = una transacción abierta con `seg.abrir` o `seg.continuar` (DL-37).
-- Un `org_id` en la URL, el cuerpo o una cabecera se **rechaza con 400**. La organización sale de la sesión; si el usuario tiene varias, se elige al entrar.
-- Sin permiso de posición: `position: null` y el motivo.
-- 100 activos: p95 menor de 300 ms en local.
+### H1-13 · Live assets
+**Do:** `GET /api/v1/assets`, with the shape of [live.example.json](../contracts/ui/live.example.json).
+**Acceptance**
+- One request = one transaction opened with `security.open_request` or `security.continue_request` (DL-37).
+- An `org_id` in the URL, the body or a header is **rejected with 400**. The organization comes from the session; if the user has several, it is chosen at sign-in.
+- Without position permission: `position: null` and the reason.
+- 100 assets: p95 under 300 ms locally.
 ```bash
-cd go && go test -run TestActivos ./cmd/gps
+cd go && go test -run TestAssets ./cmd/gps
 ```
 
-### H1-14 · Histórico y alertas
-**Hacer:** `GET /activos/{id}/lecturas`, `GET /alertas` y `POST /alertas/{id}/me-ocupo`.
-**Aceptación**
-- 24 h como máximo por petición, con los huecos señalados.
-- Cada consulta deja una fila en el diario, con activo e intervalo.
-- «Me ocupo» guarda quién y cuándo, y no cierra la alerta. Un `lector` no puede usarlo.
+### H1-14 · History and alerts
+**Do:** `GET /assets/{id}/readings`, `GET /alerts` and `POST /alerts/{id}/acknowledge`.
+**Acceptance**
+- 24 h at most per request, with gaps marked.
+- Each query leaves a row in the log, with asset and interval.
+- "I'm on it" saves who and when, and does not close the alert. A `reader` cannot use it.
 ```bash
-cd go && go test -run 'TestHistorico|TestAlertas' ./cmd/gps
+cd go && go test -run 'TestHistory|TestAlerts' ./cmd/gps
 ```
 
-### H1-15 · Ataques por HTTP
-**Hacer:** una prueba que recorre **todas** las rutas registradas con una sesión de otra empresa.
-**Aceptación**
-- Id ajeno e id inexistente dan la misma respuesta: 404.
-- Sesión revocada, caducada, de un usuario desactivado o expulsado: 401 en la siguiente petición.
-- Una ruta nueva sin caso en la prueba la pone en rojo.
-- 200 peticiones a la vez de dos empresas: ninguna respuesta mezclada.
+### H1-15 · HTTP attacks
+**Do:** a test that walks **every** registered route with a session from another company.
+**Acceptance**
+- Someone else's id and a non-existent id give the same response: 404.
+- Revoked or expired session, or one from a disabled or removed user: 401 on the next request.
+- A new route without a case in the test turns it red.
+- 200 concurrent requests from two companies: no mixed response.
 ```bash
-cd go && go test -race -run TestAtaques ./cmd/gps
+cd go && go test -race -run TestAttacks ./cmd/gps
 ```
 
-### H1-16 · Maqueta en navegadores reales
-**Hacer:** abrir [maqueta.html](../contratos/ui/maqueta.html) en árabe en Chrome, Firefox y Safari. **Es lo primero de la interfaz:** decide si se usa `<bdi>` o controles Unicode.
-**Aceptación**
-- «2–8 °C», «-18.4 °C», horas y matrículas se leen bien en los tres. Captura de cada uno en `evidencias/`.
-- El resultado queda escrito en [DECISIONS.md](DECISIONS.md).
+### H1-16 · Mockup in real browsers
+**Do:** open [mockup.html](../contracts/ui/mockup.html) in Arabic in Chrome, Firefox and Safari. **It is the first thing in the interface:** it decides whether `<bdi>` or Unicode controls are used.
+**Acceptance**
+- "2–8 °C", "-18.4 °C", times and plates read well in all three. A screenshot of each in `evidencias/`.
+- The result is written in [DECISIONS.md](DECISIONS.md).
 ```bash
-xdg-open ui/maqueta.html      # comprobación a ojo; en Safari hace falta un Mac o un iPhone
+xdg-open ui/mockup.html      # visual check; in Safari a Mac or an iPhone is needed
 ```
 
-### H1-17 · React: entrar y lista
-**Hacer:** `contratos/web`, con las versiones exactas de [suministro/bloqueo](../contratos/suministro/bloqueo/package.json). `gps api` sirve los archivos.
-**Aceptación**
-- La lista muestra nombre, matrícula, temperatura y frescura, sin esperar al mapa.
-- Un dato vencido muestra «—» y la hora del último válido, también sin red.
-- FR, AR y EN con `mensajes.json`; `lang` y `dir` cambian juntos.
-- Código inicial de 150 KB comprimidos como máximo. CSP sin `unsafe-inline`.
-- `probar.sh` incluye el paquete nuevo.
+### H1-17 · React: sign in and list
+**Do:** `contracts/web`, with the exact versions from [supply/lock](../contracts/supply/lock/package.json). `gps api` serves the files.
+**Acceptance**
+- The list shows name, plate, temperature and freshness, without waiting for the map.
+- An expired datum shows "—" and the time of the last valid one, also without network.
+- FR, AR and EN with `messages.json`; `lang` and `dir` change together.
+- Initial code of 150 KB compressed at most. CSP without `unsafe-inline`.
+- `test.sh` includes the new package.
 ```bash
 cd web && pnpm install --frozen-lockfile && pnpm run build && pnpm test
 ```
 
-### H1-18 · Ficha y alerta
-**Hacer:** ficha del activo con sus sensores uno a uno, histórico de 24 h y «Me ocupo».
-**Aceptación:** dos toques desde la alerta hasta «Me ocupo». Se maneja solo con teclado. Los huecos se ven como huecos.
+### H1-18 · Card and alert
+**Do:** asset card with its sensors one by one, 24 h history and "I'm on it".
+**Acceptance:** two taps from the alert to "I'm on it". Operated with the keyboard only. Gaps are shown as gaps.
 ```bash
 cd web && pnpm test && pnpm run e2e
 ```
 
-### H1-19 · Mapa
-**Hacer:** MapLibre con un archivo PMTiles de Argelia servido por `gps api`.
-**Aceptación**
-- Ninguna petición sale a otro dominio.
-- Etiquetas en árabe legibles y bien unidas.
-- Actualizar no mueve el mapa ni la selección. Si el mapa falla, la lista sigue.
-- Atribución de OpenStreetMap visible.
+### H1-19 · Map
+**Do:** MapLibre with a PMTiles file of Algeria served by `gps api`.
+**Acceptance**
+- No request goes out to another domain.
+- Arabic labels legible and properly joined.
+- Refreshing does not move the map or the selection. If the map fails, the list continues.
+- OpenStreetMap attribution visible.
 ```bash
-cd web && pnpm run e2e -- mapa
+cd web && pnpm run e2e -- map
 ```
 
-### H1-20 · La cadena entera
-**Hacer:** `demo.sh` arranca base, procesos y simulador, y comprueba los cuatro puntos de [«Está hecho cuando»](PRD.md#está-hecho-cuando).
-**Aceptación:** sale con 0 en un clon recién hecho. Se repite tres veces seguidas sin fallos. Los tiempos de cada tramo quedan en `evidencias/`.
+### H1-20 · The whole chain
+**Do:** `demo.sh` starts the database, processes and simulator, and checks the four points of ["Done when"](PRD.md#done-when).
+**Acceptance:** exits with 0 on a fresh clone. Repeated three times in a row without failures. The times of each stage are left in `evidencias/`.
 ```bash
-for i in 1 2 3; do ./demo.sh || break; done; echo "salida $?"
+for i in 1 2 3; do ./demo.sh || break; done; echo "exit $?"
 ```
 
 ---
 
-## Después del Hito 1, resumido
+## After Milestone 1, summarised
 
-**Piloto** (necesita el GPS real)
-1. Las nueve [pruebas de hardware](PREGUNTAS.md#3-qué-falta-probar). **Primero esto:** pueden cambiar el diseño.
-2. Codec 8; humedad, batería, puerta y movimiento del EYE.
-3. Alta de sensor con lectura real y corrección de vínculos equivocados.
-4. Posición heredada para remolques sin GPS.
-5. Correo con reintentos y agrupación. Regla «sin datos».
-6. Segundo factor y pantalla de sesiones.
-7. Alta de cliente con identidad verificada.
-8. Segundo servidor, copia diaria, restauración ensayada y vigilancia externa.
+**Pilot** (needs the real GPS)
+1. The nine [hardware tests](QUESTIONS.md#3-what-still-needs-testing). **This first:** they can change the design.
+2. Codec 8; humidity, battery, door and movement of the EYE.
+3. Sensor registration with a real reading and correction of wrong links.
+4. Inherited position for trailers without a GPS.
+5. Email with retries and grouping. "No data" rule.
+6. Second factor and sessions screen.
+7. Customer registration with verified identity.
+8. Second server, daily backup, rehearsed restore and external monitoring.
 
-**Vendible**
-Viajes, geocercas (evaluadas fuera de SQL), informes PDF y Excel, exportación para ARPCE, perfil farmacia y calibraciones.
+**Sellable**
+Trips, geofences (evaluated outside SQL), PDF and Excel reports, export for ARPCE, pharmacy profile and calibrations.

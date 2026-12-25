@@ -1,22 +1,22 @@
 # nexara-repo-ci-cd
 
-Estructura de carpetas, repositorio público `nexara` en GitHub y base CI/CD para empezar a programar en la próxima sesión.
-Feature: nexara-repo-ci-cd · Ámbito: preparación del Hito 1 (sin código de producto) · Fecha: 2026-12-24
+Folder structure, public GitHub repository `nexara` and a CI/CD base to start programming in the next session.
+Feature: nexara-repo-ci-cd · Scope: Milestone 1 preparation (no product code) · Date: 2026-12-24
 
 ## Specs
 
-- **S1** — «ahora vamos a preparar la estructura de carpetas de nuestro proyecto»
-- **S2** — «luego abrir un repositorio en github publico para nuestro proyecto que vamos a llamar nexara»
-- **S3** — «configurar nustra base ci/cd asi en la proxima sesion podemos empezar con el codigo»
+- **S1** — "now let's prepare the folder structure of our project"
+- **S2** — "then open a public github repository for our project that we are going to call nexara"
+- **S3** — "set up our ci/cd base so that in the next session we can start with the code"
 
 ## Tasks
 
-- **T1** (S1) — esqueleto de carpetas para H1-02..H1-20 (`contratos/go/cmd/gps`, `contratos/go/internal/simgps`, `contratos/sql/migraciones`, `contratos/web`, `odd/tasks`) · inline · commit `ceadc4f`
-- **T2** (S3) — base CI/CD en `.github/` (`workflows/ci.yml`, `workflows/nightly.yml`, `dependabot.yml`): acciones fijadas por SHA verificado, permisos mínimos, `concurrency`, `timeout-minutes`; validada con actionlint/zizmor o deuda anotada · delegado `gentle-ai-worker` · mismo commit `ceadc4f`
-- **T3** (S2) — primer commit, repositorio público `XaviCode1000/nexara` con `gh`, push de `main` y CI en verde · inline · commit `ceadc4f`
+- **T1** (S1) — folder skeleton for H1-02..H1-20 (`contracts/go/cmd/gps`, `contracts/go/internal/simgps`, `contracts/sql/migrations`, `contracts/web`, `odd/tasks`) · inline · commit `ceadc4f`
+- **T2** (S3) — CI/CD base in `.github/` (`workflows/ci.yml`, `workflows/nightly.yml`, `dependabot.yml`): actions pinned by verified SHA, least privileges, `concurrency`, `timeout-minutes`; validated with actionlint/zizmor or noted debt · delegated `gentle-ai-worker` · same commit `ceadc4f`
+- **T3** (S2) — first commit, public repository `XaviCode1000/nexara` with `gh`, push of `main` and green CI · inline · commit `ceadc4f`
 
 ## Log
 
-- **L1** — «ahora vamos a preparar la estructura de carpetas de nuestro proyecto y luego abrir un repositorio en github publico para nuestro proyecto que vamos a llamar nexara y configurar nustra base ci/cd asi en la proxima sesion podemos empezar con el codigo»
-- **L2** — El nombre del repositorio GitHub es `nexara`; el namespace de Engram sigue siendo `gps-telemetria` para no ocultar la memoria ya guardada.
-- **L3** — Evidencia: commit `ceadc4f` (133 archivos) empujado a `https://github.com/XaviCode1000/nexara` (público, rama `main`); CI run `51672812023`: conclusion success, job `batería` 1m 25s; worker validó actionlint v1.7.12 y zizmor 1.33.1 --pedantic sin hallazgos y verificó SHAs por git ls-remote.
+- **L1** — "now let's prepare the folder structure of our project and then open a public github repository for our project that we are going to call nexara and set up our ci/cd base so that in the next session we can start with the code"
+- **L2** — The GitHub repository name is `nexara`; the Engram namespace remains `gps-telemetria` so as not to hide already stored memory.
+- **L3** — Evidence: commit `ceadc4f` (133 files) pushed to `https://github.com/XaviCode1000/nexara` (public, `main` branch); CI run `51672812023`: conclusion success, job `suite` 1m 25s; worker validated actionlint v1.7.12 and zizmor 1.33.1 --pedantic with no findings and verified SHAs via git ls-remote.

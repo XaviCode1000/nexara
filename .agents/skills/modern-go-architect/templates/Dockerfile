@@ -1,27 +1,27 @@
-# Dockerfile — imagen distroless para un binario Go estático.
+# Dockerfile — distroless image for a static Go binary.
 #
-# ESTADO DE VALIDACIÓN (honesto): este fichero se revisó contra la documentación
-# oficial de distroless, pero NO se construyó en la sesión de esta skill porque
-# el entorno no tenía podman, docker ni buildah. Lo que sí se validó: el binario
-# que produce el Makefile es "statically linked" y "stripped", requisito para
-# que funcione en distroless/static sin libc.
+# VALIDATION STATUS (honest): this file was reviewed against the official
+# distroless documentation, but it was NOT built in this skill's session because
+# the environment had no podman, docker or buildah. What was validated: the binary
+# produced by the Makefile is "statically linked" and "stripped", a requirement for
+# it to work on distroless/static without libc.
 #
-# Uso:
-#   podman build -t mi-api:$(git describe --tags --always) .
-#   docker build -t mi-api:local .
+# Usage:
+#   podman build -t my-api:$(git describe --tags --always) .
+#   docker build -t my-api:local .
 #
-# Reglas que este fichero respeta y por qué (ver references/deployment-containers.md):
-#   - módulos antes que código: la capa de dependencias se cachea;
-#   - CGO_ENABLED=0: binario estático -> distroless/static, y adiós glibc;
-#   - distroless/static (no scratch): trae certificados CA y usuario nonroot;
-#   - multi-stage: el toolchain de Go (1.5 GB) no llega a la imagen final.
+# Rules this file follows and why (see references/deployment-containers.md):
+#   - modules before code: the dependency layer is cached;
+#   - CGO_ENABLED=0: static binary -> distroless/static, goodbye glibc;
+#   - distroless/static (not scratch): brings CA certificates and nonroot user;
+#   - multi-stage: the Go toolchain (1.5 GB) does not reach the final image.
 
-# --- Etapa de build ---------------------------------------------------------
+# --- Build stage ------------------------------------------------------------
 FROM golang:1.27.5 AS build
 WORKDIR /src
 
-# Solo los manifiestos primero: si cambias código pero no dependencias,
-# Docker reutiliza la capa de `go mod download`.
+# Only the manifests first: if you change code but not dependencies,
+# Docker reuses the `go mod download` layer.
 COPY go.mod go.sum ./
 RUN go mod download
 
@@ -31,29 +31,29 @@ ARG VERSION=dev
 ARG COMMIT=none
 ARG BUILD_DATE=unknown
 
-# -trimpath: rutas reproducibles y sin filtrar tu $HOME.
-# -buildvcs: incrusta el commit; se puede leer con `go version -m /app`.
-# -s -w: sin tabla de símbolos ni DWARF (imagen más pequeña).
+# -trimpath: reproducible paths and does not leak your $HOME.
+# -buildvcs: embeds the commit; it can be read with `go version -m /app`.
+# -s -w: no symbol table or DWARF (smaller image).
 ENV CGO_ENABLED=0
 ENV GOOS=linux
 RUN go build -trimpath -buildvcs=true \
       -ldflags "-s -w -X main.version=${VERSION} -X main.commit=${COMMIT} -X main.buildDate=${BUILD_DATE}" \
       -o /out/app .
 
-# --- Etapa final ------------------------------------------------------------
-# distroless/static-debian12 incluye: CA certs, tzdata, /etc/passwd con
-# nonroot (uid 65532). NO incluye shell, ni apt, ni busybox.
+# --- Final stage ------------------------------------------------------------
+# distroless/static-debian12 includes: CA certs, tzdata, /etc/passwd with
+# nonroot (uid 65532). It does NOT include a shell, apt or busybox.
 FROM gcr.io/distroless/static-debian12:nonroot
 
 COPY --from=build /out/app /app
 
-# Usuario no-root explícito: aunque la imagen ya lo define, dejarlo escrito
-# evita que un cambio de base lo rompa en silencio.
+# Explicit non-root user: even though the image already defines it, leaving it written
+# prevents a base change from breaking it silently.
 USER nonroot:nonroot
 
 EXPOSE 8080
 
-# ENTRYPOINT en forma exec (JSON): el proceso es PID 1 y recibe SIGTERM
-# directamente. Con forma shell ("/app &") la señal no llega y el apagado
-# ordenado deja de funcionar.
+# ENTRYPOINT in exec form (JSON): the process is PID 1 and receives SIGTERM
+# directly. With shell form ("/app &") the signal does not arrive and orderly
+# shutdown stops working.
 ENTRYPOINT ["/app"]

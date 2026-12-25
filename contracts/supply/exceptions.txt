@@ -1,0 +1,2 @@
+# name@version  expires(YYYY-MM-DD)  reason
+# Only for security patches that cannot wait 7 days. Deleted when it expires.

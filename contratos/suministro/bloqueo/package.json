@@ -1,1 +1,0 @@
-{"name":"prueba-politica","version":"0.0.0","private":true,"type":"module","dependencies":{"@tanstack/react-query":"5.108.7","@tanstack/react-router":"1.171.0","@tanstack/react-table":"9.3.1","maplibre-gl":"6.22.0","pmtiles":"4.5.0","react":"19.3.1","react-dom":"19.3.1","typescript":"7.0.2","vite":"8.4.4"}}

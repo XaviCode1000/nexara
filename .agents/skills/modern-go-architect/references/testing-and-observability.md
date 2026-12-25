@@ -1,6 +1,6 @@
-# Testing moderno y observabilidad
+# Modern testing and observability
 
-## 1. La forma por defecto: tabla + `t.Parallel` + `t.Cleanup`
+## 1. The default shape: table + `t.Parallel` + `t.Cleanup`
 
 ```go
 func TestGetItem(t *testing.T) {
@@ -12,84 +12,84 @@ func TestGetItem(t *testing.T) {
         wantStatus int
         wantBody   string
     }{
-        {name: "existe", id: "1", wantStatus: http.StatusOK, wantBody: "teclado"},
-        {name: "no existe", id: "999", wantStatus: http.StatusNotFound},
+        {name: "exists", id: "1", wantStatus: http.StatusOK, wantBody: "keyboard"},
+        {name: "does not exist", id: "999", wantStatus: http.StatusNotFound},
     }
 
     for _, tc := range tests {
         t.Run(tc.name, func(t *testing.T) {
-            t.Parallel()          // los subtests corren en paralelo
-            // ... setup con t.Cleanup(func(){ ... }) en lugar de defer
+            t.Parallel()          // subtests run in parallel
+            // ... setup with t.Cleanup(func(){ ... }) instead of defer
         })
     }
 }
 ```
 
-- `t.Cleanup` en vez de `defer`: se ejecuta aunque el test falle con `t.Fatal`
-  dentro de un helper, y se puede registrar desde una función de setup.
-- `t.Helper()` en cualquier función de test que reciba `t`: hace que la línea
-  del error apunte al test, no al helper.
-- `t.Context()` (Go 1.24+) da un contexto que se cancela al terminar el test:
-  evita goroutines que sobreviven al test.
+- `t.Cleanup` instead of `defer`: it runs even if the test fails with `t.Fatal`
+  inside a helper, and it can be registered from a setup function.
+- `t.Helper()` in any test function that receives `t`: it makes the error
+  line point to the test, not to the helper.
+- `t.Context()` (Go 1.24+) gives a context that is canceled when the test ends:
+  it avoids goroutines that outlive the test.
 
-**Anti-patrón:** un fichero `_test.go` de 2 000 líneas con `TestEverything`.
-Los tests son código de producción: se revisan, se refactorizan y se leen.
+**Anti-pattern:** a 2,000-line `_test.go` file with `TestEverything`.
+Tests are production code: they are reviewed, refactored and read.
 
-## 2. `testing/synctest`: tests de concurrencia deterministas (Go 1.25+)
+## 2. `testing/synctest`: deterministic concurrency tests (Go 1.25+)
 
-El reloj dentro de un *bubble* es falso y **solo avanza cuando todas las
-goroutines están bloqueadas de forma duradera**. Consecuencia: un test que
-"tarda 5 segundos" corre en microsegundos, y no hay flakiness.
+The clock inside a *bubble* is fake and **only advances when all
+goroutines are durably blocked**. Consequence: a test that
+"takes 5 seconds" runs in microseconds, and there is no flakiness.
 
 ```go
 func TestRequestTimeout(t *testing.T) {
     synctest.Test(t, func(t *testing.T) {
         slow := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
             select {
-            case <-time.After(5 * time.Second):  // tiempo falso
+            case <-time.After(5 * time.Second):  // fake time
                 w.WriteHeader(http.StatusOK)
             case <-r.Context().Done():
             }
         })
 
-        srv := httptest.NewTestServer(t, slow)   // Go 1.27: red en memoria
+        srv := httptest.NewTestServer(t, slow)   // Go 1.27: in-memory network
         client := srv.Client()
         client.Timeout = time.Second             // deadline < 5s
 
-        if _, err := client.Get(srv.URL + "/lento"); err == nil {
-            t.Fatal("esperaba timeout")
+        if _, err := client.Get(srv.URL + "/slow"); err == nil {
+            t.Fatal("expected timeout")
         }
     })
 }
 ```
 
-**Verificado:** este test corre en `0.00s` reales (frente a 1s de reloj real),
-y pasa con `-race`. Es la plantilla `templates/http-server_test.go`.
+**Verified:** this test runs in `0.00s` real time (compared to 1s of real clock),
+and passes with `-race`. It is the `templates/http-server_test.go` template.
 
-Reglas del bubble:
-- no salgas del bubble (nada de servicios externos, ni ficheros compartidos, ni
-  otras goroutines del proceso);
-- usa red en memoria (`httptest.NewTestServer`, Go 1.27) en lugar de puertos;
-- si necesitas `synctest.Wait()` explícito, lo tienes; `synctest.Sleep` combina
+Bubble rules:
+- do not leave the bubble (no external services, no shared files, no
+  other process goroutines);
+- use an in-memory network (`httptest.NewTestServer`, Go 1.27) instead of ports;
+- if you need explicit `synctest.Wait()`, you have it; `synctest.Sleep` combines
   `time.Sleep` + `Wait`.
 
-**Cuándo NO usar synctest:** tests de integración contra Postgres/Redis reales.
-Ahí es un contenedor y timeouts reales (ver `project-recipes.md`).
+**When NOT to use synctest:** integration tests against real Postgres/Redis.
+There it is a container and real timeouts (see `project-recipes.md`).
 
-## 3. `httptest`: el orden correcto según lo que pruebes
+## 3. `httptest`: the right order according to what you test
 
-| Quieres probar | Usa | Por qué |
+| Want to test | Use | Why |
 |---|---|---|
-| Lógica de un handler | `httptest.NewRecorder()` + `handler.ServeHTTP` | sin red, sin puertos, rápido |
-| Middleware + rutas + cliente | `httptest.NewTestServer(t, mux)` (1.27) | red en memoria, `srv.Client()` ya cableado |
-| Timeouts, reintentos, concurrencia | `NewTestServer` + `synctest` | reloj falso |
-| TLS, HTTP/2 | `httptest.NewTLSServer` / `EnableHTTP2` | configurado para ti |
-| Fugas de goroutines | `NewTestServer` + `goleak` en `TestMain` | detecta al terminar |
+| Handler logic | `httptest.NewRecorder()` + `handler.ServeHTTP` | no network, no ports, fast |
+| Middleware + routes + client | `httptest.NewTestServer(t, mux)` (1.27) | in-memory network, `srv.Client()` already wired |
+| Timeouts, retries, concurrency | `NewTestServer` + `synctest` | fake clock |
+| TLS, HTTP/2 | `httptest.NewTLSServer` / `EnableHTTP2` | configured for you |
+| Goroutine leaks | `NewTestServer` + `goleak` in `TestMain` | detects on finish |
 
-`httptest.NewServer` (el clásico) abre un puerto TCP real: sigue siendo válido,
-pero `NewTestServer` evita colisiones de puerto y funciona dentro de `synctest`.
+`httptest.NewServer` (the classic one) opens a real TCP port: it is still valid,
+but `NewTestServer` avoids port collisions and works inside `synctest`.
 
-## 4. Fuzzing nativo: 20 líneas que encuentran bugs reales
+## 4. Native fuzzing: 20 lines that find real bugs
 
 ```go
 func FuzzParseHeader(f *testing.F) {
@@ -98,26 +98,26 @@ func FuzzParseHeader(f *testing.F) {
     f.Fuzz(func(t *testing.T, raw string) {
         h, err := ParseHeader(raw)
         if err != nil {
-            return          // entrada inválida: es legítimo
+            return          // invalid input: legitimate
         }
-        // invariante: lo aceptado debe poder re-serializarse sin perder datos
+        // invariant: what is accepted must be re-serializable without losing data
         if got := h.String(); got == "" && raw != "" {
-            t.Fatalf("header aceptado pero serializado a vacío: %q", raw)
+            t.Fatalf("header accepted but serialized to empty: %q", raw)
         }
     })
 }
 ```
 
 ```bash
-go test -fuzz=FuzzParseHeader -fuzztime=60s     # busca
-# los fallos se guardan en testdata/fuzz/... y se ejecutan siempre después
+go test -fuzz=FuzzParseHeader -fuzztime=60s     # searches
+# failures are saved in testdata/fuzz/... and always run afterwards
 ```
 
-Lo importante no es la cobertura, es la **invariante**: qué debe cumplirse para
-toda entrada aceptada. Un fuzzer sin invariante solo mide cómo se rompe el
-código, no si se rompe el contrato.
+What matters is not coverage, it is the **invariant**: what must hold for
+every accepted input. A fuzzer without an invariant only measures how the
+code breaks, not whether the contract breaks.
 
-## 5. Tests de integración con build tags
+## 5. Integration tests with build tags
 
 ```go
 //go:build integration
@@ -129,82 +129,82 @@ package postgres_test
 go test ./... -tags=integration -race -timeout=10m   # target `make integration`
 ```
 
-Por qué el tag y no `testing.Short()`: con el tag, los tests de integración ni
-siquiera se compilan en el ciclo rápido; con `-short` se compilan y hay que
-acordarse de saltarlos. El tag también se ve en la revisión del PR.
+Why the tag and not `testing.Short()`: with the tag, integration tests are not
+even compiled in the fast cycle; with `-short` they are compiled and you have to
+remember to skip them. The tag is also visible in the PR review.
 
-Dependencias reales: `testcontainers-go` v0.45.0 (2026-11) para Postgres/Redis
-efímeros, o `dockertest` v3.12.0. Regla: **un contenedor por paquete de test**,
-`t.Cleanup` para terminarlo, y `TestMain` si el arranque es caro.
+Real dependencies: `testcontainers-go` v0.45.0 (2026-11) for ephemeral
+Postgres/Redis, or `dockertest` v3.12.0. Rule: **one container per test package**,
+`t.Cleanup` to terminate it, and `TestMain` if startup is expensive.
 
-## 6. Mocks: la jerarquía de preferencia
+## 6. Mocks: the hierarchy of preference
 
-1. **Fake escrito a mano** (10-30 líneas): mapa en memoria, sin dependencias.
-   Es el mejor mock porque no miente: si la interfaz cambia, el fake no compila.
-2. **`go.uber.org/mock` v0.6.0** (el fork mantenido de `golang/mock`, última
-   release del original: 2021-06). Útil para interfaces anchas ya existentes.
-3. **`go-sqlmock` v1.5.2**: para verificar SQL exacto y errores del driver.
-   **Cuidado:** acopla el test al texto de la query; un refactor de SQL rompe
-   tests que no cambiaron de comportamiento. Prefiere integración con Postgres real.
-4. `testify` v1.12.1 para aserciones (`require` para lo que debe parar el test,
-   `assert` para lo que no). `testifylint` avisa de los usos incorrectos.
+1. **Hand-written fake** (10-30 lines): in-memory map, no dependencies.
+   It is the best mock because it does not lie: if the interface changes, the fake does not compile.
+2. **`go.uber.org/mock` v0.6.0** (the maintained fork of `golang/mock`, last
+   release of the original: 2021-06). Useful for existing wide interfaces.
+3. **`go-sqlmock` v1.5.2**: to verify exact SQL and driver errors.
+   **Beware:** it couples the test to the query text; an SQL refactor breaks
+   tests whose behavior did not change. Prefer integration with real Postgres.
+4. `testify` v1.12.1 for assertions (`require` for what must stop the test,
+   `assert` for what must not). `testifylint` warns about incorrect uses.
 
-## 7. Observabilidad: `log/slog` bien usado
+## 7. Observability: `log/slog` well used
 
 ```go
-// El logger se construye UNA vez en main y se inyecta.
+// The logger is built ONCE in main and injected.
 log := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{
     Level: slog.LevelInfo,
 }))
 
-// Enriquecimiento por petición: un logger derivado, no una variable global.
+// Per-request enrichment: a derived logger, not a global variable.
 log = log.With("request_id", reqID, "route", r.Pattern)
 
-// Logging con contexto: respeta cancelación y permite correlación.
-log.InfoContext(ctx, "pedido creado", "order_id", id, "items", len(items))
+// Logging with context: respects cancellation and enables correlation.
+log.InfoContext(ctx, "order created", "order_id", id, "items", len(items))
 ```
 
-Reglas:
-- **JSON en producción**, texto en local (`LOG_FORMAT=json|text` como en el starter).
-- **`*Context` siempre** que haya un ctx: permite que un handler de slog añada
-  trazas o descarte logs de peticiones canceladas.
-- **Nunca** `log.Println` de la stdlib mezclado con slog: dos formatos, dos destinos.
-- **No loguees el error dos veces** (una en cada capa). Log en el borde, donde
-  tienes toda la información; las capas internas solo envuelven.
-- **Claves estables y en snake_case** (`request_id`, `order_id`, `duration_ms`).
-  `sloglint` con `key-naming-case: snake` lo verifica (configurado en esta skill).
+Rules:
+- **JSON in production**, text locally (`LOG_FORMAT=json|text` like in the starter).
+- **`*Context` always** when there is a ctx: it lets a slog handler add
+  traces or discard logs from canceled requests.
+- **Never** stdlib `log.Println` mixed with slog: two formats, two destinations.
+- **Do not log the error twice** (once in each layer). Log at the boundary, where
+  you have all the information; internal layers only wrap.
+- **Stable keys in snake_case** (`request_id`, `order_id`, `duration_ms`).
+  `sloglint` with `key-naming-case: snake` verifies it (configured in this skill).
 
-### Métricas y trazas
-- Prometheus: `prometheus/client_golang` v1.25.0. Nombra métricas con
-  `_total` para contadores y `_seconds` para histogramas; usa labels de baja
-  cardinalidad (nunca un ID de usuario como label).
-- OpenTelemetry: si necesitas trazas distribuidas, OTel es el estándar; su
-  integración con `slog` permite que el `trace_id` aparezca en los logs.
-- **`net/http/pprof`**: monta `/debug/pprof/*` en un **listener interno**
-  (otro puerto, otra red), nunca en el puerto público. El endpoint
-  `/debug/pprof/goroutineleak` es nuevo en 1.27 y expone internals del proceso.
+### Metrics and traces
+- Prometheus: `prometheus/client_golang` v1.25.0. Name metrics with
+  `_total` for counters and `_seconds` for histograms; use low-cardinality
+  labels (never a user ID as a label).
+- OpenTelemetry: if you need distributed traces, OTel is the standard; its
+  integration with `slog` lets the `trace_id` appear in logs.
+- **`net/http/pprof`**: mount `/debug/pprof/*` on an **internal listener**
+  (another port, another network), never on the public port. The endpoint
+  `/debug/pprof/goroutineleak` is new in 1.27 and exposes process internals.
 
 ```go
-// BIEN: métricas/pprof en un mux interno que no se publica
+// RIGHT: metrics/pprof on an internal mux that is not published
 internalMux := http.NewServeMux()
 internalMux.Handle("/debug/pprof/", http.DefaultServeMux)
 go func() { _ = http.ListenAndServe("127.0.0.1:6060", internalMux) }()
 ```
 
-## 8. Cobertura: úsala como faro, no como meta
+## 8. Coverage: use it as a lighthouse, not as a goal
 
-- `make cover` produce `coverage.html`. Mira **qué** no está cubierto, no el número.
-- Un 100 % de cobertura con asserts vacíos es peor que un 60 % con invariantes.
-- Cobertura mínima en CI: razonable como ratchet (no bajar de lo actual), no
-  como puerta absoluta.
+- `make cover` produces `coverage.html`. Look at **what** is not covered, not the number.
+- 100% coverage with empty asserts is worse than 60% with invariants.
+- Minimum coverage in CI: reasonable as a ratchet (do not go below the current one), not
+  as an absolute gate.
 
-## 9. Checklist de testing
+## 9. Testing checklist
 
-- [ ] Tests de tabla con `t.Parallel()` y nombres descriptivos.
-- [ ] `t.Cleanup` en todo setup; sin `defer` en helpers que reciben `t`.
-- [ ] Handlers probados con `NewRecorder`; flujos completos con `NewTestServer`.
-- [ ] Código concurrente: `-race` en CI + `synctest` o `goleak`.
-- [ ] Al menos un fuzzer con invariante en cada parser/decoder propio.
-- [ ] Integración con tag `integration` y contenedor efímero.
-- [ ] Errores probados explícitamente (`errors.Is`/`As`), no solo el camino feliz.
-- [ ] Logs estructurados con claves estables y sin datos sensibles.
+- [ ] Table tests with `t.Parallel()` and descriptive names.
+- [ ] `t.Cleanup` in all setup; no `defer` in helpers that receive `t`.
+- [ ] Handlers tested with `NewRecorder`; full flows with `NewTestServer`.
+- [ ] Concurrent code: `-race` in CI + `synctest` or `goleak`.
+- [ ] At least one fuzzer with an invariant in every custom parser/decoder.
+- [ ] Integration with the `integration` tag and an ephemeral container.
+- [ ] Errors tested explicitly (`errors.Is`/`As`), not only the happy path.
+- [ ] Structured logs with stable keys and no sensitive data.

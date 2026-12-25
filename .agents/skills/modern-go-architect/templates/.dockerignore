@@ -1,8 +1,8 @@
-# .dockerignore — sin esto, el contexto de build incluye .git, binarios locales
-# y dependencias, y cada build tarda minutos en copiar cientos de MB.
+# .dockerignore — without this, the build context includes .git, local binaries
+# and dependencies, and each build takes minutes copying hundreds of MB.
 #
-# Un contexto pequeño también mejora la caché: cualquier fichero que cambie
-# invalida la capa COPY . .
+# A small context also improves the cache: any file that changes
+# invalidates the COPY . . layer.
 
 .git
 .git/**

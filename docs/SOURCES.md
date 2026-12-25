@@ -1,0 +1,73 @@
+# Sources
+
+Opened and read on **24 December 2026** with Obscura 0.2.9, unless stated otherwise. Market ones and earlier ones: [historico/FUENTES.md](historico/FUENTES.md).
+
+**Rules:** open the document, do not cite a search engine. The official source replaces the blog. Anything that expires is reviewed before each phase.
+
+---
+
+## Teltonika
+
+| Source | Used for |
+|---|---|
+| [Data sending protocol](https://wiki.teltonika-gps.com/view/Teltonika_Data_Sending_Protocols) | IMEI, frame, CRC, ACK. Maximum packet: 1,280 B |
+| [FMC130 parameter list](https://wiki.teltonika-gps.com/view/FMC130_Parameter_list) and [FMB120 parameter list](https://wiki.teltonika-gps.com/view/FMB120_Parameter_list) | Factory values: 1000 = 300 s, 1001 = 30 s, 1002 = newest first, 1003 = no ping, 1004 = AVL ACK |
+| [FMC130 GPRS settings](https://wiki.teltonika-gps.com/view/FMC130_GPRS_settings) | The ping is a `0xFF` byte. Backup server and *Duplicate* |
+| [FMC130 AVL IDs](https://wiki.teltonika-gps.com/view/FMC130_Teltonika_Data_Sending_Parameters_ID) | 10800–10803 temperature, 10804–10807 humidity, 10808 magnet, 10820 battery |
+| [EYE BTSMP1](https://wiki.teltonika-gps.com/view/EYE_SENSOR_/_BTSMP1) · [FAQ](https://wiki.teltonika-gps.com/view/EYE_FAQ) | Errors 25000 and 25001, minimum firmware, range, 4 sensors in MAC mode |
+| [EYE firmware errata](https://wiki.teltonika-gps.com/view/BTS_firmware_errata) | A bug that can leave the sensor unable to announce itself |
+| [Traccar 6.18.1, frame reading](https://raw.githubusercontent.com/traccar/traccar/v6.18.1/src/main/java/org/traccar/protocol/TeltonikaFrameDecoder.java) | Confirms that `0xFF` arrives standalone between frames |
+
+The wiki shows no revision date. It has errata: it is cross-checked with captures.
+
+## PostgreSQL
+
+| Source | Used for |
+|---|---|
+| [Security](https://www.postgresql.org/support/security/) · [CVE-2026-120154](https://www.postgresql.org/support/security/CVE-2026-120154/) · [CVE-2026-14666](https://www.postgresql.org/support/security/CVE-2026-14666/) | Minimum versions: 17.12 and 18.7 |
+| [Versions](https://www.postgresql.org/support/versioning/) | 18 ends on 14-11-2030. 19 was released on 19-11-2026 |
+| [RLS](https://www.postgresql.org/docs/18/ddl-rowsecurity.html) · [rules and privileges](https://www.postgresql.org/docs/18/rules-privileges.html) | What it covers and what it does not; indexes and `LEAKPROOF` |
+| [CREATE FUNCTION](https://www.postgresql.org/docs/18/sql-createfunction.html) · [default privileges](https://www.postgresql.org/docs/18/sql-alterdefaultprivileges.html) | Anyone can execute a new function |
+| [Partitions](https://www.postgresql.org/docs/18/ddl-partitioning.html) | Creation and retirement by month |
+| [Replication](https://www.postgresql.org/docs/18/warm-standby.html) · [continuous archiving](https://www.postgresql.org/docs/18/continuous-archiving.html) | Asynchronous replication can lose the last confirmed data |
+| [mise](https://mise.jdx.dev) · [PostgreSQL on conda-forge](https://anaconda.org/conda-forge/postgresql) | Stack and development environment (DL-39); PostgreSQL is installed by mise |
+| [Queues in Postgres, Brandur](https://brandur.org/postgres-queues) 🟡 blog | Long transactions and queues |
+
+## Languages and packages
+
+| Source | Used for |
+|---|---|
+| [Go, releases](https://go.dev/doc/devel/release) · [installation](https://go.dev/doc/install) · [toolchain](https://go.dev/doc/toolchain) | 1.27.5 current. Advisory source: [vuln.go.dev](https://vuln.go.dev) and [OSV](https://api.osv.dev/v1/query) |
+| [Node, schedule](https://nodejs.org/en/about/previous-releases) · [versions](https://nodejs.org/dist/index.json) | 24 entered maintenance on 20-10-2026 (until 30-4-2028). 26 "Lithium" is the active LTS until 30-4-2029 |
+| [pgx, changes](https://raw.githubusercontent.com/jackc/pgx/master/CHANGELOG.md) | 5.13.0 is the latest |
+| Advisories for [React](https://github.com/facebook/react/security/advisories), [Vite](https://github.com/vitejs/vite/security/advisories), [TanStack Router](https://github.com/TanStack/router/security/advisories) and [MapLibre](https://github.com/maplibre/maplibre-gl-js/security/advisories) | None affects the locked versions (`pnpm audit`: 0) |
+| [pnpm, supply-chain security](https://pnpm.io/supply-chain-security) · [settings](https://pnpm.io/settings) · [lockfile format](https://pnpm.io/lockfile-format) | Package manager and supply gate (DL-40) |
+| [uv, installation](https://docs.astral.sh/uv/getting-started/installation/) | Stack via mise (DL-39) |
+
+## Security
+
+| Source | Used for |
+|---|---|
+| [NIST SP 800-63B-4](https://pages.nist.gov/800-63-4/sp800-63b.html) | 30 days in total with one factor; 24 h with two |
+| [OWASP ASVS 5.0, sessions](https://raw.githubusercontent.com/OWASP/ASVS/v5.0.0/5.0/en/0x16-V7-Session-Management.md) | Absolute cap; close everything on deactivation |
+| OWASP: [passwords](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html) · [sessions](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html) · [multi-tenant](https://cheatsheetseries.owasp.org/cheatsheets/Multi_Tenant_Security_Cheat_Sheet.html) · [logging](https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html) | Argon2id, cookies, per-transaction context |
+
+## Algeria, official text
+
+| Text | Used for |
+|---|---|
+| [Geolocation tender](https://www.arpce.dz/fr/file/b8e6g3), 2022, annex D | Hosting, encryption, log, identity, records |
+| [ARPCE file](https://www.arpce.dz/fr/service/gps) | Authorisation documents. It asks for the architecture and the equipment brands |
+| [ARPCE, decision 03/2026](https://www.arpce.dz/en/file/a4j7c7), 22-1-2026 | Subscriber identification |
+| [ARPCE, decision 06/2026](https://www.arpce.dz/fr/file/a3y6u1) | Only the header was read: mobile telephony and satellite. Not our case |
+| [Law 25-11](https://www.joradp.dz/FTP/JO-FRANCAIS/2025/F2025048.pdf) and [Law 18-07](https://www.joradp.dz/FTP/JO-FRANCAIS/2018/F2018034.pdf) | Personal data |
+| [Arrêté of 30-9-2025](https://joradp.dz/FTP/jo-francais/2026/F2026018.pdf) | Temperature in pharmaceutical distribution |
+
+## Not found or not opened
+
+| What | Effect |
+|---|---|
+| ANPDP website (data authority) | Not responding |
+| Access log regulation (Law 25-11, art. 41 bis 3) | Not located. The log may need more fields |
+| Current text on equipment homologation | I searched the [Journal officiel no. 10 of 2026](https://www.joradp.dz/FTP/JO-FRANCAIS/2026/F2026010.pdf) and it is not there. Ask ARPCE |
+| Pharmaceutical guide of 2026 | The ministry does not respond |

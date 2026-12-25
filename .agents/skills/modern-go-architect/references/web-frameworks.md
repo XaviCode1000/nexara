@@ -1,36 +1,36 @@
-# Frameworks web: chi, Echo, Gin, Fiber y la stdlib
+# Web frameworks: chi, Echo, Gin, Fiber and the stdlib
 
-> Versiones verificadas contra `proxy.golang.org` el 2026-12-24. La columna
-> "última release" es la prueba de salud: un router sin release en 5 años no es
-> una apuesta, es una herencia.
+> Versions verified against `proxy.golang.org` on 2026-12-24. The
+> "latest release" column is the health check: a router with no release in 5 years is not
+> a bet, it is a legacy.
 
-## 1. Tabla de decisión
+## 1. Decision table
 
-| Opción | Última release | Cuándo elegirla | Cuándo NO |
+| Option | Latest release | When to choose it | When NOT to |
 |---|---|---|---|
-| **`net/http` ServeMux** | stdlib 1.27.5 | <= 15 rutas, API interna, cero dependencias; patrones `"GET /items/{id}"` desde 1.22 | necesitas middleware por grupo, sub-routers anidados o helpers de binding |
-| **chi** v5.5.0 (2026-10) | `github.com/go-chi/chi/v5` | API REST mediana/grande, middleware por subárbol, `http.Handler` 100 % compatible | equipos que necesitan binding/validación integrados |
-| **Echo** v4.16.6 (2026-11) | `github.com/labstack/echo/v4` | quieres binding, validación, grupos y renderizado integrados sin salir de `net/http` | no quieres acoplarte a sus tipos `echo.Context` en todos los handlers |
-| **Gin** v1.12.0 (2026-02) | `github.com/gin-gonic/gin` | equipo ya formado en Gin; máxima comunidad y ejemplos | proyecto nuevo sin restricción: su `*gin.Context` te aleja de la stdlib |
-| **Fiber** v3.8.0 (2026-12) | `github.com/gofiber/fiber/v3` | vienes de Express y quieres su API | necesitas compatibilidad con `http.Handler`/middleware estándar: Fiber va sobre **fasthttp**, no sobre `net/http` |
-| ~~gorilla/mux~~ | v1.8.1 (**2023-10**) | — | modo mantenimiento; la stdlib ya cubre los patrones y chi cubre los grupos |
-| ~~httprouter~~ | v1.3.0 (**2019**) | — | sin releases desde 2019; sin soporte de `http.Handler` moderno ni middleware |
-| ~~justinas/alice~~ | v1.2.0 (**2019**) | — | encadenar middleware son 15 líneas propias; no merece una dependencia parada |
+| **`net/http` ServeMux** | stdlib 1.27.5 | <= 15 routes, internal API, zero dependencies; `"GET /items/{id}"` patterns since 1.22 | you need per-group middleware, nested sub-routers or binding helpers |
+| **chi** v5.5.0 (2026-10) | `github.com/go-chi/chi/v5` | medium/large REST API, per-subtree middleware, 100% compatible `http.Handler` | teams that need built-in binding/validation |
+| **Echo** v4.16.6 (2026-11) | `github.com/labstack/echo/v4` | you want built-in binding, validation, groups and rendering without leaving `net/http` | you do not want to couple your handlers to its `echo.Context` types |
+| **Gin** v1.12.0 (2026-02) | `github.com/gin-gonic/gin` | team already trained on Gin; largest community and examples | new project without constraints: its `*gin.Context` pushes you away from the stdlib |
+| **Fiber** v3.8.0 (2026-12) | `github.com/gofiber/fiber/v3` | you come from Express and want its API | you need compatibility with `http.Handler`/standard middleware: Fiber runs on **fasthttp**, not `net/http` |
+| ~~gorilla/mux~~ | v1.8.1 (**2023-10**) | — | maintenance mode; the stdlib already covers patterns and chi covers groups |
+| ~~httprouter~~ | v1.3.0 (**2019**) | — | no releases since 2019; no modern `http.Handler` support or middleware |
+| ~~justinas/alice~~ | v1.2.0 (**2019**) | — | chaining middleware is 15 lines of your own; not worth a stalled dependency |
 
-Fiber es la única entrada de la tabla que **rompe** el ecosistema `net/http`.
-Eso decide más proyectos de los que parece: middlewares de terceros, `httptest`,
-`pprof`, tracing de OTel y el propio `http.Server` dejan de aplicar tal cual.
+Fiber is the only entry in the table that **breaks** the `net/http` ecosystem.
+That decides more projects than it seems: third-party middlewares, `httptest`,
+`pprof`, OTel tracing and `http.Server` itself stop applying as-is.
 
-## 2. `net/http` primero: lo que ya puedes hacer sin dependencias
+## 2. `net/http` first: what you can already do without dependencies
 
 ```go
 mux := http.NewServeMux()
-mux.HandleFunc("GET /items/{id}", h.get)     // método + path param (Go 1.22+)
+mux.HandleFunc("GET /items/{id}", h.get)     // method + path param (Go 1.22+)
 mux.HandleFunc("POST /items", h.create)
-id := r.PathValue("id")                      // sin parsear la URL
+id := r.PathValue("id")                      // without parsing the URL
 ```
 
-Y middleware como funciones que envuelven `http.Handler`:
+And middleware as functions wrapping `http.Handler`:
 
 ```go
 func withTimeout(d time.Duration, next http.Handler) http.Handler {
@@ -42,115 +42,115 @@ func withTimeout(d time.Duration, next http.Handler) http.Handler {
 }
 ```
 
-Si esto te basta, **no añadas un framework**. Una dependencia menos es un CVE
-menos, una versión menos que actualizar y un `go.mod` más pequeño.
+If this is enough, **do not add a framework**. One fewer dependency is one fewer CVE,
+one fewer version to update and a smaller `go.mod`.
 
-## 3. chi: el punto medio
+## 3. chi: the middle ground
 
 ```go
 r := chi.NewRouter()
 r.Use(middleware.RequestID)
 r.Use(middleware.Recoverer)                       // panics -> 500
-r.Use(middleware.Timeout(10 * time.Second))       // cancela el ctx
-// NO usar middleware.RealIP: deprecado por spoofing (ver pitfalls)
+r.Use(middleware.Timeout(10 * time.Second))       // cancels the ctx
+// DO NOT use middleware.RealIP: deprecated for spoofing (see pitfalls)
 
 r.Route("/api/v1", func(r chi.Router) {
     r.Route("/items/{itemID}", func(r chi.Router) {
-        r.Use(loadItemCtx)                        // middleware de subárbol
+        r.Use(loadItemCtx)                        // subtree middleware
         r.Get("/", h.get)
         r.Delete("/", h.delete)
     })
 })
 ```
 
-Ventajas reales: `r.Route` permite middleware **solo** para un subárbol (cargar
-un recurso una vez en lugar de repetirlo en cada handler), y los handlers son
-`http.HandlerFunc` normales, así que puedes testearlos y reutilizarlos.
+Real advantages: `r.Route` allows middleware **only** for a subtree (load
+a resource once instead of repeating it in every handler), and handlers are
+normal `http.HandlerFunc`, so you can test and reuse them.
 
-**Aviso verificado:** `chi/middleware.RealIP` está **deprecado** en v5.5.0
-(`SA1019`, avisos GHSA-3fxj-6jh8-hvhx y relacionados) porque reescribe
-`r.RemoteAddr` con el valor de `X-Forwarded-For`/`True-Client-IP` **sin
-verificar** que la petición venga de un proxy de confianza. El linter lo marca
-y la plantilla de esta skill lo ha eliminado. Si necesitas la IP real, hazlo tú
-validando la cadena de proxies propios.
+**Verified warning:** `chi/middleware.RealIP` is **deprecated** in v5.5.0
+(`SA1019`, advisories GHSA-3fxj-6jh8-hvhx and related) because it rewrites
+`r.RemoteAddr` with the value of `X-Forwarded-For`/`True-Client-IP` **without
+verifying** that the request comes from a trusted proxy. The linter flags it
+and this skill's template has removed it. If you need the real IP, do it yourself
+by validating the chain of your own proxies.
 
-Plantilla completa: `templates/chi-api/main.go` (compila, `go vet` y lint
-limpios contra chi v5.5.0).
+Full template: `templates/chi-api/main.go` (compiles, clean `go vet` and lint
+against chi v5.5.0).
 
-## 4. Echo y Gin: lo que ganas y lo que pagas
+## 4. Echo and Gin: what you gain and what you pay
 
-**Ganas**: binding (`c.Bind`), validación integrada, grupos, helpers de
-respuesta, y una comunidad enorme de ejemplos.
+**You gain**: binding (`c.Bind`), built-in validation, groups, response
+helpers, and a huge community of examples.
 
-**Pagas**: tus handlers dependen de `*echo.Context` / `*gin.Context`. Eso
-significa que:
-- tu capa de transporte no es testeable con `httptest` puro sin adaptadores;
-- tu middleware no sirve en otros servicios `net/http`;
-- migrar después cuesta más que haber empezado con `net/http`.
+**You pay**: your handlers depend on `*echo.Context` / `*gin.Context`. That
+means:
+- your transport layer is not testable with plain `httptest` without adapters;
+- your middleware does not work in other `net/http` services;
+- migrating later costs more than having started with `net/http`.
 
 ```go
-// Gin: el handler conoce el framework
+// Gin: the handler knows the framework
 func (h *Handler) GetItem(c *gin.Context) {
     id := c.Param("id")
-    it, err := h.svc.Get(c.Request.Context(), id)  // usa el ctx REAL, no c.Copy() sin motivo
-    if err != nil { c.JSON(http.StatusInternalServerError, gin.H{"error": "interno"}); return }
+    it, err := h.svc.Get(c.Request.Context(), id)  // uses the REAL ctx, not c.Copy() without reason
+    if err != nil { c.JSON(http.StatusInternalServerError, gin.H{"error": "internal"}); return }
     c.JSON(http.StatusOK, it)
 }
 ```
 
-Regla de oro si eliges Gin o Echo: mantén la **lógica de negocio fuera** de los
-handlers. El handler traduce HTTP ↔ dominio; si el dominio importa `gin`, has
-perdido la separación.
+Golden rule if you choose Gin or Echo: keep **business logic outside** the
+handlers. The handler translates HTTP ↔ domain; if the domain imports `gin`, you have
+lost the separation.
 
-## 5. Middleware: orden correcto (aplica a todos)
+## 5. Middleware: correct order (applies to all)
 
 ```
-recoverer      <- el más externo: captura panics de todo lo demás
-  request_id   <- genera el id que usarán los logs
-    logger     <- mide y registra el status final
+recoverer      <- the outermost: catches panics from everything else
+  request_id   <- generates the id the logs will use
+    logger     <- measures and records the final status
       metrics
-        auth        <- corta pronto lo no autorizado
+        auth        <- cuts unauthorized requests early
           rate_limit
-            timeout     <- deadline del handler
+            timeout     <- handler deadline
               body_limit
                 handler
 ```
 
-Si pones `recoverer` dentro del logger, un panic en el logger no se captura.
-Si pones `auth` después de `rate_limit`, gastas CPU en atacantes no
-autenticados. El orden es parte de la seguridad, no un detalle estético.
+If you put `recoverer` inside the logger, a panic in the logger is not caught.
+If you put `auth` after `rate_limit`, you spend CPU on unauthenticated
+attackers. Order is part of security, not an aesthetic detail.
 
-## 6. Errores HTTP: mapeo centralizado
+## 6. HTTP errors: centralized mapping
 
 ```go
 func (s *Server) handleError(w http.ResponseWriter, r *http.Request, err error) {
     switch {
     case errors.Is(err, order.ErrNotFound):
-        writeError(w, http.StatusNotFound, "no existe")
+        writeError(w, http.StatusNotFound, "does not exist")
     case errors.Is(err, order.ErrConflict):
-        writeError(w, http.StatusConflict, "conflicto")
+        writeError(w, http.StatusConflict, "conflict")
     case errors.Is(err, context.DeadlineExceeded):
-        writeError(w, http.StatusGatewayTimeout, "tiempo agotado")
+        writeError(w, http.StatusGatewayTimeout, "time exceeded")
     default:
         var ve *order.ValidationError
         if errors.As(err, &ve) {
             writeError(w, http.StatusUnprocessableEntity, ve.Msg)
             return
         }
-        // Nunca expongas el error interno al cliente.
-        s.log.ErrorContext(r.Context(), "error no controlado", "err", err)
-        writeError(w, http.StatusInternalServerError, "error interno")
+        // Never expose the internal error to the client.
+        s.log.ErrorContext(r.Context(), "unhandled error", "err", err)
+        writeError(w, http.StatusInternalServerError, "internal error")
     }
 }
 ```
 
-Un único punto de traducción evita el clásico `if err != nil { c.JSON(500, err) }`
-repetido 40 veces, que además filtra detalles internos al cliente.
+A single translation point avoids the classic `if err != nil { c.JSON(500, err) }`
+repeated 40 times, which also leaks internal details to the client.
 
-## 7. Cuándo el framework NO es el problema
+## 7. When the framework is NOT the problem
 
-Si tu API responde en 800 ms con 1 000 rps, cambiar de router te da
-microsegundos. El problema estará en la base de datos (N+1), en un `json.Marshal`
-de 4 MB, o en una llamada HTTP sin caché. Perfila antes de migrar de framework:
-la diferencia entre chi y Gin en un handler que consulta Postgres es ruido
-estadístico.
+If your API responds in 800 ms at 1,000 rps, changing the router gives you
+microseconds. The problem will be in the database (N+1), in a 4 MB `json.Marshal`,
+or in an uncached HTTP call. Profile before migrating frameworks:
+the difference between chi and Gin in a handler that queries Postgres is statistical
+noise.

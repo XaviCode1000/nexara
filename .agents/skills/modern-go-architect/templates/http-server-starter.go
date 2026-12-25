@@ -1,23 +1,23 @@
-// http-server-starter.go — servidor HTTP de producción con stdlib moderna.
+// http-server-starter.go — production HTTP server with modern stdlib.
 //
-// Requiere Go 1.22+ para las rutas con método de ServeMux ("GET /items/{id}").
-// Verificado compilando con Go 1.27.5: go build, go vet y golangci-lint v2.16.0.
+// Requires Go 1.22+ for ServeMux method routes ("GET /items/{id}").
+// Verified by compiling with Go 1.27.5: go build, go vet and golangci-lint v2.16.0.
 //
-// Qué demuestra este fichero (y por qué):
-//   - timeouts explícitos en http.Server: el default de ReadTimeout/WriteTimeout
-//     es 0 = sin límite, y un cliente lento puede consumir un worker para siempre;
-//   - http.MaxBytesReader: corta cuerpos grandes antes de que lleguen a memoria;
-//   - log/slog estructurado y cableado por context, no un logger global mutable;
-//   - signal.NotifyContext + Shutdown con deadline: cierre ordenado real;
-//   - Server.MaxHeaderValueCount (Go 1.27, default 500) como defensa en profundidad;
-//   - middleware como http.Handler envolvente (sin framework, sin magia).
+// What this file demonstrates (and why):
+//   - explicit timeouts on http.Server: the default of ReadTimeout/WriteTimeout
+//     is 0 = no limit, and a slow client can consume a worker forever;
+//   - http.MaxBytesReader: cuts large bodies before they reach memory;
+//   - structured log/slog wired through context, not a mutable global logger;
+//   - signal.NotifyContext + Shutdown with deadline: real orderly shutdown;
+//   - Server.MaxHeaderValueCount (Go 1.27, default 500) as defense in depth;
+//   - middleware as a wrapping http.Handler (no framework, no magic).
 //
-// Lo que NO demuestra a propósito: autenticación, TLS, métricas ni tracing.
-// Para eso, ver references/security-and-supply-chain.md y
+// What this deliberately does NOT demonstrate: authentication, TLS, metrics or tracing.
+// For that, see references/security-and-supply-chain.md and
 // references/testing-and-observability.md.
 //
-// Package main implementa un servicio HTTP de ejemplo con timeouts explícitos,
-// logging estructurado y cierre ordenado, listo para servir de esqueleto.
+// Package main implements a sample HTTP service with explicit timeouts,
+// structured logging and orderly shutdown, ready to serve as a skeleton.
 package main
 
 import (
@@ -36,11 +36,11 @@ import (
 )
 
 // ---------------------------------------------------------------------------
-// Configuración
+// Configuration
 // ---------------------------------------------------------------------------
 
-// config se construye una sola vez al arrancar y se pasa por valor: nada de
-// variables globales mutables ni init() con lectura de entorno.
+// config is built once at startup and passed by value: no mutable global
+// variables or init() reading the environment.
 type config struct {
 	Addr            string
 	ReadTimeout     time.Duration
@@ -91,7 +91,7 @@ func envOr(key, fallback string) string {
 func parseLevel(s string) (slog.Level, error) {
 	var lvl slog.Level
 	if err := lvl.UnmarshalText([]byte(strings.ToUpper(s))); err != nil {
-		return 0, fmt.Errorf("nivel de log inválido %q: %w", s, err)
+		return 0, fmt.Errorf("invalid log level %q: %w", s, err)
 	}
 	return lvl, nil
 }
@@ -105,22 +105,22 @@ func newLogger(cfg config) *slog.Logger {
 }
 
 // ---------------------------------------------------------------------------
-// Dominio mínimo de ejemplo
+// Minimal sample domain
 // ---------------------------------------------------------------------------
 
-// ErrNotFound es un error centinela: los llamadores lo comparan con errors.Is
-// y la capa HTTP lo traduce a un status code. Es el patrón que evita que la
-// lógica de negocio importe "net/http" solo para devolver un 404.
-var ErrNotFound = errors.New("recurso no encontrado")
+// ErrNotFound is a sentinel error: callers compare it with errors.Is
+// and the HTTP layer translates it to a status code. It is the pattern that keeps
+// business logic from importing "net/http" just to return a 404.
+var ErrNotFound = errors.New("resource not found")
 
 type Item struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
 }
 
-// Store es una interfaz pequeña, definida por el consumidor (este paquete).
-// "Accept interfaces, return structs": el handler depende de lo que necesita,
-// no de un repositorio de 20 métodos.
+// Store is a small interface, defined by the consumer (this package).
+// "Accept interfaces, return structs": the handler depends on what it needs,
+// not on a 20-method repository.
 type Store interface {
 	Get(ctx context.Context, id string) (Item, error)
 }
@@ -131,13 +131,13 @@ type memoryStore struct {
 
 func newMemoryStore() *memoryStore {
 	return &memoryStore{items: map[string]Item{
-		"1": {ID: "1", Name: "teclado"},
-		"2": {ID: "2", Name: "ratón"},
+		"1": {ID: "1", Name: "keyboard"},
+		"2": {ID: "2", Name: "mouse"},
 	}}
 }
 
 func (s *memoryStore) Get(ctx context.Context, id string) (Item, error) {
-	if err := ctx.Err(); err != nil { // respeta la cancelación antes de trabajar
+	if err := ctx.Err(); err != nil { // respects cancellation before working
 		return Item{}, err
 	}
 	it, ok := s.items[id]
@@ -151,8 +151,8 @@ func (s *memoryStore) Get(ctx context.Context, id string) (Item, error) {
 // Handlers
 // ---------------------------------------------------------------------------
 
-// api agrupa sus colaboradores explícitos: logger + store. Nada se obtiene de
-// variables globales, así que los tests construyen su propia instancia.
+// api groups its explicit collaborators: logger + store. Nothing is obtained from
+// global variables, so tests build their own instance.
 type api struct {
 	log     *slog.Logger
 	store   Store
@@ -162,16 +162,16 @@ type api struct {
 func (a *api) routes() http.Handler {
 	mux := http.NewServeMux()
 
-	// ServeMux con métodos (Go 1.22+). Evita routers de terceros para APIs
-	// pequeñas; usa chi cuando necesites middleware por grupo de rutas.
+	// ServeMux with methods (Go 1.22+). Avoids third-party routers for small
+	// APIs; use chi when you need middleware per route group.
 	mux.HandleFunc("GET /healthz", a.handleHealth)
 	mux.HandleFunc("GET /items/{id}", a.handleGetItem)
 	mux.HandleFunc("POST /items", a.handleCreateItem)
 
-	// Orden deliberado (de fuera hacia dentro):
+	// Deliberate order (outside in):
 	// recoverer -> requestLogger -> limitBody -> mux
-	// El recovery va por fuera para capturar también los panics del logger;
-	// el límite de cuerpo va por dentro porque no necesita ver el panic.
+	// Recovery goes outside to also catch logger panics;
+	// the body limit goes inside because it does not need to see the panic.
 	return a.recoverer(a.requestLogger(a.limitBody(mux)))
 }
 
@@ -184,16 +184,16 @@ func (a *api) handleHealth(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (a *api) handleGetItem(w http.ResponseWriter, r *http.Request) {
-	id := r.PathValue("id") // Go 1.22+: sin parsear la URL a mano
+	id := r.PathValue("id") // Go 1.22+: without parsing the URL by hand
 	it, err := a.store.Get(r.Context(), id)
 	if err != nil {
 		if errors.Is(err, ErrNotFound) {
-			writeError(w, a.log, http.StatusNotFound, "no existe el item")
+			writeError(w, a.log, http.StatusNotFound, "item does not exist")
 			return
 		}
-		// El detalle del error se registra, no se devuelve al cliente.
+		// The error detail is logged, not returned to the client.
 		a.log.ErrorContext(r.Context(), "get item", "err", err, "item_id", id)
-		writeError(w, a.log, http.StatusInternalServerError, "error interno")
+		writeError(w, a.log, http.StatusInternalServerError, "internal error")
 		return
 	}
 	writeJSON(w, a.log, http.StatusOK, it)
@@ -202,18 +202,18 @@ func (a *api) handleGetItem(w http.ResponseWriter, r *http.Request) {
 func (a *api) handleCreateItem(w http.ResponseWriter, r *http.Request) {
 	var in Item
 	dec := json.NewDecoder(r.Body)
-	dec.DisallowUnknownFields() // en APIs internas, mejor fallar rápido
+	dec.DisallowUnknownFields() // in internal APIs, better to fail fast
 	if err := dec.Decode(&in); err != nil {
 		var tooBig *http.MaxBytesError
 		if errors.As(err, &tooBig) {
-			writeError(w, a.log, http.StatusRequestEntityTooLarge, "cuerpo demasiado grande")
+			writeError(w, a.log, http.StatusRequestEntityTooLarge, "body too large")
 			return
 		}
-		writeError(w, a.log, http.StatusBadRequest, "JSON inválido")
+		writeError(w, a.log, http.StatusBadRequest, "invalid JSON")
 		return
 	}
 	if in.Name == "" {
-		writeError(w, a.log, http.StatusUnprocessableEntity, "name es obligatorio")
+		writeError(w, a.log, http.StatusUnprocessableEntity, "name is required")
 		return
 	}
 	if in.ID == "" {
@@ -230,10 +230,10 @@ type ctxKey int
 
 const ctxKeyRequestID ctxKey = iota
 
-// limitBody envuelve el Body con http.MaxBytesReader. Sin esto, un POST de 2 GB
-// se materializa en RAM (o en disco temporal) antes de que tu código lo vea.
-// Al superar el límite, la lectura devuelve *http.MaxBytesError y el handler
-// puede responder 413 en lugar de 400.
+// limitBody wraps the Body with http.MaxBytesReader. Without this, a 2 GB POST
+// is materialized in RAM (or on temporary disk) before your code sees it.
+// When exceeding the limit, the read returns *http.MaxBytesError and the handler
+// can respond 413 instead of 400.
 func (a *api) limitBody(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Body != nil {
@@ -252,7 +252,7 @@ func (a *api) requestLogger(next http.Handler) http.Handler {
 		}
 		ctx := context.WithValue(r.Context(), ctxKeyRequestID, reqID)
 		r = r.WithContext(ctx)
-		// Las goroutines hijas heredan el logger ya enriquecido.
+		// Child goroutines inherit the already-enriched logger.
 		log := a.log.With("request_id", reqID, "method", r.Method, "path", r.URL.Path)
 		ctx = withLogger(ctx, log)
 		r = r.WithContext(ctx)
@@ -277,18 +277,18 @@ func (a *api) recoverer(next http.Handler) http.Handler {
 			if rec == nil {
 				return
 			}
-			// http.ErrAbortHandler es una señal de aborto deliberada: se propaga.
+			// http.ErrAbortHandler is a deliberate abort signal: it propagates.
 			if err, ok := rec.(error); ok && errors.Is(err, http.ErrAbortHandler) {
 				panic(rec)
 			}
-			loggerFrom(ctx, a.log).ErrorContext(ctx, "panic recuperado", "panic", rec)
-			writeError(w, a.log, http.StatusInternalServerError, "error interno")
+			loggerFrom(ctx, a.log).ErrorContext(ctx, "recovered panic", "panic", rec)
+			writeError(w, a.log, http.StatusInternalServerError, "internal error")
 		}()
 		next.ServeHTTP(w, r)
 	})
 }
 
-// statusRecorder captura el status para el log de acceso.
+// statusRecorder captures the status for the access log.
 type statusRecorder struct {
 	http.ResponseWriter
 	status  int
@@ -320,7 +320,7 @@ func loggerFrom(ctx context.Context, fallback *slog.Logger) *slog.Logger {
 }
 
 // ---------------------------------------------------------------------------
-// Respuestas
+// Responses
 // ---------------------------------------------------------------------------
 
 type errorResponse struct {
@@ -331,8 +331,8 @@ func writeJSON(w http.ResponseWriter, log *slog.Logger, status int, v any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(status)
 	if err := json.NewEncoder(w).Encode(v); err != nil {
-		// Si Headers ya se enviaron, no hay forma de cambiar el status:
-		// solo queda registrarlo.
+		// If Headers were already sent, there is no way to change the status:
+		// all that remains is to log it.
 		log.Error("encode response", "err", err)
 	}
 }
@@ -347,7 +347,7 @@ func writeError(w http.ResponseWriter, log *slog.Logger, status int, msg string)
 
 func main() {
 	if err := run(); err != nil {
-		// Fatal con stderr directo: main aún no tiene logger configurado.
+		// Fatal with stderr direct: main does not have a configured logger yet.
 		fmt.Fprintf(os.Stderr, "fatal: %v\n", err)
 		os.Exit(1)
 	}
@@ -359,10 +359,10 @@ func run() error {
 		return err
 	}
 	log := newLogger(cfg)
-	slog.SetDefault(log) // útil para librerías que usan slog.Default()
+	slog.SetDefault(log) // useful for libraries that use slog.Default()
 
-	// NotifyContext: el contexto se cancela con SIGINT/SIGTERM. Es el patrón
-	// correcto frente a signal.Notify + canal manual (evita fugas y carreras).
+	// NotifyContext: the context is canceled with SIGINT/SIGTERM. It is the correct
+	// pattern versus signal.Notify + manual channel (avoids leaks and races).
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
@@ -371,22 +371,22 @@ func run() error {
 	srv := &http.Server{
 		Addr:    cfg.Addr,
 		Handler: a.routes(),
-		// Sin ReadHeaderTimeout, Slowloris es trivial: el atacante abre
-		// conexiones y envía cabeceras byte a byte.
+		// Without ReadHeaderTimeout, Slowloris is trivial: the attacker opens
+		// connections and sends headers byte by byte.
 		ReadHeaderTimeout: cfg.ReadTimeout,
 		ReadTimeout:       cfg.ReadTimeout,
 		WriteTimeout:      cfg.WriteTimeout,
 		IdleTimeout:       cfg.IdleTimeout,
 		MaxHeaderBytes:    1 << 20,
-		// Go 1.27: límite de valores por cabecera (default 500). Bajarlo es
-		// defensa en profundidad frente a cabeceras fragmentadas maliciosas.
+		// Go 1.27: limit of values per header (default 500). Lowering it is
+		// defense in depth against maliciously fragmented headers.
 		MaxHeaderValueCount: 200,
 		ErrorLog:            slog.NewLogLogger(log.Handler(), slog.LevelWarn),
 	}
 
 	errCh := make(chan error, 1)
 	go func() {
-		log.Info("servidor escuchando", "addr", cfg.Addr)
+		log.Info("server listening", "addr", cfg.Addr)
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			errCh <- fmt.Errorf("listen: %w", err)
 			return
@@ -398,16 +398,16 @@ func run() error {
 	case err := <-errCh:
 		return err
 	case <-ctx.Done():
-		log.Info("señal recibida, cerrando")
+		log.Info("signal received, shutting down")
 	}
 
-	// Shutdown espera a las peticiones en vuelo. Con un deadline propio:
-	// si un handler se cuelga, no bloqueamos el pod hasta que lo mate el orquestador.
+	// Shutdown waits for in-flight requests. With its own deadline:
+	// if a handler hangs, we do not block the pod until the orchestrator kills it.
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), cfg.ShutdownTimeout)
 	defer cancel()
 	if err := srv.Shutdown(shutdownCtx); err != nil {
 		return fmt.Errorf("shutdown: %w", err)
 	}
-	log.Info("cerrado limpiamente")
+	log.Info("closed cleanly")
 	return nil
 }

@@ -1,14 +1,14 @@
-// http-server_test.go — tests del starter, con las herramientas de Go 1.27.
+// http-server_test.go — starter tests, with Go 1.27 tools.
 //
-// Verificado con Go 1.27.5: go test ./... -race pasa.
+// Verified with Go 1.27.5: go test ./... -race passes.
 //
-// Tres ideas que este fichero demuestra:
-//  1. Table-driven + t.Parallel() + t.Cleanup(): el patrón por defecto.
-//  2. httptest.NewTestServer (Go 1.27): servidor con red en memoria, sin abrir
-//     puertos TCP. Combinado con testing/synctest, permite probar timeouts y
-//     reintentos sin esperar segundos reales.
-//  3. El reloj falso del bubble solo avanza cuando todas las goroutines están
-//     bloqueadas: los tests de concurrencia se vuelven deterministas.
+// Three ideas this file demonstrates:
+//  1. Table-driven + t.Parallel() + t.Cleanup(): the default pattern.
+//  2. httptest.NewTestServer (Go 1.27): server with an in-memory network, without opening
+//     TCP ports. Combined with testing/synctest, it lets you test timeouts and
+//     retries without waiting real seconds.
+//  3. The bubble's fake clock only advances when all goroutines are
+//     blocked: concurrency tests become deterministic.
 
 package main
 
@@ -24,8 +24,8 @@ import (
 	"time"
 )
 
-// newTestAPI construye el handler con un logger que descarta la salida: los
-// tests no deben ensuciar stdout ni depender del formato de los logs.
+// newTestAPI builds the handler with a logger that discards output: tests
+// must not dirty stdout or depend on the log format.
 func newTestAPI() http.Handler {
 	log := slog.New(slog.DiscardHandler)
 	return (&api{log: log, store: newMemoryStore(), maxBody: 1 << 20}).routes()
@@ -40,16 +40,16 @@ func TestGetItem(t *testing.T) {
 		wantStatus int
 		wantName   string
 	}{
-		{name: "existe", id: "1", wantStatus: http.StatusOK, wantName: "teclado"},
-		{name: "no existe", id: "999", wantStatus: http.StatusNotFound},
+		{name: "exists", id: "1", wantStatus: http.StatusOK, wantName: "keyboard"},
+		{name: "does not exist", id: "999", wantStatus: http.StatusNotFound},
 	}
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			// NewTestServer (Go 1.27) monta la red en memoria: no hay puerto,
-			// no hay flakiness por colisiones de bind, y funciona dentro de synctest.
+			// NewTestServer (Go 1.27) builds the network in memory: no port,
+			// no flakiness from bind collisions, and it works inside synctest.
 			srv := httptest.NewTestServer(t, newTestAPI())
 			t.Cleanup(srv.Close)
 
@@ -60,7 +60,7 @@ func TestGetItem(t *testing.T) {
 			t.Cleanup(func() { _ = res.Body.Close() })
 
 			if res.StatusCode != tc.wantStatus {
-				t.Fatalf("status = %d, quiero %d", res.StatusCode, tc.wantStatus)
+				t.Fatalf("status = %d, want %d", res.StatusCode, tc.wantStatus)
 			}
 			if tc.wantName == "" {
 				return
@@ -70,7 +70,7 @@ func TestGetItem(t *testing.T) {
 				t.Fatalf("decode: %v", err)
 			}
 			if got.Name != tc.wantName {
-				t.Errorf("name = %q, quiero %q", got.Name, tc.wantName)
+				t.Errorf("name = %q, want %q", got.Name, tc.wantName)
 			}
 		})
 	}
@@ -82,11 +82,11 @@ func TestCreateItemRejectsHugeBody(t *testing.T) {
 	h := (&api{
 		log:     slog.New(slog.DiscardHandler),
 		store:   newMemoryStore(),
-		maxBody: 16, // 16 bytes: cualquier JSON real lo supera
+		maxBody: 16, // 16 bytes: any real JSON exceeds it
 	}).routes()
 
-	// Cuerpo JSON válido pero grande: así el decodificador llega al límite y
-	// devuelve *http.MaxBytesError (un cuerpo inválido fallaría antes, con 400).
+	// Valid but large JSON body: that way the decoder reaches the limit and
+	// returns *http.MaxBytesError (an invalid body would fail earlier, with 400).
 	body := `{"id":"1","name":"` + strings.Repeat("x", 1000) + `"}`
 	req := httptest.NewRequest(http.MethodPost, "/items", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
@@ -95,21 +95,21 @@ func TestCreateItemRejectsHugeBody(t *testing.T) {
 	h.ServeHTTP(rec, req)
 
 	if rec.Code != http.StatusRequestEntityTooLarge {
-		t.Fatalf("status = %d, quiero %d", rec.Code, http.StatusRequestEntityTooLarge)
+		t.Fatalf("status = %d, want %d", rec.Code, http.StatusRequestEntityTooLarge)
 	}
 }
 
-// TestRequestTimeout verifica el timeout del cliente con reloj falso:
-// el test "espera" 5 segundos pero corre en microsegundos.
+// TestRequestTimeout verifies the client timeout with a fake clock:
+// the test "waits" 5 seconds but runs in microseconds.
 //
-// Requiere Go 1.27+ (httptest.NewTestServer sobre red en memoria).
+// Requires Go 1.27+ (httptest.NewTestServer on an in-memory network).
 func TestRequestTimeout(t *testing.T) {
 	t.Parallel()
 
 	synctest.Test(t, func(t *testing.T) {
 		slow := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			select {
-			case <-time.After(5 * time.Second): // tiempo falso dentro del bubble
+			case <-time.After(5 * time.Second): // fake time inside the bubble
 				w.WriteHeader(http.StatusOK)
 			case <-r.Context().Done():
 				return
@@ -119,20 +119,20 @@ func TestRequestTimeout(t *testing.T) {
 		srv := httptest.NewTestServer(t, slow)
 
 		client := srv.Client()
-		client.Timeout = time.Second // deadline < 5s del handler
+		client.Timeout = time.Second // deadline < 5s of the handler
 
-		_, err := client.Get(srv.URL + "/lento")
+		_, err := client.Get(srv.URL + "/slow")
 		if err == nil {
-			t.Fatal("esperaba un error de timeout")
+			t.Fatal("expected a timeout error")
 		}
 		var nerr interface{ Timeout() bool }
 		if !asTimeout(err, &nerr) || !nerr.Timeout() {
-			t.Fatalf("error = %v, quiero un timeout de cliente", err)
+			t.Fatalf("error = %v, want a client timeout", err)
 		}
 	})
 }
 
-// asTimeout evita importar "errors" solo para esto en el ejemplo.
+// asTimeout avoids importing "errors" just for this in the example.
 func asTimeout(err error, target *interface{ Timeout() bool }) bool {
 	for err != nil {
 		if t, ok := err.(interface{ Timeout() bool }); ok {
@@ -148,8 +148,8 @@ func asTimeout(err error, target *interface{ Timeout() bool }) bool {
 	return false
 }
 
-// TestStoreCancellation comprueba que el store respeta la cancelación del
-// context: un store que ignora ctx mantiene viva la petición tras el timeout.
+// TestStoreCancellation checks that the store respects context
+// cancellation: a store that ignores ctx keeps the request alive after the timeout.
 func TestStoreCancellation(t *testing.T) {
 	t.Parallel()
 
@@ -157,6 +157,6 @@ func TestStoreCancellation(t *testing.T) {
 	cancel()
 
 	if _, err := newMemoryStore().Get(ctx, "1"); err == nil {
-		t.Fatal("esperaba context.Canceled")
+		t.Fatal("expected context.Canceled")
 	}
 }

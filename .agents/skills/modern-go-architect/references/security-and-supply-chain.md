@@ -1,28 +1,28 @@
-# Seguridad y cadena de suministro
+# Security and supply chain
 
-> Cada afirmación técnica de esta página está respaldada por una ejecución real
-> en Go 1.27.5 o por una herramienta concreta. Los CVE y avisos concretos se
-> consultan con `govulncheck`, no de memoria.
+> Every technical claim on this page is backed by a real run
+> in Go 1.27.5 or by a concrete tool. Specific CVEs and advisories are
+> queried with `govulncheck`, not from memory.
 
-## 1. Path traversal: `os.Root`, no concatenación
+## 1. Path traversal: `os.Root`, not concatenation
 
 ```go
-// MAL: parece inofensivo y no lo es
+// WRONG: looks harmless and is not
 path := filepath.Join(uploadDir, r.URL.Query().Get("name")) // "..%2F..%2Fetc%2Fpasswd"
 data, err := os.ReadFile(path)
 
-// MAL también: Clean no protege contra symlinks ni carreras
+// ALSO WRONG: Clean does not protect against symlinks or races
 if !strings.HasPrefix(filepath.Clean(path), uploadDir) { /* ... */ }
 
-// BIEN (Go 1.24+): os.Root confina todas las operaciones al directorio
+// RIGHT (Go 1.24+): os.Root confines all operations to the directory
 root, err := os.OpenRoot(uploadDir)
 if err != nil { return err }
 defer root.Close()
 
-data, err := root.ReadFile(name)   // cualquier intento de escape falla
+data, err := root.ReadFile(name)   // any escape attempt fails
 ```
 
-**Comprobado ejecutando** (`/tmp/rootdemo`, Go 1.27.5):
+**Checked by running** (`/tmp/rootdemo`, Go 1.27.5):
 
 ```
 public.txt  -> "ok\n" err=<nil>
@@ -31,43 +31,43 @@ public.txt  -> "ok\n" err=<nil>
 errors.Is(err, fs.ErrNotExist)? false
 ```
 
-Dos consecuencias prácticas:
-- El error de escape **no** es `fs.ErrNotExist`: no lo mapees a 404 sin mirar,
-  porque un 404 silencioso esconde un intento de ataque. Registra y responde 400.
-- `os.Root` no sigue symlinks hacia fuera del árbol. Si necesitas symlinks
-  internos, verifica el comportamiento en tu versión exacta y cúbrelo con test.
+Two practical consequences:
+- The escape error is **not** `fs.ErrNotExist`: do not map it to 404 without looking,
+  because a silent 404 hides an attack attempt. Log it and respond 400.
+- `os.Root` does not follow symlinks outside the tree. If you need internal
+  symlinks, verify the behavior on your exact version and cover it with a test.
 
-**Límite honesto:** `os.Root` protege las operaciones hechas **a través de él**.
-Un `os.ReadFile` con la ruta original sigue siendo vulnerable. Y como cualquier
-API nueva, ha recibido correcciones en parches: mantén el toolchain en la última
-revisión y ejecuta `govulncheck` en CI.
+**Honest limit:** `os.Root` protects operations done **through it**.
+An `os.ReadFile` with the original path remains vulnerable. And like any new
+API, it has received fixes in patches: keep the toolchain on the latest
+patch and run `govulncheck` in CI.
 
-## 2. SQL injection: parametrización o nada
+## 2. SQL injection: parameterization or nothing
 
 ```go
-// MAL: concatenación (y además rompe el plan cache de Postgres)
+// WRONG: concatenation (and it also breaks Postgres' plan cache)
 q := "SELECT * FROM items WHERE name = '" + name + "'"
 
-// BIEN: parámetros posicionales
+// RIGHT: positional parameters
 row := pool.QueryRow(ctx, `SELECT id, name FROM items WHERE name = $1`, name)
 
-// BIEN con sqlc: la concatenación es imposible por construcción
+// RIGHT with sqlc: concatenation is impossible by construction
 item, err := q.GetItemByName(ctx, name)
 ```
 
-Reglas:
-- Un `fmt.Sprintf` que construye SQL es un bug, aunque el valor venga de dentro.
-- Los identificadores (nombre de tabla/columna) **no** se pueden parametrizar:
-  si son dinámicos, valídalos contra una lista blanca cerrada.
-- `ORDER BY` dinámico: mismo problema, misma solución (lista blanca).
+Rules:
+- A `fmt.Sprintf` building SQL is a bug, even if the value comes from inside.
+- Identifiers (table/column names) **cannot** be parameterized:
+  if they are dynamic, validate them against a closed white list.
+- Dynamic `ORDER BY`: same problem, same solution (white list).
 
-## 3. SSRF y clientes HTTP
+## 3. SSRF and HTTP clients
 
 ```go
-// MAL: sin timeout, sigue redirects a cualquier sitio, incluido 169.254.169.254
+// WRONG: no timeout, follows redirects anywhere, including 169.254.169.254
 resp, err := http.Get(userProvidedURL)
 
-// BIEN: cliente propio, con límites y política de redirects
+// RIGHT: own client, with limits and a redirect policy
 var safeClient = &http.Client{
     Timeout: 10 * time.Second,
     Transport: &http.Transport{
@@ -80,30 +80,30 @@ var safeClient = &http.Client{
         MaxIdleConnsPerHost:   16,
     },
     CheckRedirect: func(req *http.Request, via []*http.Request) error {
-        if len(via) >= 3 { return errors.New("demasiados redirects") }
-        if !isAllowedHost(req.URL.Host) { return fmt.Errorf("host no permitido: %s", req.URL.Host) }
+        if len(via) >= 3 { return errors.New("too many redirects") }
+        if !isAllowedHost(req.URL.Host) { return fmt.Errorf("host not allowed: %s", req.URL.Host) }
         return nil
     },
 }
 ```
 
-Defensas mínimas contra SSRF:
-- lista blanca de hosts/esquemas, no lista negra;
-- bloquear IPs privadas, loopback, link-local y `169.254.169.254` (metadata cloud);
-- resolver DNS y validar la IP **después** de resolver (evita DNS rebinding
-  parcial), o usar un `DialContext` propio que valide la IP conectada;
-- límite de tamaño con `io.LimitReader`.
+Minimum defenses against SSRF:
+- white list of hosts/schemes, not black list;
+- block private, loopback, link-local IPs and `169.254.169.254` (cloud metadata);
+- resolve DNS and validate the IP **after** resolving (avoids partial DNS
+  rebinding), or use your own `DialContext` that validates the connected IP;
+- size limit with `io.LimitReader`.
 
-**Nunca** `http.DefaultClient` para URLs que venga de fuera: no tiene timeout y
-su `Transport` es global y compartido.
+**Never** `http.DefaultClient` for URLs coming from outside: it has no timeout and
+its `Transport` is global and shared.
 
-## 4. `http.Server`: los cuatro timeouts que salvan el servicio
+## 4. `http.Server`: the four timeouts that save the service
 
 ```go
 srv := &http.Server{
     Addr:              ":8080",
     Handler:           mux,
-    ReadHeaderTimeout: 5 * time.Second,   // anti-Slowloris: el default (0) es INFINITO
+    ReadHeaderTimeout: 5 * time.Second,   // anti-Slowloris: the default (0) is INFINITE
     ReadTimeout:       15 * time.Second,
     WriteTimeout:      15 * time.Second,
     IdleTimeout:       60 * time.Second,
@@ -113,73 +113,73 @@ srv := &http.Server{
 }
 ```
 
-- `ReadHeaderTimeout` es el más importante: sin él, un atacante abre miles de
-  conexiones y las mantiene vivas mandando un byte por minuto.
-- `WriteTimeout` debe ser mayor que tu handler más lento, o cortarás respuestas
-  legítimas. Si sirves streaming/SSE, gestiónalo por contexto, no con este campo.
-- `MaxBytesReader` en cada endpoint que lea cuerpo:
+- `ReadHeaderTimeout` is the most important: without it, an attacker opens thousands of
+  connections and keeps them alive sending one byte per minute.
+- `WriteTimeout` must be greater than your slowest handler, or you will cut legitimate
+  responses. If you serve streaming/SSE, manage it by context, not with this field.
+- `MaxBytesReader` on every endpoint that reads a body:
 
 ```go
 r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
-// el handler detecta *http.MaxBytesError y responde 413
+// the handler detects *http.MaxBytesError and responds 413
 ```
 
-**Comprobado en el starter:** el test `TestCreateItemRejectsHugeBody` verifica
-que un cuerpo grande devuelve 413 y no 400 ni 500.
+**Checked in the starter:** the `TestCreateItemRejectsHugeBody` test verifies
+that a large body returns 413 and not 400 or 500.
 
-## 5. Plantillas: `html/template` siempre que haya HTML
+## 5. Templates: `html/template` whenever there is HTML
 
 ```go
-// MAL: XSS garantizado con datos de usuario
-fmt.Fprintf(w, "<h1>Hola %s</h1>", r.URL.Query().Get("name"))
+// WRONG: XSS guaranteed with user data
+fmt.Fprintf(w, "<h1>Hello %s</h1>", r.URL.Query().Get("name"))
 
-// BIEN: escapado contextual automático
+// RIGHT: automatic contextual escaping
 tmpl.Execute(w, struct{ Name string }{r.URL.Query().Get("name")}) // html/template
 ```
 
-- `text/template` **no escapa**: úsalo solo para texto plano, SQL generado,
-  correos en texto o configuración. Si el destino es HTML/JS/CSS/URL, `html/template`.
-- Si de verdad necesitas `template.HTML`, es una decisión consciente que debe
-  ir con sanitización previa y comentario explicando por qué.
+- `text/template` **does not escape**: use it only for plain text, generated SQL,
+  text emails or configuration. If the destination is HTML/JS/CSS/URL, `html/template`.
+- If you really need `template.HTML`, it is a conscious decision that must
+  come with prior sanitization and a comment explaining why.
 
-## 6. TLS moderno
+## 6. Modern TLS
 
-- `crypto/tls` en Go 1.27 negocia híbridos post-cuánticos por defecto en muchos
-  clientes; y ya existen **ML-DSA** (`tls.MLDSA44/65/87`) para firmas
-  post-cuánticas. Si tu compliance lo pide, se configura en `tls.Config`.
-- **No** fijes `MinVersion` por debajo de TLS 1.2. En 1.27, TLS 1.0/1.1 están
-  fuera del camino moderno.
-- **No** uses `InsecureSkipVerify: true` "temporalmente". Ni en tests contra
-  servicios reales: para eso, `httptest.NewTLSServer` y su `.Client()`.
-- Cipher suites: deja los defaults. Elegirlos a mano es cómo se acaba en
-  RC4 en 2026.
+- `crypto/tls` in Go 1.27 negotiates post-quantum hybrids by default in many
+  clients; and **ML-DSA** already exists (`tls.MLDSA44/65/87`) for
+  post-quantum signatures. If your compliance asks for it, it is configured in `tls.Config`.
+- **Do not** pin `MinVersion` below TLS 1.2. In 1.27, TLS 1.0/1.1 are
+  outside the modern path.
+- **Do not** use `InsecureSkipVerify: true` "temporarily". Not even in tests against
+  real services: for that, `httptest.NewTLSServer` and its `.Client()`.
+- Cipher suites: leave the defaults. Choosing them by hand is how you end up with
+  RC4 in 2026.
 
-## 7. Secretos
+## 7. Secrets
 
-- Nunca en el repositorio, ni en `docker-compose.yml`, ni en un `const`.
-- Nunca en un log: revisa tus `slog` para no volcar structs completos de config.
-  `slog.LogValuer` permite redactar campos sensibles de forma centralizada.
-- Nunca en la línea de comandos (visible en `ps`): usa fichero o variable de entorno.
-- `runtime/secret` existe como **experimento** (`GOEXPERIMENT=runtimesecret`)
-  para borrar secretos de la memoria de forma fiable. Comprobado que está
-  tras build constraints: **no** lo uses en producción todavía.
+- Never in the repository, nor in `docker-compose.yml`, nor in a `const`.
+- Never in a log: review your `slog` calls so as not to dump full config structs.
+  `slog.LogValuer` lets you redact sensitive fields centrally.
+- Never on the command line (visible in `ps`): use a file or an environment variable.
+- `runtime/secret` exists as an **experiment** (`GOEXPERIMENT=runtimesecret`)
+  to reliably wipe secrets from memory. Checked that it is behind
+  build constraints: **do not** use it in production yet.
 
-## 8. Cadena de suministro
+## 8. Supply chain
 
 ```bash
-github.com/tu-org/tu-proyecto  # 1. ¿qué tengo?
-go list -m -u all                # actualizaciones disponibles
-go mod verify                    # integridad de go.sum
-govulncheck ./...                # vulnerabilidades ALCANZABLES por tu código
+github.com/your-org/your-project  # 1. what do I have?
+go list -m -u all                # available updates
+go mod verify                    # integrity of go.sum
+govulncheck ./...                # vulnerabilities REACHABLE by your code
 ```
 
-Por qué `govulncheck` y no un escáner de dependencias genérico: analiza
-**reachability**; una CVE en una función que nunca llamas no es tu problema, y
-eso reduce el ruido a lo accionable.
+Why `govulncheck` and not a generic dependency scanner: it analyzes
+**reachability**; a CVE in a function you never call is not your problem, and
+that reduces the noise to what is actionable.
 
-**Aprende a leer su salida, distinguen tres niveles** (salida real de esta
-sesión sobre un módulo con chi + pgx + cobra + grpc, `govulncheck v1.11.0`,
-DB del 2026-12-16):
+**Learn to read its output, it distinguishes three levels** (real output from this
+session on a module with chi + pgx + cobra + grpc, `govulncheck v1.11.0`,
+DB from 2026-12-16):
 
 ```
 === Symbol Results ===
@@ -191,37 +191,37 @@ vulnerabilities in modules you require, but your code doesn't appear to call
 these vulnerabilities.
 ```
 
-| Nivel | Significado | Acción |
+| Level | Meaning | Action |
 |---|---|---|
-| *affected by* | tu código **llama** a la función vulnerable | **crítico**: actualiza ya |
-| *in packages you import* | el paquete está importado; la función vulnerable no se llama | planificar actualización |
-| *in modules you require* | dependencia transitiva sin llamada | vigilar, no bloquea el release |
+| *affected by* | your code **calls** the vulnerable function | **critical**: update now |
+| *in packages you import* | the package is imported; the vulnerable function is not called | plan an update |
+| *in modules you require* | transitive dependency without a call | watch, does not block the release |
 
-Sobre el starter sin dependencias externas, la salida fue directamente
-`No vulnerabilities found`. Un CI que solo mire el código de salida de
-`govulncheck` falla en el primer nivel; uno que exija "0 en los tres niveles"
-te obliga a actualizar dependencias que no usas.
+On the starter with no external dependencies, the output was directly
+`No vulnerabilities found`. A CI that only looks at the exit code of
+`govulncheck` fails at the first level; one that demands "0 at all three levels"
+forces you to update dependencies you do not use.
 
-Buenas prácticas:
-- **Fija versiones** de herramientas en CI (`@v2.16.0`, no `@latest`).
-- **`go.sum` siempre versionado.** Sin él, la reproducibilidad es un deseo.
-- **Compila reproducible**: `-trimpath -buildvcs` y `CGO_ENABLED=0` cuando puedas.
-  El binario del starter salió `statically linked` y `stripped` con el `Makefile`.
-- **Imagen mínima**: distroless o scratch, usuario no-root, sin shell. Ver
+Good practices:
+- **Pin tool versions** in CI (`@v2.16.0`, not `@latest`).
+- **`go.sum` always versioned.** Without it, reproducibility is a wish.
+- **Reproducible build**: `-trimpath -buildvcs` and `CGO_ENABLED=0` when you can.
+  The starter binary came out `statically linked` and `stripped` with the `Makefile`.
+- **Minimal image**: distroless or scratch, non-root user, no shell. See
   `deployment-containers.md`.
-- **Revisa las dependencias nuevas**: una dependencia de 40 MB para formatear
-  un `time.Duration` es deuda. Mide `go mod graph | wc -l` antes y después.
+- **Review new dependencies**: a 40 MB dependency to format
+  a `time.Duration` is debt. Measure `go mod graph | wc -l` before and after.
 
-## 9. Revisión de seguridad en 10 puntos (para un PR)
+## 9. 10-point security review (for a PR)
 
-- [ ] Toda entrada externa validada por tipo, rango y tamaño.
-- [ ] Toda ruta de fichero pasa por `os.Root` (o lista blanca estricta).
-- [ ] Todo SQL parametrizado; identificadores dinámicos en lista blanca.
-- [ ] Todo cliente HTTP con timeout y política de redirects.
-- [ ] Servidor con `ReadHeaderTimeout`/`ReadTimeout`/`WriteTimeout`.
-- [ ] Cuerpos limitados con `http.MaxBytesReader`.
-- [ ] HTML con `html/template`; nada de `template.HTML` sin sanear.
-- [ ] Sin `InsecureSkipVerify`, sin secretos en logs, sin credenciales en código.
-- [ ] `govulncheck` limpio y `go.sum` actualizado.
-- [ ] `gosec` habilitado en `.golangci.yml` (esta skill lo activa, con G104/G115
-      excluidos por solaparse con `errcheck` y por ruido en IDs).
+- [ ] Every external input validated by type, range and size.
+- [ ] Every file path goes through `os.Root` (or a strict white list).
+- [ ] All SQL parameterized; dynamic identifiers on a white list.
+- [ ] Every HTTP client with a timeout and redirect policy.
+- [ ] Server with `ReadHeaderTimeout`/`ReadTimeout`/`WriteTimeout`.
+- [ ] Bodies limited with `http.MaxBytesReader`.
+- [ ] HTML with `html/template`; no `template.HTML` without sanitizing.
+- [ ] No `InsecureSkipVerify`, no secrets in logs, no credentials in code.
+- [ ] `govulncheck` clean and `go.sum` up to date.
+- [ ] `gosec` enabled in `.golangci.yml` (this skill enables it, with G104/G115
+      excluded for overlapping with `errcheck` and for noise on IDs).

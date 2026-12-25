@@ -1,146 +1,146 @@
 ---
 name: modern-go-architect
-description: Arquitecto de Go moderno (1.24-1.27) para crear, refactorizar, auditar, optimizar y asegurar proyectos Go. Úsala cuando aparezca código o un repositorio en Go (Golang), un go.mod, servicios HTTP/REST, gRPC o Connect, acceso a PostgreSQL con pgx/sqlc, CLIs con Cobra, tests con synctest/httptest, contenedores distroless, o cuando haya que decidir entre librerías del ecosistema (chi/Echo/Gin, ORM vs SQL, slog vs logger externo) y evitar trampas de librerías abandonadas o sustituidas por la stdlib.
+description: Modern Go architect (1.24-1.27) for creating, refactoring, auditing, optimizing and securing Go projects. Use it when Go (Golang) code or a repository appears, a go.mod, HTTP/REST services, gRPC or Connect, PostgreSQL access with pgx/sqlc, CLIs with Cobra, tests with synctest/httptest, distroless containers, or when having to decide between ecosystem libraries (chi/Echo/Gin, ORM vs SQL, slog vs external logger) and avoid traps from abandoned libraries or libraries replaced by the stdlib.
 ---
 
 # Modern Go Architect
 
-Skill de ingeniería Go con criterio senior: decisiones justificadas, código
-idiomático, concurrencia con ciclo de vida controlado y seguridad verificada con
-herramientas reales.
+Go engineering skill with senior judgment: justified decisions, idiomatic
+code, concurrency with a controlled lifecycle, and security verified with
+real tools.
 
-**Todo lo que afirma esta skill se validó ejecutando** con `go1.27.5`,
-`golangci-lint v2.16.0`, `govulncheck v1.11.0`, `sqlc v1.32.0` y `protoc 34.0`.
-Lo que no se pudo ejecutar está marcado como tal en
+**Everything this skill claims was validated by running** with `go1.27.5`,
+`golangci-lint v2.16.0`, `govulncheck v1.11.0`, `sqlc v1.32.0` and `protoc 34.0`.
+What could not be run is marked as such in
 [references/sources.md](references/sources.md).
 
-## Cuándo activarse
+## When to activate
 
-- Hay que **crear** un servicio, CLI, worker, API RPC o job en Go.
-- Hay que **revisar o refactorizar** código Go existente.
-- Hay que **auditar** un repo (seguridad, dependencias, concurrencia, rendimiento).
-- Hay que **elegir stack**: router, capa de datos, logger, cliente RPC, despliegue.
-- Aparece cualquier decisión sobre `go.mod`, versiones de Go o `GOEXPERIMENT`.
+- You need to **create** a service, CLI, worker, RPC API or job in Go.
+- You need to **review or refactor** existing Go code.
+- You need to **audit** a repo (security, dependencies, concurrency, performance).
+- You need to **choose a stack**: router, data layer, logger, RPC client, deployment.
+- Any decision appears about `go.mod`, Go versions or `GOEXPERIMENT`.
 
-## Primeros 60 segundos en un repo desconocido
+## First 60 seconds in an unknown repo
 
 ```bash
-head -20 go.mod                      # versión de lenguaje y deps directas
-go version                           # toolchain real (¿>= 1.26?)
+head -20 go.mod                      # language version and direct deps
+go version                           # real toolchain (>= 1.26?)
 ls -d cmd internal pkg 2>/dev/null    # layout
-ls .golangci.yml Makefile 2>/dev/null # ¿hay puertas de calidad?
+ls .golangci.yml Makefile 2>/dev/null # are there quality gates?
 go build ./... && go vet ./... && go test ./... -count=1
 ```
 
-Con eso decides el modo: **crear**, **modernizar** o **auditar**. Si no hay
-tests, la primera tarea nunca es refactorizar. Ver
-[references/audit-checklist.md](references/audit-checklist.md) (fase 1).
+With that you decide the mode: **create**, **modernize** or **audit**. If there are no
+tests, the first task is never to refactor. See
+[references/audit-checklist.md](references/audit-checklist.md) (phase 1).
 
-## Flujo A — proyecto nuevo
+## Flow A — new project
 
-1. **Decide el tipo de proyecto** (API REST, worker, CLI, RPC, batch, BFF) con
+1. **Decide the project type** (REST API, worker, CLI, RPC, batch, BFF) with
    [references/project-recipes.md](references/project-recipes.md).
-2. **Elige stack** con las tablas de:
+2. **Choose the stack** using the tables in:
    [references/web-frameworks.md](references/web-frameworks.md),
    [references/postgres-pgx-sqlc.md](references/postgres-pgx-sqlc.md),
    [references/rpc-grpc-connect.md](references/rpc-grpc-connect.md),
    [references/cli-cobra.md](references/cli-cobra.md).
-3. **Copia las plantillas** que correspondan y ajústalas (todas compilan):
-   - [templates/http-server-starter.go](templates/http-server-starter.go) — servidor stdlib con timeouts, `MaxBytesReader`, `slog`, `signal.NotifyContext` y `Shutdown`.
-   - [templates/http-server_test.go](templates/http-server_test.go) — tabla + `-race` + `synctest` + `httptest.NewTestServer`.
-   - [templates/chi-api/main.go](templates/chi-api/main.go) — API con chi, middleware por subárbol y paginación acotada.
-   - [templates/pgx-postgres/store.go](templates/pgx-postgres/store.go) — pgxpool, transacciones, traducción de errores.
-   - [templates/pgx-postgres/sqlc.yaml](templates/pgx-postgres/sqlc.yaml) + [schema.sql](templates/pgx-postgres/schema.sql) + [queries.sql](templates/pgx-postgres/queries.sql) — SQL tipado.
-   - [templates/cobra-cli/main.go](templates/cobra-cli/main.go) — CLI con `RunE`, códigos de salida y logger por contexto.
-   - [templates/connect-rpc/main.go](templates/connect-rpc/main.go) y [templates/grpc-go/main.go](templates/grpc-go/main.go) — RPC con health y drenaje.
-   - [templates/Dockerfile](templates/Dockerfile) + [.dockerignore](templates/.dockerignore) — distroless no-root.
-   - [templates/.golangci.yml](templates/.golangci.yml) — linters de alto valor (validado contra el esquema v2).
-   - [templates/Makefile](templates/Makefile) — `check`/`ci` idénticos a lo que debe correr el CI.
-4. **Escribe el dominio antes que el transporte.** Esquema → dominio con tests →
-   infraestructura → handlers → `main`.
-5. **Cierra con `make check`**: `fmt-check`, lint, tests, `-race`, `govulncheck`.
+3. **Copy the matching templates** and adjust them (all of them compile):
+   - [templates/http-server-starter.go](templates/http-server-starter.go) — stdlib server with timeouts, `MaxBytesReader`, `slog`, `signal.NotifyContext` and `Shutdown`.
+   - [templates/http-server_test.go](templates/http-server_test.go) — table + `-race` + `synctest` + `httptest.NewTestServer`.
+   - [templates/chi-api/main.go](templates/chi-api/main.go) — API with chi, per-subtree middleware and bounded pagination.
+   - [templates/pgx-postgres/store.go](templates/pgx-postgres/store.go) — pgxpool, transactions, error translation.
+   - [templates/pgx-postgres/sqlc.yaml](templates/pgx-postgres/sqlc.yaml) + [schema.sql](templates/pgx-postgres/schema.sql) + [queries.sql](templates/pgx-postgres/queries.sql) — typed SQL.
+   - [templates/cobra-cli/main.go](templates/cobra-cli/main.go) — CLI with `RunE`, exit codes and per-context logger.
+   - [templates/connect-rpc/main.go](templates/connect-rpc/main.go) and [templates/grpc-go/main.go](templates/grpc-go/main.go) — RPC with health and draining.
+   - [templates/Dockerfile](templates/Dockerfile) + [.dockerignore](templates/.dockerignore) — non-root distroless.
+   - [templates/.golangci.yml](templates/.golangci.yml) — high-value linters (validated against the v2 schema).
+   - [templates/Makefile](templates/Makefile) — `check`/`ci` identical to what CI must run.
+4. **Write the domain before the transport.** Schema → domain with tests →
+   infrastructure → handlers → `main`.
+5. **Close with `make check`**: `fmt-check`, lint, tests, `-race`, `govulncheck`.
 
-## Flujo B — modernizar código existente
+## Flow B — modernize existing code
 
 ```bash
-go get go@1.27.5 toolchain@go1.27.5   # 1. toolchain primero
-go fix -diff ./...                     # 2. ver qué proponen los modernizers
-go fix ./...                           # 3. aplicar en una rama y revisar diff
-go mod tidy                            # 4. en 1.27 consolida los require
-go test ./... -race                    # 5. red de seguridad
+go get go@1.27.5 toolchain@go1.27.5   # 1. toolchain first
+go fix -diff ./...                     # 2. see what the modernizers propose
+go fix ./...                           # 3. apply on a branch and review the diff
+go mod tidy                            # 4. in 1.27 it consolidates require blocks
+go test ./... -race                    # 5. safety net
 ```
 
-Qué llega en 1.26/1.27 y cómo afecta: [references/modern-go-features.md](references/modern-go-features.md).
-Nunca actives `GOEXPERIMENT` en producción sin dejarlo escrito y con fecha de revisión.
+What arrives in 1.26/1.27 and how it affects you: [references/modern-go-features.md](references/modern-go-features.md).
+Never enable `GOEXPERIMENT` in production without writing it down and giving it a review date.
 
-## Flujo C — auditar
+## Flow C — audit
 
-Sigue [references/audit-checklist.md](references/audit-checklist.md) en orden:
-reconocimiento → línea base → cambios por nivel de riesgo → informe.
-Cruza dependencias con [references/ecosystem-and-pitfalls.md](references/ecosystem-and-pitfalls.md)
-(23 trampas con evidencia y alternativa moderna).
+Follow [references/audit-checklist.md](references/audit-checklist.md) in order:
+reconnaissance → baseline → changes by risk level → report.
+Cross your dependencies with [references/ecosystem-and-pitfalls.md](references/ecosystem-and-pitfalls.md)
+(23 pitfalls with evidence and a modern alternative).
 
-## Tabla de decisión rápida
+## Quick decision table
 
-| Pregunta | Respuesta por defecto | Cuándo la alternativa |
+| Question | Default answer | When the alternative |
 |---|---|---|
-| ¿Router? | `net/http` ServeMux (`"GET /items/{id}"`) | chi v5.5.0 al crecer; Echo/Gin si el equipo ya los domina; Fiber solo si aceptas salir de `net/http` |
-| ¿Capa de datos? | `pgx` v5 + `sqlc` | `database/sql` si el stack lo exige; GORM/ent solo en CRUD simple |
-| ¿ORM? | No en el núcleo del dominio | Sí para administración o prototipos con esquema trivial |
-| ¿Logger? | `log/slog` | zap/zerolog mediante sus **handlers de slog** |
-| ¿Errores múltiples? | `errors.Join` | `go-multierror` está sin release desde 2021 |
-| ¿UUID? | paquete estándar `uuid` (1.27+) | `gofrs/uuid` si necesitas más versiones |
-| ¿Genéricos? | Datos y contenedores | Interfaces para comportamiento |
-| ¿Canal o mutex? | Mutex para estado; canal para transferir propiedad | — |
-| ¿RPC? | Connect | grpc-go si ya hay ecosistema gRPC o streaming intensivo |
-| ¿CLI? | `flag` si < 5 flags | Cobra para subcomandos; urfave/cli v3 si prefieres API simple |
-| ¿Tests de concurrencia? | `-race` siempre + `synctest` | Contenedor real para integración |
-| ¿Contenedor? | distroless/static, `CGO_ENABLED=0`, nonroot | `debian-slim` si necesitas cgo |
-| ¿`automaxprocs`? | No con `go >= 1.25` (runtime cgroup-aware) | Solo en versiones de lenguaje antiguas |
+| Router? | `net/http` ServeMux (`"GET /items/{id}"`) | chi v5.5.0 as it grows; Echo/Gin if the team already masters them; Fiber only if you accept leaving `net/http` |
+| Data layer? | `pgx` v5 + `sqlc` | `database/sql` if the stack demands it; GORM/ent only for simple CRUD |
+| ORM? | Not in the domain core | Yes for administration or prototypes with a trivial schema |
+| Logger? | `log/slog` | zap/zerolog through their **slog handlers** |
+| Multiple errors? | `errors.Join` | `go-multierror` has had no release since 2021 |
+| UUID? | standard `uuid` package (1.27+) | `gofrs/uuid` if you need more versions |
+| Generics? | Data and containers | Interfaces for behavior |
+| Channel or mutex? | Mutex for state; channel to transfer ownership | — |
+| RPC? | Connect | grpc-go if there is already a gRPC ecosystem or intensive streaming |
+| CLI? | `flag` if < 5 flags | Cobra for subcommands; urfave/cli v3 if you prefer a simple API |
+| Concurrency tests? | `-race` always + `synctest` | Real container for integration |
+| Container? | distroless/static, `CGO_ENABLED=0`, nonroot | `debian-slim` if you need cgo |
+| `automaxprocs`? | Not with `go >= 1.25` (cgroup-aware runtime) | Only on old language versions |
 
-## Reglas de oro (lo que nunca debe generar un agente en Go)
+## Golden rules (what an agent must never generate in Go)
 
-1. `http.DefaultClient` sin timeout, o `http.Server` sin `ReadHeaderTimeout`.
-2. `io.ReadAll(r.Body)` sin `http.MaxBytesReader`.
-3. SQL concatenado; comparar errores de Postgres por string en lugar de SQLSTATE.
-4. Rutas de fichero con `filepath.Join(dir, input)` en vez de `os.Root`.
-5. `context.Context` como campo de struct, o `context.Background()` dentro de un handler.
-6. `go func()` sin dueño, sin `ctx` y sin condición de salida.
-7. Canales cerrados por el receptor.
-8. `panic` para errores esperados; `os.Exit` fuera de `main`.
-9. `init()` para leer configuración o construir grafos de dependencias.
-10. Interfaces de muchos métodos definidas junto a la implementación.
+1. `http.DefaultClient` without a timeout, or `http.Server` without `ReadHeaderTimeout`.
+2. `io.ReadAll(r.Body)` without `http.MaxBytesReader`.
+3. Concatenated SQL; comparing Postgres errors by string instead of SQLSTATE.
+4. File paths with `filepath.Join(dir, input)` instead of `os.Root`.
+5. `context.Context` as a struct field, or `context.Background()` inside a handler.
+6. `go func()` without an owner, without `ctx` and without an exit condition.
+7. Channels closed by the receiver.
+8. `panic` for expected errors; `os.Exit` outside `main`.
+9. `init()` to read configuration or build dependency graphs.
+10. Interfaces with many methods defined next to the implementation.
 11. `pkg/errors`, `golang/mock`, `satori/go.uuid`, `gorilla/mux`, `httprouter`,
-    `alice`, `patrickmn/go-cache`, `chi/middleware.RealIP` en código nuevo.
-12. `GOEXPERIMENT` en producción sin justificación escrita.
-13. Leer cuerpos, filas o respuestas sin `defer Close()` ni comprobar `Err()`.
-14. Afirmar que algo "funciona" sin haberlo compilado, ejecutado o perfilado.
+    `alice`, `patrickmn/go-cache`, `chi/middleware.RealIP` in new code.
+12. `GOEXPERIMENT` in production without a written justification.
+13. Reading bodies, rows or responses without `defer Close()` or checking `Err()`.
+14. Claiming something "works" without having compiled, run or profiled it.
 
-## Cómo reportar (formato de entrega)
+## How to report (delivery format)
 
-Al cerrar una tarea, separa siempre:
+When closing a task, always separate:
 
-- **Verificado ejecutando**: comandos y su salida (build, vet, tests, lint, vuln).
-- **Verificado solo por documentación**: con la fuente.
-- **Pendiente / no verificado**: con el motivo.
-- **Decisiones tomadas**: y la alternativa descartada, con una frase de por qué.
+- **Verified by running**: commands and their output (build, vet, tests, lint, vuln).
+- **Verified only by documentation**: with the source.
+- **Pending / not verified**: with the reason.
+- **Decisions made**: and the discarded alternative, with one sentence on why.
 
-## Referencias
+## References
 
-| Documento | Contenido |
+| Document | Content |
 |---|---|
-| [modern-go-features.md](references/modern-go-features.md) | Go 1.26/1.27 verificado, estable vs experimental, migración |
-| [architecture-and-idioms.md](references/architecture-and-idioms.md) | layout, interfaces, errores, config, `main` delgado |
-| [concurrency-and-reliability.md](references/concurrency-and-reliability.md) | errgroup, canales vs mutex, cierre ordenado, fugas |
+| [modern-go-features.md](references/modern-go-features.md) | Go 1.26/1.27 verified, stable vs experimental, migration |
+| [architecture-and-idioms.md](references/architecture-and-idioms.md) | layout, interfaces, errors, config, thin `main` |
+| [concurrency-and-reliability.md](references/concurrency-and-reliability.md) | errgroup, channels vs mutex, orderly shutdown, leaks |
 | [performance-and-profiling.md](references/performance-and-profiling.md) | benchmarks, pprof, `goroutineleak`, GOMAXPROCS/GOMEMLIMIT |
-| [security-and-supply-chain.md](references/security-and-supply-chain.md) | os.Root, SSRF, timeouts, govulncheck, build reproducible |
-| [testing-and-observability.md](references/testing-and-observability.md) | tabla, synctest, fuzzing, slog, métricas |
-| [audit-checklist.md](references/audit-checklist.md) | auditoría por fases con greps y plantilla de informe |
-| [ecosystem-and-pitfalls.md](references/ecosystem-and-pitfalls.md) | 23 trampas: error → por qué falla → alternativa (con evidencia) |
-| [web-frameworks.md](references/web-frameworks.md) | chi/Echo/Gin/Fiber/stdlib y middleware |
-| [postgres-pgx-sqlc.md](references/postgres-pgx-sqlc.md) | pgxpool, transacciones, sqlc, migraciones, N+1 |
-| [rpc-grpc-connect.md](references/rpc-grpc-connect.md) | Connect vs grpc-go, protoc en CI, deadlines |
-| [cli-cobra.md](references/cli-cobra.md) | Cobra, códigos de salida, stdout/stderr |
-| [deployment-containers.md](references/deployment-containers.md) | build estático, distroless, Podman/Docker, Kubernetes |
-| [project-recipes.md](references/project-recipes.md) | 6 recetas: REST, worker, CLI, RPC, batch, BFF |
-| [sources.md](references/sources.md) | trazabilidad de cada dato, herramienta y limitación |
+| [security-and-supply-chain.md](references/security-and-supply-chain.md) | os.Root, SSRF, timeouts, govulncheck, reproducible build |
+| [testing-and-observability.md](references/testing-and-observability.md) | table tests, synctest, fuzzing, slog, metrics |
+| [audit-checklist.md](references/audit-checklist.md) | phased audit with greps and report template |
+| [ecosystem-and-pitfalls.md](references/ecosystem-and-pitfalls.md) | 23 pitfalls: error → why it fails → alternative (with evidence) |
+| [web-frameworks.md](references/web-frameworks.md) | chi/Echo/Gin/Fiber/stdlib and middleware |
+| [postgres-pgx-sqlc.md](references/postgres-pgx-sqlc.md) | pgxpool, transactions, sqlc, migrations, N+1 |
+| [rpc-grpc-connect.md](references/rpc-grpc-connect.md) | Connect vs grpc-go, protoc in CI, deadlines |
+| [cli-cobra.md](references/cli-cobra.md) | Cobra, exit codes, stdout/stderr |
+| [deployment-containers.md](references/deployment-containers.md) | static build, distroless, Podman/Docker, Kubernetes |
+| [project-recipes.md](references/project-recipes.md) | 6 recipes: REST, worker, CLI, RPC, batch, BFF |
+| [sources.md](references/sources.md) | traceability of every figure, tool and limitation |

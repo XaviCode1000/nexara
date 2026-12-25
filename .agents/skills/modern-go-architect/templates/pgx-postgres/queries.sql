@@ -1,6 +1,6 @@
--- queries.sql — consultas anotadas para sqlc.
--- Las notas largas viven en sqlc.yaml a propósito: sqlc copia el comentario
--- que precede a cada consulta en el doc del método generado.
+-- queries.sql — annotated queries for sqlc.
+-- Long notes live in sqlc.yaml on purpose: sqlc copies the comment
+-- preceding each query into the generated method's doc.
 
 -- name: GetItem :one
 SELECT id, external_id, name, status, created_at, updated_at

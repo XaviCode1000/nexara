@@ -1,17 +1,17 @@
-# Makefile — objetivos estándar para un proyecto Go de producción.
+# Makefile — standard targets for a production Go project.
 #
-# Verificado con GNU Make 4.x y Go 1.27.5: todos los targets de abajo se
-# ejecutaron realmente contra el starter HTTP de esta skill.
+# Verified with GNU Make 4.x and Go 1.27.5: every target below was
+# actually run against this skill's HTTP starter.
 #
-# Regla de oro: `make check` debe ser exactamente lo que corre CI. Si tu CI
-# ejecuta comandos distintos a los de este fichero, uno de los dos miente.
+# Golden rule: `make check` must be exactly what CI runs. If your CI
+# runs different commands from these, one of the two lies.
 #
-# Ojo: las recetas llevan TABULADOR, no espacios.
+# Note: recipes use a TAB, not spaces.
 
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
 
-# --- Parámetros -----------------------------------------------------------------
+# --- Parameters ----------------------------------------------------------------
 MODULE      ?= $(shell go list -m)
 PKGS        ?= ./...
 BIN         ?= bin/app
@@ -19,66 +19,66 @@ VERSION     ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo 
 COMMIT      ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo none)
 BUILD_DATE  ?= $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
 
-# Versiones fijas de las herramientas: "latest" en CI es una bomba de relojería.
+# Pinned tool versions: "latest" in CI is a time bomb.
 GOLANGCI_LINT_VERSION  ?= v2.16.0
 GOVULNCHECK_VERSION    ?= v1.11.0
 
-# Flags de compilación reproducibles:
-#   -trimpath      quita rutas absolutas del binario (reproducibilidad + no filtra rutas)
-#   -buildvcs      incrusta el commit en el binario
-#   CGO_ENABLED=0  binario estático, necesario para imagenes scratch/distroless
+# Reproducible build flags:
+#   -trimpath      removes absolute paths from the binary (reproducibility + does not leak paths)
+#   -buildvcs      embeds the commit in the binary
+#   CGO_ENABLED=0  static binary, required for scratch/distroless images
 GOFLAGS_BUILD := -trimpath -buildvcs=true
 LDFLAGS := -s -w \
 	-X main.version=$(VERSION) \
 	-X main.commit=$(COMMIT) \
 	-X main.buildDate=$(BUILD_DATE)
 
-# --- Ayuda ----------------------------------------------------------------------
+# --- Help ----------------------------------------------------------------------
 .PHONY: help
-help: ## Muestra esta ayuda
-	@awk 'BEGIN {FS = ":.*?## "; printf "\nUso: make <target>\n\n"} \
+help: ## Shows this help
+	@awk 'BEGIN {FS = ":.*?## "; printf "\nUsage: make <target>\n\n"} \
 		/^[a-zA-Z_-]+:.*?## / {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
-# --- Formato --------------------------------------------------------------------
+# --- Formatting ----------------------------------------------------------------
 .PHONY: fmt
-fmt: ## Formatea el código (gofmt + goimports si están disponibles)
+fmt: ## Formats the code (gofmt + goimports if available)
 	gofmt -l -w .
 	@command -v goimports >/dev/null 2>&1 && goimports -l -w . || true
 
 .PHONY: fmt-check
-fmt-check: ## Falla si algún fichero no está formateado (para CI)
-	@out=$$(gofmt -l .); if [ -n "$$out" ]; then echo "sin formatear:"; echo "$$out"; exit 1; fi
+fmt-check: ## Fails if any file is not formatted (for CI)
+	@out=$$(gofmt -l .); if [ -n "$$out" ]; then echo "unformatted:"; echo "$$out"; exit 1; fi
 
-# --- Lint y análisis estático ---------------------------------------------------
+# --- Lint and static analysis ---------------------------------------------------
 .PHONY: lint
-lint: ## Ejecuta golangci-lint (requiere instalación previa)
+lint: ## Runs golangci-lint (requires prior installation)
 	golangci-lint run $(PKGS)
 
 .PHONY: lint-fix
-lint-fix: ## Aplica las correcciones automáticas posibles
+lint-fix: ## Applies possible automatic fixes
 	golangci-lint run --fix $(PKGS)
 
 .PHONY: verify-config
-verify-config: ## Valida .golangci.yml contra el esquema JSON de tu versión
+verify-config: ## Validates .golangci.yml against your version's JSON schema
 	golangci-lint config verify
 
 # --- Tests ----------------------------------------------------------------------
 .PHONY: test
-test: ## Tests rápidos (sin -race)
+test: ## Quick tests (without -race)
 	go test $(PKGS) -count=1
 
 .PHONY: race
-race: ## Tests con el detector de carreras: obligatorio en local antes de PR
+race: ## Tests with the race detector: mandatory locally before PR
 	go test $(PKGS) -race -count=1
 
 .PHONY: cover
-cover: ## Cobertura con informe HTML en coverage.html
+cover: ## Coverage with HTML report in coverage.html
 	go test $(PKGS) -covermode=atomic -coverprofile=coverage.out -count=1
 	go tool cover -html=coverage.out -o coverage.html
 	@go tool cover -func=coverage.out | tail -1
 
 .PHONY: bench
-bench: ## Benchmarks con asignaciones (b.Loop los gestiona solo)
+bench: ## Benchmarks with allocations (b.Loop manages them itself)
 	go test $(PKGS) -run '^$$' -bench . -benchmem -count=3
 
 .PHONY: fuzz
@@ -87,57 +87,57 @@ fuzz: ## Fuzzing: FUZZ=FuzzParse make fuzz DURATION=60s
 	go test $(PKGS) -run '^$$' -fuzz '$(or $(FUZZ),.)' -fuzztime $$DURATION
 
 .PHONY: integration
-integration: ## Tests de integración (build tag integration)
+integration: ## Integration tests (build tag integration)
 	go test $(PKGS) -tags=integration -race -count=1 -timeout=10m
 
-# --- Seguridad ------------------------------------------------------------------
+# --- Security ------------------------------------------------------------------
 .PHONY: vuln
-vuln: ## govulncheck con análisis de alcanzabilidad
+vuln: ## govulncheck with reachability analysis
 	govulncheck $(PKGS)
 
 .PHONY: verify-deps
-verify-deps: ## Comprueba la integridad de go.sum y del módulo
+verify-deps: ## Checks go.sum and module integrity
 	go mod verify
-	@go mod tidy -diff >/dev/null 2>&1 || { echo "go.mod/go.sum no están ordenados: ejecuta 'make tidy'"; exit 1; }
+	@go mod tidy -diff >/dev/null 2>&1 || { echo "go.mod/go.sum are not tidy: run 'make tidy'"; exit 1; }
 
-# --- Modernización ---------------------------------------------------------------
+# --- Modernization ---------------------------------------------------------------
 .PHONY: fix-check
-fix-check: ## Muestra qué cambiarían los modernizers de go fix (no modifica nada)
+fix-check: ## Shows what go fix modernizers would change (modifies nothing)
 	go fix -diff $(PKGS)
 
 .PHONY: fix
-fix: ## Aplica los modernizers de go fix (revisa el diff después)
+fix: ## Applies go fix modernizers (review the diff afterwards)
 	go fix $(PKGS)
 
-# --- Módulo ---------------------------------------------------------------------
+# --- Module ---------------------------------------------------------------------
 .PHONY: tidy
-tidy: ## Ordena go.mod/go.sum (en Go 1.27 consolida los bloques require)
+tidy: ## Tidies go.mod/go.sum (in Go 1.27 it consolidates require blocks)
 	go mod tidy
 	go mod verify
 
 # --- Build ------------------------------------------------------------------
 .PHONY: build
-build: ## Compila el binario estático en $(BIN)
+build: ## Builds the static binary at $(BIN)
 	CGO_ENABLED=0 go build $(GOFLAGS_BUILD) -ldflags '$(LDFLAGS)' -o $(BIN) .
 
 .PHONY: build-linux
-build-linux: ## Binario para contenedor (linux/amd64)
+build-linux: ## Binary for a container (linux/amd64)
 	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
 		go build $(GOFLAGS_BUILD) -ldflags '$(LDFLAGS)' -o $(BIN) .
 
 .PHONY: image
-image: ## Construye la imagen de contenedor con Podman (o Docker)
+image: ## Builds the container image with Podman (or Docker)
 	$(or $(CONTAINER_TOOL),podman) build -t $(MODULE):$(VERSION) -f Dockerfile .
 
-# --- Herramientas ---------------------------------------------------------------
+# --- Tools ---------------------------------------------------------------
 .PHONY: tools
-tools: ## Instala las herramientas con versiones fijas
+tools: ## Installs the tools with pinned versions
 	go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION)
 	go install golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION)
 
-# --- Puerta de calidad ----------------------------------------------------------
+# --- Quality gate ----------------------------------------------------------
 .PHONY: check
-check: fmt-check lint test race vuln ## Todo lo que debe pasar antes de un PR
+check: fmt-check lint test race vuln ## Everything that must pass before a PR
 
 .PHONY: ci
-ci: fmt-check lint test race vuln build ## Lo que ejecuta CI
+ci: fmt-check lint test race vuln build ## What CI runs
