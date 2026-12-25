@@ -19,10 +19,10 @@
 
 | # | Question | I recommend | Why |
 |---|---|---|---|
-| **P-4** | Do we put an **absolute cap** on the session? Today it renews endlessly while in use | **Yes, 90 days** | Partly contradicts what you accepted. NIST recommends 30 days in total, and OWASP asks to set a cap and justify it. With 90, you log in again four times a year |
-| **P-5** | Second factor **always** for the support account? | **Yes, only for it** | It sees every customer. A stolen session would be enough to read everything |
-| **P-6** | When sharing an asset, does the other company also see what is **before** the start date? | **No** | Today it does. It is a change in one function |
-| **P-7** | Are the 30 days counted as inactivity, is the second factor valid for 12 h, and do the alerts work the same in pharmacy and food? (S-08, S-09, S-10) | Yes to the first two; the third, with pilot data | I set them myself |
+| ~~**P-4**~~ | **Closed by [DL-42](DECISIONS.md):** 90-day absolute cap from sign-in; 30-day inactivity expiry kept | — | Tests in H1-04 |
+| ~~**P-5**~~ | **Closed by [DL-42](DECISIONS.md):** second factor always for support, including reads, valid 12 h | — | Tests in H1-04 |
+| ~~**P-6**~~ | **Closed by [DL-42](DECISIONS.md):** shared data starts at `valid_from` by measurement time | — | Tests in H1-04 |
+| **P-7** | Do the alerts work the same in pharmacy and food? (S-10) | With pilot data | The inactivity expiry and 12 h second factor are settled in DL-42 |
 | **P-8** | Who will be the data protection officer? | Ask an adviser whether it is required | Law 25-11, art. 41 bis |
 
 ### Before the first paying customer
