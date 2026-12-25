@@ -2,6 +2,17 @@
 
 This file covers day-to-day workflow only. [AGENTS.md](AGENTS.md) governs programming rules and has precedence over this file; [docs/DECISIONS.md](docs/DECISIONS.md) holds the decisions and their status (`Confirmed`, `Recommended`, `Pending`). Do not change a `Confirmed` decision or a pinned version without asking first. All project artifacts are in English; UI copy lives only in `contracts/ui/messages.json` (FR, AR, EN).
 
+## Environment setup
+
+Activate the local branch guard once per clone (`git config` is not committed):
+
+```bash
+git config core.hooksPath .githooks
+git config fetch.prune true
+```
+
+Start every new branch with `mise run start <branch>` (fetches and branches from `origin/main`) and merge with `gh pr merge --squash --delete-branch`, so the local checkout returns to `main`. With `core.hooksPath` inside the repo, checking out another branch runs that branch's hooks; use a user-owned hooks directory if checking out untrusted branches. The ruleset on `main` remains the real enforcement.
+
 ## Branches and merge
 
 - **GitHub Flow:** `main` plus short-lived branches `feat/…`, `fix/…`, `chore/…`.
