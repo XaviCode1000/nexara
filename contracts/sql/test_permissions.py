@@ -14,7 +14,8 @@ with psycopg.connect(dsn + " dbname=postgres", autocommit=True) as c:
     c.execute("create database test_permissions")
 db = dsn + " dbname=test_permissions"
 su = psycopg.connect(db, autocommit=True)
-su.execute(pathlib.Path(__file__).with_name("schema.sql").read_text())
+for migration in sorted(pathlib.Path(__file__).with_name("migrations").glob("*.sql")):
+    su.execute(migration.read_text())
 # The schema creates today's partitions. The tests use fixed December 2026 dates: request them separately.
 su.execute("set role app_owner; select security.ensure_partitions('2026-12-24'); reset role")
 ok = bad = 0

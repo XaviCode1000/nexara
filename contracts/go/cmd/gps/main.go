@@ -32,6 +32,13 @@ func run(args []string, lookup func(string) (string, bool), stdout, stderr io.Wr
 		fmt.Fprintln(stderr, err)
 		return 2
 	}
+	if cmd == "migrate" {
+		if err := migrate(lookup, stdout); err != nil {
+			fmt.Fprintln(stderr, "migrate:", err)
+			return 1
+		}
+		return 0
+	}
 	fmt.Fprintf(stderr, "%s: not implemented yet\n", cmd)
 	return 1
 }
