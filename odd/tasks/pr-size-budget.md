@@ -2,7 +2,7 @@
 
 Feature: PR size budget by review category · Scope: review-quality gate for pull requests, no product code · Date: 2026-12-26 · Branch: `chore/pr-size-budget` (not created yet)
 
-**Status: implemented and verified.** The owner approved the category budgets and confirmed DL-44 on 26-12-2026; T1–T4 are done (see Tasks). Evidence is in the Log: eight fixtures in `scripts/test_hooks.sh`, the three historical vectors reproduced through the script, and the change measured with its own gate.
+**Status: implemented and verified.** The owner approved the category budgets and confirmed DL-44 on 26-12-2026; T1–T4 are done (see Tasks). Evidence is in the Log: nine assertions in `scripts/test_hooks.sh`, the three historical vectors reproduced through the script, and the change measured with its own gate.
 
 ## Specs
 
@@ -168,7 +168,7 @@ Messages, verbatim:
 
 ## 8. Acceptance tests
 
-1. **Fixtures** in `scripts/test_hooks.sh`, in an isolated temporary repository: a clean change passes; a change over the warning line warns and exits 0; a change over the block line fails and exits 1; the same with `--exception` exits 0; a whole-file deletion of 300 lines counts as 1; a renamed `.sql` lands in `data`, not in `noise`; and uncommitted work with an empty range exits 2 instead of reporting OK.
+1. **Fixtures** in `scripts/test_hooks.sh`, in an isolated temporary repository: a clean change passes; a change over the warning line warns and exits 0; a change over the block line fails and exits 1; the same with `--exception` exits 0; a whole-file deletion of 300 lines counts as 1; a renamed `.sql` lands in `data`, not in `noise`; uncommitted work with an empty range exits 2 instead of reporting OK; and `--quiet` reports the number of warnings instead of a bare OK.
 2. **Reproduce history** — the three measured vectors, with `git diff` on the commit pairs:
 
 | PR | base | head | expected `raw / code / tests / data / docs / noise` |
@@ -181,15 +181,15 @@ Messages, verbatim:
 3. `mise run test` and `mise run test-all` green (the 32 mutants included), since `test.sh` gains nothing but `test_hooks.sh` gains fixtures.
 4. **Dogfooding:** `mise run size` on the PR that implements this must report zero warnings.
 
-**Result, 26-12-2026:** the eight fixtures are green in `scripts/test_hooks.sh` and the three vectors of §8.2 reproduce exactly through the script.
+**Result, 26-12-2026:** the nine assertions are green in `scripts/test_hooks.sh` and the three vectors of §8.2 reproduce exactly through the script.
 
-The dogfooding did **not** produce zero warnings, and that is recorded as it is: this change measures `code` **251**, `tests` 85, `data` 4, `docs` 240, `raw` 580, so the gate's first act was to warn on itself, by one line. It does not block, and the script was **not** trimmed to fit: making a number pass by cutting lines is the anti-pattern the rule forbids. Two readings are possible and the owner decides: (a) 250 is right, and a complete single unit of work — one script, eight fixtures, five documents — sits exactly on the line, which makes the warning meaningful; or (b) the first real datapoint after the 87 → 349 gap suggests a warning line of 300 would be equally informative with less noise. The `code` block at 400 is unaffected in both cases.
+The dogfooding did **not** produce zero warnings, and that is recorded as it is: this change measures `code` **255**, `tests` 87, `data` 4, `docs` 240, `raw` 586, so the gate's first act was to warn on itself, by five lines. It does not block, and the script was **not** trimmed to fit: making a number pass by cutting lines is the anti-pattern the rule forbids. Two readings are possible and the owner decides: (a) 250 is right, and a complete single unit of work — one script, nine assertions, five documents — sits just above the line, which makes the warning meaningful; or (b) the first real datapoint after the 87 → 349 gap suggests a warning line of 300 would be equally informative with less noise. The `code` block at 400 is unaffected in both cases.
 
 `mise run test` and `mise run test-all` were **not** run: this environment has no `mise`, `go`, `psql`, `pnpm` or `uv`, so the database suite cannot run here (L9).
 
 ## 9. Sequence and what stays deferred
 
-**One PR**, branch `chore/pr-size-budget`: script, `mise` task, fixtures, documents and DL-44. Two PRs would be the very anti-pattern this decision bans (a gate separated from its test). Estimated before writing: `code` ~175, `tests` ~35, `docs` ~260, `raw` ~470. Measured after writing: `code` **251**, `tests` 85, `data` 4, `docs` 240, `raw` 580 — the script and its fixtures came out larger than estimated, one `code` warning, nothing blocked (§8).
+**One PR**, branch `chore/pr-size-budget`: script, `mise` task, fixtures, documents and DL-44. Two PRs would be the very anti-pattern this decision bans (a gate separated from its test). Estimated before writing: `code` ~175, `tests` ~35, `docs` ~260, `raw` ~470. Measured after writing: `code` **255**, `tests` 87, `data` 4, `docs` 240, `raw` 586 — the script and its fixtures came out larger than estimated, one `code` warning, nothing blocked (§8).
 
 | Deferred | Trigger to revisit |
 |---|---|
@@ -206,7 +206,7 @@ Closed on 26-12-2026: the thresholds of §5 are confirmed as written (S5); the l
 
 Still open, and none of it blocks the merge:
 
-1. **The `code` warning line.** This change landed at 251, so the first datapoint after the 87 → 349 gap sits exactly on the line. Keep 250 (a complete single unit warns, which makes the warning meaningful) or move it to 300 (same information, less noise). The block stays at 400 either way.
+1. **The `code` warning line.** This change landed at 255, so the first datapoint after the 87 → 349 gap sits exactly on the line. Keep 250 (a complete single unit warns, which makes the warning meaningful) or move it to 300 (same information, less noise). The block stays at 400 either way.
 2. **When the gate becomes visible in the PR.** Today it is local only; the deferred workflow of §9 would show it in the step summary after 10 measured PRs.
 3. **The branch.** The work sits on the Arena session branch `arena/9cfbdfc6-nexara`; it has to reach a `chore/pr-size-budget` branch before the PR, or be squash-merged as it is.
 
@@ -228,5 +228,5 @@ Route: inline. One coupled change with a single edit surface (a script, its fixt
 - **L5** — Sources read: `smartbear.com/learn/code-review/best-practices-for-peer-code-review`, the Cisco case study PDF (`static0.smartbear.co/.../code-review-cisco-case-study.pdf`), `google.github.io/eng-practices/review/developer/small-cls.html` (verbatim quotes of §2.1), arXiv 2603.26130 and arXiv 2606.15689 (preprints, labelled as such). The "70–90% of defects" figure was **not** found in the Cisco study.
 - **L6** — First turn: no workflow added, no ruleset changed, no script written, nothing committed; the only file created was this one.
 - **L7** — Owner's decisions: S5 (thresholds as proposed in §5) and S6 (DL-44 `Confirmed`). The label stays `size:exception`.
-- **L8** — Implemented: `contracts/quality/pr_size.py` (~210 lines, stdlib only), `[tasks.size]` in `mise.toml`, eight fixtures in `scripts/test_hooks.sh`, and the documents of §6 with DL-44 recorded as `Confirmed, tested`. Two defects were found while implementing and fixed: an empty range reported `pr size: OK` while the work was still uncommitted (a false green; it now exits 2), and a renamed `.sql` fell into `noise` until git's rename notation was normalised to the new path (measured on the #6 vector: `data` 6 instead of 17).
-- **L9** — Verified here: the script reproduces #11 (`386/87/129/106/64/0`), #9 (`1,234/377/644/0/213/0`) and #6 (`1,175/349/723/17/86/0`) exactly; `sh scripts/test_hooks.sh` passes its 14 pre-existing checks and the 8 new ones (22 in total); this change measures `code` 251, `tests` 85, `data` 4, `docs` 240, `raw` 580. **Not run here:** `mise run test` and `mise run test-all` — this environment has no `mise`, `go`, `psql`, `pnpm` or `uv`, so neither the suite nor the 32 mutants can run. Both must pass before the merge.
+- **L8** — Implemented: `contracts/quality/pr_size.py` (~210 lines, stdlib only), `[tasks.size]` in `mise.toml`, nine assertions in `scripts/test_hooks.sh`, and the documents of §6 with DL-44 recorded as `Confirmed, tested`. Two defects were found while implementing and fixed: an empty range reported `pr size: OK` while the work was still uncommitted (a false green; it now exits 2), and a renamed `.sql` fell into `noise` until git's rename notation was normalised to the new path (measured on the #6 vector: `data` 6 instead of 17).
+- **L9** — Verified here: the script reproduces #11 (`386/87/129/106/64/0`), #9 (`1,234/377/644/0/213/0`) and #6 (`1,175/349/723/17/86/0`) exactly; `sh scripts/test_hooks.sh` passes its 14 pre-existing checks and the 9 new ones (23 in total); this change measures `code` 255, `tests` 87, `data` 4, `docs` 240, `raw` 586. **Not run here:** `mise run test` and `mise run test-all` — this environment has no `mise`, `go`, `psql`, `pnpm` or `uv`, so neither the suite nor the 32 mutants can run. Both must pass before the merge.
