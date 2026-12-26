@@ -74,12 +74,15 @@ create or replace function security.visible_orgs(p_live boolean) returns bigint[
 $$;
 
 -- ========== Shared data starts at valid_from by measurement time (DL-42) ==========
--- Writing also opens the asset and permission rows of its own organization: PostgreSQL applies the SELECT policies
--- to the rows an UPDATE reads. It grants no history, no hierarchy and no shared data.
+-- write_org() holds only for the action write: PostgreSQL applies SELECT policies to the rows an UPDATE reads, and alert.read sees neither table.
+create function security.write_org() returns bigint language sql stable security definer set search_path = pg_catalog, pg_temp as $$
+  select a.org_id from security.access_log a join security.membership p on p.user_id = a.user_id and p.org_id = a.org_id and p.role in ('admin', 'operator')
+  where a.id = nullif(current_setting('app.request', true), '')::uuid and a.txid = pg_current_xact_id_if_assigned() and a.action = 'write' $$;
+grant execute on function security.write_org() to app_api;
 drop policy view on asset;
 drop policy view on asset_permission;
-create policy view on asset for select to app_api using (org_id = any ((select security.visible_orgs('true'))::bigint[]) or org_id = (select security.own_org()));
-create policy view on asset_permission for select to app_api using (org_id = any ((select security.visible_orgs('false'))::bigint[]) or org_id = (select security.own_org()));
+create policy view on asset for select to app_api using (org_id = any ((select security.visible_orgs('true'))::bigint[]) or org_id = (select security.write_org()));
+create policy view on asset_permission for select to app_api using (org_id = any ((select security.visible_orgs('false'))::bigint[]) or org_id = (select security.write_org()));
 -- Valid_from comes back with the asset so each policy compares it against observed_at, not received_at.
 drop policy shared on reading;
 drop policy shared on reading_state;

@@ -103,7 +103,7 @@ check("support without a reason, rejected", "reason" in str(visible("platform"))
 
 print("\n# Closed actions: alert.read only reads alerts, write only writes (DL-42)")
 check("an action outside the closed list, rejected", all("unknown action" in str(visible("A", action=a)) for a in ("asset.export", "admin.matrix", "read")))
-check("alert.read opens but sees no telemetry", visible("A", action="alert.read") == set() and visible("A", "position", action="alert.read") == set())
+check("alert.read opens but sees no telemetry, asset or permission rows", visible("A", action="alert.read") == set() and visible("A", "position", action="alert.read") == set() and visible("A", "asset", action="alert.read") == set() and visible("A", "asset_permission", action="alert.read") == set())
 check("alert.read cannot write", fails("update asset set name='alert' where id=%s", (assets["A"],), as_user="A", action="alert.read")[0] == 0)
 check("write reads no telemetry", visible("A", action="write") == set() and visible("A", "position", action="write") == set())
 check("write sees the assets of its own organization only", visible("A", "asset", action="write") == {O["A"]})
