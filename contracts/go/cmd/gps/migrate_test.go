@@ -54,7 +54,7 @@ func scratchDatabase(t *testing.T, baseDSN string) string {
 	if err != nil {
 		t.Fatalf("connect to postgres: %v", err)
 	}
-	defer conn.Close(ctx)
+	defer func() { _ = conn.Close(ctx) }()
 	if _, err := conn.Exec(ctx, "create database "+name); err != nil {
 		t.Fatalf("create database %s: %v", name, err)
 	}
@@ -63,7 +63,7 @@ func scratchDatabase(t *testing.T, baseDSN string) string {
 		if err != nil {
 			return
 		}
-		defer c.Close(context.Background())
+		defer func() { _ = c.Close(context.Background()) }()
 		if _, err := c.Exec(context.Background(), "drop database if exists "+name+" with (force)"); err != nil {
 			t.Errorf("drop database %s: %v", name, err)
 		}
@@ -117,7 +117,7 @@ func dbValue[T any](t *testing.T, dsn, sql string, args ...any) T {
 	if err != nil {
 		t.Fatalf("connect: %v", err)
 	}
-	defer conn.Close(ctx)
+	defer func() { _ = conn.Close(ctx) }()
 	var v T
 	if err := conn.QueryRow(ctx, sql, args...).Scan(&v); err != nil {
 		t.Fatalf("%s: %v", sql, err)
@@ -132,7 +132,7 @@ func execSQL(t *testing.T, dsn, sql string) {
 	if err != nil {
 		t.Fatalf("connect: %v", err)
 	}
-	defer conn.Close(ctx)
+	defer func() { _ = conn.Close(ctx) }()
 	if _, err := conn.Exec(ctx, sql); err != nil {
 		t.Fatalf("%s: %v", sql, err)
 	}
@@ -178,7 +178,7 @@ func TestMigrateEmptyDatabaseAndRepeat(t *testing.T) {
 			if err != nil {
 				return err
 			}
-			defer conn.Close(ctx)
+			defer func() { _ = conn.Close(ctx) }()
 			return conn.QueryRow(ctx, `select r.rolcanlogin, r.rolsuper, a.rolpassword is null
 				from pg_roles r join pg_authid a on a.oid = r.oid where r.rolname = $1`, role).Scan(&login, &super, &passwordNull)
 		}()
@@ -330,7 +330,7 @@ func TestMigrateDetectsModifiedFileByHash(t *testing.T) {
 	if _, err := f.WriteString("-- modified after applying\n"); err != nil {
 		t.Fatal(err)
 	}
-	f.Close()
+	_ = f.Close()
 
 	code, out := runMigrate(t, bin, work, dsn)
 	if code == 0 {

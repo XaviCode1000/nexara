@@ -17,7 +17,7 @@ mut "notifies sensor by sensor" rules.go "p.SensorID != 0 && deviceDown[p.Device
 mut "no enter time" rules.go "m.At.Sub(s.Since) >= r.EnterFor" "true" .
 mut "unsigned temperature" codec8e.go "float64(int16(v)) / 100" "float64(uint16(v)) / 100" .
 mut "a ping cuts the connection" ingest.go "h[0] != 0xFF" "true" . TestPing
-mut "ACK even if saving fails" ingest.go 'return // silence: neither 0 nor partial ACK' '' ./pg TestDatabase
+mut "ACK even if saving fails" ingest.go 'return false // silence: neither 0 nor partial ACK' '' ./pg TestDatabase
 mut "0x00 with the database down" ingest.go "if errors.Is(err, ErrUnknownDevice) {" "if err != nil {" ./pg TestUnknownImei
 mut "old data overwrites state" pg/store.go "where excluded.last_attempt_at > reading_state.last_attempt_at" "" ./pg TestOldData
 mut "ignores repeated hash" pg/store.go "tag.RowsAffected() == 0" "tag.RowsAffected() < 0" ./pg TestLostAck
@@ -28,7 +28,7 @@ mut "an impossible packet blocks the queue" pg/store.go "if !permanent(err) {" "
 mut "missing partition treated as impossible data" pg/store.go "if missingPartition(err) {" "if false {" ./pg TestAbsurdDate
 mut "position truncated" pg/store.go "math.Round(r.Lon*1e7)" "r.Lon*1e7" ./pg TestPositionIsRoundedNotTruncated
 mut "accepts dates from years ago" freshness.go "|| lag > maxAge" "" ./pg TestAbsurdDate
-mut "silences the unlinked slot" pg/store.go "if linked == 0 && m.Quality == Valid {" "if false {" ./pg TestUnlinkedSlot
+mut "silences the unlinked slot" pg/store.go "if linked == 0 && m.Quality == contracts.Valid {" "if linked < 0 {" ./pg TestUnlinkedSlot
 mut "empty env var accepted" cmd/gps/config.go 'if v, ok := lookup(name); !ok || v == "" {' 'if false {' ./cmd/gps
 mut "modified migration accepted" cmd/gps/migrate.go "!bytes.Equal(f.hash[:], a.hash)" "!bytes.Equal(f.hash[:], f.hash[:])" ./cmd/gps TestMigrateDetectsModifiedFileByHash
 mut "two migrators at once" cmd/gps/migrate.go "select pg_advisory_lock(hashtextextended('nexara.migrate', 0))" "select 1" ./cmd/gps TestMigrateConcurrentRunsWait

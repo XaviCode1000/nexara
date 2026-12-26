@@ -219,35 +219,44 @@ func (r Rule) Replay(ms []Sample) ([]Episode, State) {
 func (r Rule) Merge(known, replayed []Episode) (all []Episode, found []Episode) {
 	all = append([]Episode(nil), known...)
 	for _, e := range replayed {
-		hit := false
-		for i, k := range all {
-			kEnd, eEnd := k.End, e.End
-			if kEnd.IsZero() {
-				kEnd = e.Start.Add(1 << 62)
-			}
-			if eEnd.IsZero() {
-				eEnd = k.Start.Add(1 << 62)
-			}
-			if !e.Start.After(kEnd.Add(r.MaxGap)) && !k.Start.After(eEnd.Add(r.MaxGap)) {
-				if e.Start.Before(k.Start) {
-					all[i].Start = e.Start
-				}
-				if !k.End.IsZero() && e.End.After(k.End) {
-					all[i].End = e.End
-				}
-				all[i].Extreme = r.worse(k.Extreme, e.Extreme)
-				hit = true
-				break
-			}
-		}
-		if !hit {
+		i := r.findOverlap(all, e)
+		if i < 0 {
 			if !e.End.IsZero() {
 				e.Origin = FoundLater // already finished: informs, does not urge
 			}
 			all, found = append(all, e), append(found, e)
+			continue
 		}
+		all[i] = r.mergeEpisode(all[i], e)
 	}
 	return all, found
+}
+
+func (r Rule) findOverlap(all []Episode, e Episode) int {
+	for i, k := range all {
+		kEnd, eEnd := k.End, e.End
+		if kEnd.IsZero() {
+			kEnd = e.Start.Add(1 << 62)
+		}
+		if eEnd.IsZero() {
+			eEnd = k.Start.Add(1 << 62)
+		}
+		if !e.Start.After(kEnd.Add(r.MaxGap)) && !k.Start.After(eEnd.Add(r.MaxGap)) {
+			return i
+		}
+	}
+	return -1
+}
+
+func (r Rule) mergeEpisode(k, e Episode) Episode {
+	if e.Start.Before(k.Start) {
+		k.Start = e.Start
+	}
+	if !k.End.IsZero() && e.End.After(k.End) {
+		k.End = e.End
+	}
+	k.Extreme = r.worse(k.Extreme, e.Extreme)
+	return k
 }
 
 // ---------- Notice grouping ----------

@@ -34,7 +34,7 @@ func TestMigrateStoresCompatibilityFlag(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer conn.Close(ctx)
+	defer func() { _ = conn.Close(ctx) }()
 	got := map[string]bool{}
 	rows, err := conn.Query(ctx, "select name, compatible from schema_migration order by version")
 	if err != nil {
