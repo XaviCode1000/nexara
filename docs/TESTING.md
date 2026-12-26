@@ -59,7 +59,7 @@ From `contracts/`, with the database from section 2. If the shell is not activat
 | Random inputs, 90 s | `cd go && go test -run '^$' -fuzz FuzzDecode -fuzztime 90s .` |
 | Go lint | `cd go && golangci-lint run ./...` |
 | Quality limits | `python3 quality/check_limits.py` |
-| PR size budget by review category (DL-44) | `python3 quality/pr_size.py` |
+| PR size budget by review category (DL-44), informational in CI | `python3 quality/pr_size.py` |
 | Go vulnerabilities | `cd go && go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...` |
 | Package vulnerabilities | `cd supply/lock && pnpm audit` |
 | Texts | `node ui/verify_texts.mjs` |
