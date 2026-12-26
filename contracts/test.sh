@@ -3,11 +3,11 @@
 # Creates a disposable PostgreSQL on port 5544 and deletes it when finished.
 #   ./test.sh          what blocks a change (1–2 min)
 #   ./test.sh --todo   adds data races and the 41 intentional breakages (2–4 min)
-# Needs Go 1.27.5, Node 26, pnpm, uv and PostgreSQL 18.7 or 17.12 (or later in those branches) with btree_gist. PG_BIN = initdb and pg_ctl folder.
+# Needs Go 1.27.5, Node 26, pnpm, uv, golangci-lint, python3 and PostgreSQL 18.7 or 17.12 (or later in those branches) with btree_gist. PG_BIN = initdb and pg_ctl folder.
 cd "$(dirname "$0")" || exit 2
 PG_BIN=${PG_BIN:-$(pg_config --bindir 2>/dev/null)}
 [ -x "$PG_BIN/initdb" ] || { echo "Missing PostgreSQL: set PG_BIN"; exit 2; }
-for c in go node pnpm uv; do command -v $c >/dev/null || { echo "Missing $c in PATH"; exit 2; }; done
+for c in go node pnpm uv golangci-lint python3; do command -v $c >/dev/null || { echo "Missing $c in PATH"; exit 2; }; done
 T=$(mktemp -d /var/tmp/gps.XXXX); fail=0
 export PG_DSN="host=$T port=5544 user=postgres dbname=test_permissions" PG_CTL="$PG_BIN/pg_ctl -D $T/pg -l $T/pg.log -w"
 trap '$PG_CTL stop -m immediate >/dev/null 2>&1; rm -rf "$T"' EXIT
@@ -30,6 +30,8 @@ step "interface dependencies"     sh -c 'cd ui && pnpm install --frozen-lockfile
 step "FR/AR/EN texts"             node ui/verify_texts.mjs
 step "package age and hash"       uv run -q supply/verify.py go ui supply/lock
 step "go mod verify"              sh -c 'cd go && go vet ./... && go mod verify'
+step "golangci-lint"             sh -c 'cd go && golangci-lint run ./...'
+step "quality limits"            python3 quality/check_limits.py
 step "migrations: sql/migrations applied twice" migrate_step
 step "permissions, session, log and raw" uv run -q sql/test_permissions.py "host=$T port=5544 user=postgres"
 step "core and ingestion"         sh -c 'cd go && go test -count=1 -p 1 ./...'

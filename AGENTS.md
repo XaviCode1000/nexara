@@ -33,7 +33,7 @@ For other skills, check `.agents/skills/` or `.atl/skill-registry.md` (generated
 
 ## Tools
 
-The stack is pinned in `mise.toml` + `mise.lock` (Go 1.27.5, Node 26.15.1, pnpm 12.30.1, Python 3.14, uv 0.14.0, PostgreSQL 18.7 via conda). `mise exec -- <command>` and `mise run <task>` use those versions and `[env]` (`PG_BIN`, `PG_DSN`, `PG_CTL`, `UV_EXCLUDE_NEWER=7 days`); development needs no `.env`.
+The stack is pinned in `mise.toml` + `mise.lock` (Go 1.27.5, Node 26.15.1, pnpm 12.30.1, Python 3.14, uv 0.14.0, golangci-lint 2.16.0, PostgreSQL 18.7 via conda). `mise exec -- <command>` and `mise run <task>` use those versions and `[env]` (`PG_BIN`, `PG_DSN`, `PG_CTL`, `UV_EXCLUDE_NEWER=7 days`); development needs no `.env`.
 
 For anything else about mise (tasks, env, versions, config, lockfile), load the `mise` skill instead of parsing `mise.toml` by hand. Never edit `mise.lock` directly or install stack tools with `apt`, `dnf`, `pip`, `npm -g`, `pnpm -g`, `cargo install` or `curl | sh`: the stack comes only from mise.
 
@@ -42,6 +42,7 @@ For anything else about mise (tasks, env, versions, config, lockfile), load the 
 | For | Command |
 |---|---|
 | Quick core check, no database | `mise run quick` |
+| Static quality: Go lint, file size, suppressions (no database) | `mise run lint` |
 | Before every commit | `mise run test` |
 | Before closing a task | `mise run test-all` |
 | Create a task worktree from `origin/main` | `mise run start <branch>` |
@@ -61,6 +62,7 @@ For anything else about mise (tasks, env, versions, config, lockfile), load the 
 | `contracts/sql` | The schema changes only through a new migration. An already applied migration **must not be edited** |
 | `contracts/json`, `contracts/ui/live.example.json` | They are contracts: adding an optional field is fine. Removing or changing requires a new version |
 | `contracts/ui/mockup.html` | Generated. Edit `mockup.src.html` |
+| `contracts/go/.golangci.yml`, `contracts/quality/` | Owner's quality rules. Never changed to make a check pass |
 | `evidencias` | Append only; existing content is not modified |
 
 ## Hard limits (always)
@@ -77,6 +79,9 @@ For anything else about mise (tasks, env, versions, config, lockfile), load the 
 ## Forbidden (never)
 
 - Weakening, skipping or deleting a test to make it pass. If the test is wrong, say so and wait.
+- Making a quality check pass by raising a limit, adding an exclusion or a suppression comment (`//nolint`, `# noqa`, `# type: ignore`, `eslint-disable`, `biome-ignore`, `@ts-ignore`, `@ts-expect-error`), or editing lint config, the quality scripts or CI. Fix the code; if the check is wrong, stop and ask.
+- `--no-verify`, or changing `core.hooksPath` or any git config to skip a hook or check.
+- Splitting a file or function only to satisfy a limit, into `utils`, `helpers`, `misc` or `part2` files.
 - Writing "tested" without having run it. Provide the command and output.
 - Using a superuser or `BYPASSRLS` outside install and migration.
 - Real passwords, tokens, IMEI, MAC addresses, positions or customers in code, tests, screenshots or logs.

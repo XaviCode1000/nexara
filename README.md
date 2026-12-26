@@ -9,7 +9,7 @@ Platform to see where vehicles are and at what temperature the cargo travels. Te
 
 ## 1. Install
 
-The whole stack comes from [mise](https://mise.jdx.dev), the project's environment manager, and is pinned in `mise.toml` + `mise.lock`: Go 1.27.5, Node 26.15.1, pnpm 12.30.1, Python 3.14, uv 0.14.0 and PostgreSQL 18.7 (conda-forge, prebuilt, with `btree_gist`). Tested on **Fedora 45, 64-bit**; on Debian 13 the suite also passed. On Windows use WSL2.
+The whole stack comes from [mise](https://mise.jdx.dev), the project's environment manager, and is pinned in `mise.toml` + `mise.lock`: Go 1.27.5, Node 26.15.1, pnpm 12.30.1, Python 3.14, uv 0.14.0, golangci-lint 2.16.0 and PostgreSQL 18.7 (conda-forge, prebuilt, with `btree_gist`). Tested on **Fedora 45, 64-bit**; on Debian 13 the suite also passed. On Windows use WSL2.
 
 1. Install mise once: follow its [documentation](https://mise.jdx.dev/getting-started.html) (or `curl https://mise.run | sh`, your package manager or the release binary).
 2. Inside the repository:
@@ -28,6 +28,7 @@ mise ls --current   # no version should appear as (missing)
 | Node | **26.15.1** (active LTS "Lithium") | Build and test the interface |
 | pnpm | **12.30.1** | Install and test the interface |
 | Python + uv | **3.14** + **0.14.0** | Python tests |
+| golangci-lint | **2.16.0** | Go static quality gate |
 | git, bash, gcc | System ones | `gcc` only for data races |
 
 ---
@@ -35,11 +36,12 @@ mise ls --current   # no version should appear as (missing)
 ## 2. Run what exists
 
 ```bash
+mise run lint        # static quality: Go lint, file size, suppressions (no database)
 mise run test        # 1–2 minutes
 mise run test-all    # 2–4 minutes: adds data races and 41 deliberate breakages
 ```
 
-It must finish without any `FAIL` line. The last line of `test-all` is `32 of 32 detected`.
+It must finish without any `FAIL` line. The last line of `test-all` is `41 of 41 detected`.
 
 - It creates a disposable database on port 5544 and removes it when done. It does not touch other databases.
 - **Never run two at once.**
@@ -51,6 +53,7 @@ mise tasks:
 | `mise run test` | Before every commit |
 | `mise run test-all` | Before closing a task |
 | `mise run quick` | Core without database: `go vet` and `go test` |
+| `mise run lint` | Static quality without database: Go lint, file size and suppression checks |
 | `mise run db` / `mise run db-stop` | Development database on port 5440 (`.gps-pg/`, ignored by git) |
 | `mise run mockup` | Regenerates `mockup.html` from `mockup.src.html` |
 
@@ -65,7 +68,7 @@ mise tasks:
 | Message | Fix |
 |---|---|
 | `Missing PostgreSQL: set PG_BIN` | `mise install`; check `mise ls --current`. If it persists: `mise env --json` must show `PG_BIN` |
-| `Missing go in PATH` (or `node`, `pnpm`, `uv`) | `mise install`, or run with `mise exec -- <command>` |
+| `Missing go in PATH` (or `node`, `pnpm`, `uv`, `golangci-lint`, `python3`) | `mise install`, or run with `mise exec -- <command>` |
 | `PostgreSQL … has RLS security bugs` | Use 18.7 or 17.12: `mise use conda:postgresql@18.7` and `mise lock -p linux-x64` |
 | `FAIL package age and hash` | A package is younger than 7 days. Do not skip it: [rule](docs/TESTING.md#5-when-a-test-fails) |
 | `address already in use` | Another suite is running, or run `mise run db-stop` if the development database was left running |

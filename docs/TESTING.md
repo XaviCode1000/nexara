@@ -7,9 +7,12 @@
 ## 1. The suite
 
 ```bash
+mise run lint        # static quality: Go lint, file size, suppressions (no database)
 mise run test        # before every commit
 mise run test-all    # before closing a task
 ```
+
+Prerequisites come from `mise install`: Go 1.27.5, Node 26, pnpm, uv, golangci-lint 2.16.0 and Python 3.14 (`python3`) with PostgreSQL 18.7 or 17.12.
 
 `test.sh` also runs by hand: `cd contracts && mise exec -- ./test.sh --todo`. mise sets the stack and the `[env]` (`PG_BIN`, `PG_DSN`, `PG_CTL`).
 
@@ -18,6 +21,8 @@ mise run test-all    # before closing a task
 | JSON contract | 12 checks; 8 are errors it must reject | 1 s |
 | FR/AR/EN texts | 583 checks: plurals, numbers, times and isolation | 1 s |
 | Packages | Age, hash and origin of 107 packages | 4 s; the first time, 26 s |
+| Go lint | `golangci-lint` with `contracts/go/.golangci.yml`: 0 issues | 2–5 s |
+| Quality limits | File size (500 lines) and suppression comments | < 1 s |
 | Permissions | 84 tests of isolation, session, log and raw retirement | 9–12 s |
 | Core and ingestion | ACK, cuts, duplicates, rules and sensors, with real PostgreSQL | 31 s |
 | Data races (`--todo`) | The above, with Go's detector | 40 s |
@@ -52,6 +57,8 @@ From `contracts/`, with the database from section 2. If the shell is not activat
 | Migrations (lock, hash, rollback) | `cd go && go test -count=1 -v -run TestMigrate ./cmd/gps` |
 | Measure the rate | `cd go && go test -count=1 -v -run 'TestCatchUpRate\|TestMultipleDecoders' ./pg` |
 | Random inputs, 90 s | `cd go && go test -run '^$' -fuzz FuzzDecode -fuzztime 90s .` |
+| Go lint | `cd go && golangci-lint run ./...` |
+| Quality limits | `python3 quality/check_limits.py` |
 | Go vulnerabilities | `cd go && go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...` |
 | Package vulnerabilities | `cd supply/lock && pnpm audit` |
 | Texts | `node ui/verify_texts.mjs` |
