@@ -13,6 +13,7 @@ For people and code assistants. If something conflicts, precedence is: the user 
 
 - The main checkout stays on `main` and clean: no commits, pulls or new branches there.
 - One worktree per task: `mise run start <branch>` creates `../nexara-wt/<branch>` from `origin/main`. One test suite at a time.
+- One PR is one self-contained change (DL-44). Run `mise run size` before opening it: `code` warns at 300 lines and blocks at 400, `tests` 500/900, `data` 150/300, and their sum (`raw`) 600/1,500; `docs` and lockfiles are reported only and never counted in `raw`. CI's `pr-size` workflow prints the same table in the PR step summary and never blocks on size. Never split a test from the code it proves; if the change is genuinely one unit, label the PR `size:exception` and say why in one line.
 - Merge with `gh pr merge --squash`, never `--delete-branch`.
 - Clean up only after verifying the PR's `headRefOid` equals the worktree `HEAD` and the PR is merged: `git worktree remove <path>` without `--force`, delete the local branch, then `git pull --ff-only` in the main checkout.
 
@@ -43,6 +44,7 @@ For anything else about mise (tasks, env, versions, config, lockfile), load the 
 |---|---|
 | Quick core check, no database | `mise run quick` |
 | Static quality: Go lint, file size, suppressions (no database) | `mise run lint` |
+| PR size budget by review category, before opening a PR (DL-44) | `mise run size` (CI's `pr-size` reports it informationally) |
 | Before every commit | `mise run test` |
 | Before closing a task | `mise run test-all` |
 | Create a task worktree from `origin/main` | `mise run start <branch>` |
@@ -82,6 +84,7 @@ For anything else about mise (tasks, env, versions, config, lockfile), load the 
 - Making a quality check pass by raising a limit, adding an exclusion or a suppression comment (`//nolint`, `# noqa`, `# type: ignore`, `eslint-disable`, `biome-ignore`, `@ts-ignore`, `@ts-expect-error`), or editing lint config, the quality scripts or CI. Fix the code; if the check is wrong, stop and ask.
 - `--no-verify`, or changing `core.hooksPath` or any git config to skip a hook or check.
 - Splitting a file or function only to satisfy a limit, into `utils`, `helpers`, `misc` or `part2` files.
+- Splitting a test from the code it proves, or splitting a change only to fit the PR size budget. If a change is genuinely one unit, label the PR `size:exception` and say why in one line (DL-44).
 - Writing "tested" without having run it. Provide the command and output.
 - Using a superuser or `BYPASSRLS` outside install and migration.
 - Real passwords, tokens, IMEI, MAC addresses, positions or customers in code, tests, screenshots or logs.

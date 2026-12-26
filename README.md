@@ -54,6 +54,7 @@ mise tasks:
 | `mise run test-all` | Before closing a task |
 | `mise run quick` | Core without database: `go vet` and `go test` |
 | `mise run lint` | Static quality without database: Go lint, file size and suppression checks |
+| `mise run size` | PR size budget by review category, before opening a PR (DL-44); CI reports it informationally |
 | `mise run db` / `mise run db-stop` | Development database on port 5440 (`.gps-pg/`, ignored by git) |
 | `mise run mockup` | Regenerates `mockup.html` from `mockup.src.html` |
 

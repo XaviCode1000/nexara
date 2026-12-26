@@ -167,4 +167,249 @@ fi
 
 [ "$lim_rc" -eq 0 ] || exit 1
 
+# 8. PR size budget (DL-44): clean, warning, block, exception flag and env, deleted file,
+# renamed .sql across directories, docs/noise, tests, data hints, raw, boundary, root
+# testdata, flag conflict, --json values, CLI errors, missing base, git error and binary-only.
+size_rc=0
+S="$T/size"
+git init -q -b main "$S"
+cd "$S"
+git config user.name test
+git config user.email test@example.invalid
+printf 'package x\n' > base.go
+seq 300 | sed 's|^|// |' > doomed.go
+mkdir -p contracts/sql
+seq 60 | sed 's|^|-- |' > contracts/sql/schema.sql
+git add . && git commit -q -m base
+
+size_run() {
+  got=0
+  out=$(python3 "$A/contracts/quality/pr_size.py" --base main --head "$BR" "$@" 2>&1) || got=$?
+}
+
+size_ok() { # name, expected exit, grep -E pattern, expected line
+  if [ "$got" -eq "$2" ] && printf '%s\n' "$out" | grep -Eq "$3" \
+     && printf '%s\n' "$out" | grep -Fq "$4"; then
+    echo "ok pr size: $1"
+  else
+    echo "FAIL pr size: $1 (exit $got)"; printf '%s\n' "$out"; size_rc=1
+  fi
+}
+
+BR=feat/clean
+git switch -q -c "$BR" main
+seq 10 | sed 's|^|// |' > small.go
+seq 20 | sed 's|^|// |' > small_test.go
+git add . && git commit -q -m clean
+size_run
+size_ok 'clean change passes' 0 '^  code +10 ' 'pr size: OK'
+
+BR=feat/warn
+git switch -q -c "$BR" main
+seq 310 | sed 's|^|// |' > big.go
+git add . && git commit -q -m warn
+size_run
+size_ok 'warn does not block' 0 '^WARN pr size: code 310 over the 300 warning line' 'pr size: OK with warnings'
+size_run --quiet
+size_ok '--quiet still reports the warnings' 0 '^pr size: OK with warnings \(1\)$' 'OK with warnings (1)'
+
+BR=feat/block
+git switch -q -c "$BR" main
+seq 410 | sed 's|^|// |' > huge.go
+git add . && git commit -q -m block
+size_run
+size_ok 'block stops at 400' 1 '^FAIL pr size: code 410 over the 400 block line' 'pr size: FAILED'
+size_run --exception
+size_ok 'size:exception downgrades to warning' 0 'size:exception applied' 'pr size: OK with warnings'
+got=0
+out=$(SIZE_EXCEPTION=1 python3 "$A/contracts/quality/pr_size.py" --base main --head "$BR" 2>&1) || got=$?
+if [ "$got" -eq 0 ] && printf '%s\n' "$out" | grep -Fq 'size:exception applied'; then
+  echo 'ok pr size: SIZE_EXCEPTION=1 acts as --exception'
+else
+  echo "FAIL pr size: SIZE_EXCEPTION exit $got"; printf '%s\n' "$out"; size_rc=1
+fi
+
+BR=feat/removed
+git switch -q -c "$BR" main
+git rm -q doomed.go
+git commit -q -m removed
+size_run
+size_ok 'a whole-file deletion counts as one line' 0 '^  raw +1 ' 'pr size: OK'
+
+BR=feat/renamed
+git switch -q -c "$BR" main
+mkdir -p contracts/db/migrations
+git mv contracts/sql/schema.sql contracts/db/migrations/0002_schema.sql
+seq 5 | sed 's|^|-- |' >> contracts/db/migrations/0002_schema.sql
+git add -A && git commit -q -m renamed
+size_run
+size_ok 'a renamed .sql across directories is data, not noise' 0 '^  data +5 ' 'pr size: OK'
+if printf '%s\n' "$out" | grep -Eq '^  noise +0 '; then
+  echo 'ok pr size: renamed .sql stays out of noise'
+else
+  echo 'FAIL pr size: renamed .sql landed in noise'; printf '%s\n' "$out"; size_rc=1
+fi
+
+BR=feat/uncommitted
+git switch -q -c "$BR" main
+printf '// dirty\n' >> base.go
+size_run
+if [ "$got" -eq 2 ] && printf '%s\n' "$out" | grep -Fq 'uncommitted changes are not measured'; then
+  echo 'ok pr size: uncommitted work is not a clean bill of health'
+else
+  echo "FAIL pr size: uncommitted work exit $got"; printf '%s\n' "$out"; size_rc=1
+fi
+git checkout -q -- base.go
+
+BR=feat/docs-noise
+git switch -q -c "$BR" main
+seq 900 | sed 's|^|# |' > guide.md
+seq 2000 | sed 's|^|lock |' > pnpm-lock.yaml
+git add . && git commit -q -m docs-noise
+size_run
+size_ok 'docs and noise never block or inflate raw' 0 '^  raw +0 ' 'pr size: OK'
+if printf '%s\n' "$out" | grep -Eq '^  docs +900 ' \
+   && printf '%s\n' "$out" | grep -Eq '^  noise +2000 '; then
+  echo 'ok pr size: docs and lockfile lines are reported, not capped'
+else
+  echo 'FAIL pr size: docs or noise count wrong'; printf '%s\n' "$out"; size_rc=1
+fi
+
+BR=feat/tests-warn
+git switch -q -c "$BR" main
+seq 501 | sed 's|^|// |' > many_test.go
+git add . && git commit -q -m tests-warn
+size_run
+size_ok 'tests warn at 500' 0 '^WARN pr size: tests 501 over the 500 warning line' 'pr size: OK with warnings'
+
+BR=feat/data-block
+git switch -q -c "$BR" main
+mkdir -p contracts/sql/migrations
+seq 301 | sed 's|^|-- |' > contracts/sql/migrations/0002_big.sql
+git add . && git commit -q -m data-block
+size_run
+size_ok 'data block at 300 mentions migrations' 1 '^FAIL pr size: data 301 over the 300 block line' 'DL-43'
+
+BR=feat/data-json
+git switch -q -c "$BR" main
+mkdir -p contracts/ui
+seq 151 | sed 's|^|"k|' > contracts/ui/config.json
+git add . && git commit -q -m data-json
+size_run
+size_ok 'non-SQL data warns with the configuration hint' 0 '^WARN pr size: data 151 over the 150 warning line' 'Configuration and data'
+if printf '%s\n' "$out" | grep -Fq 'DL-43'; then
+  echo 'FAIL pr size: non-SQL data got the migration hint'; printf '%s\n' "$out"; size_rc=1
+else
+  echo 'ok pr size: non-SQL data does not get the migration hint'
+fi
+
+BR=feat/raw-warn
+git switch -q -c "$BR" main
+seq 250 | sed 's|^|// |' > medium.go
+seq 400 | sed 's|^|// |' > medium_test.go
+git add . && git commit -q -m raw-warn
+size_run
+size_ok 'raw warns when code plus tests exceed 600' 0 '^WARN pr size: raw 650 over the 600 warning line' 'pr size: OK with warnings'
+
+BR=feat/boundary
+git switch -q -c "$BR" main
+seq 400 | sed 's|^|// |' > boundary.go
+git add . && git commit -q -m boundary
+size_run
+size_ok 'exactly 400 code warns but does not block' 0 '^WARN pr size: code 400 over the 300 warning line' 'pr size: OK with warnings'
+
+BR=feat/testdata-root
+git switch -q -c "$BR" main
+mkdir -p testdata
+printf 'x\n' > testdata/sample.json
+git add . && git commit -q -m testdata-root
+size_run
+size_ok 'root testdata counts as tests, not data' 0 '^  tests +1 ' 'pr size: OK'
+
+size_run --json --quiet
+if [ "$got" -eq 2 ] && printf '%s\n' "$out" | grep -Fq 'cannot be combined'; then
+  echo 'ok pr size: --json and --quiet are mutually exclusive'
+else
+  echo "FAIL pr size: --json --quiet exit $got"; printf '%s\n' "$out"; size_rc=1
+fi
+
+BR=feat/data-mixed
+git switch -q -c "$BR" main
+mkdir -p contracts/sql/migrations contracts/ui
+seq 100 | sed 's|^|-- |' > contracts/sql/migrations/0003_mixed.sql
+seq 60 | sed 's|^|"k|' > contracts/ui/mixed.json
+git add . && git commit -q -m data-mixed
+size_run
+size_ok 'mixed SQL and config data gets a mixed hint' 0 '^WARN pr size: data 160 over the 150 warning line' 'Mixed data'
+if printf '%s\n' "$out" | grep -Fq 'keep other configuration changes separate'; then
+  echo 'ok pr size: mixed data hint names the configuration part'
+else
+  echo 'FAIL pr size: mixed data hint incomplete'; printf '%s\n' "$out"; size_rc=1
+fi
+
+BR=feat/json-shape
+git switch -q -c "$BR" main
+seq 400 | sed 's|^|// |' > boundary.go
+git add . && git commit -q -m json-shape
+got=0
+out=$(python3 "$A/contracts/quality/pr_size.py" --base main --head "$BR" --json 2>&1) || got=$?
+if [ "$got" -eq 0 ] && printf '%s\n' "$out" | python3 -c '
+import json, sys
+d = json.load(sys.stdin)
+assert d["files"] == 1
+assert d["counts"]["code"] == 400 and d["counts"]["raw"] == 400
+assert d["findings"] == [{"category": "code", "value": 400, "level": "warn"}]
+assert d["failed"] is False and d["exception"] is False
+' 2>/dev/null; then
+  echo 'ok pr size: --json structure and values'
+else
+  echo "FAIL pr size: --json output exit $got"; printf '%s\n' "$out"; size_rc=1
+fi
+
+size_run --bogus
+if [ "$got" -eq 2 ] && printf '%s\n' "$out" | grep -Fq 'unknown argument --bogus'; then
+  echo 'ok pr size: unknown argument exits 2'
+else
+  echo "FAIL pr size: unknown argument exit $got"; printf '%s\n' "$out"; size_rc=1
+fi
+
+got=0
+out=$(python3 "$A/contracts/quality/pr_size.py" --base 2>&1) || got=$?
+if [ "$got" -eq 2 ] && printf '%s\n' "$out" | grep -Fq -- '--base needs a value'; then
+  echo 'ok pr size: missing option value exits 2'
+else
+  echo "FAIL pr size: missing option value exit $got"; printf '%s\n' "$out"; size_rc=1
+fi
+
+got=0
+out=$(python3 "$A/contracts/quality/pr_size.py" --base no-such-ref --head "$BR" 2>&1) || got=$?
+if [ "$got" -eq 2 ] && printf '%s\n' "$out" | grep -Fq 'no merge base with no-such-ref'; then
+  echo 'ok pr size: missing base ref exits 2'
+else
+  echo "FAIL pr size: missing base ref exit $got"; printf '%s\n' "$out"; size_rc=1
+fi
+
+mkdir -p "$T/outside"
+got=0
+out=$(cd "$T/outside" && LC_ALL=C python3 "$A/contracts/quality/pr_size.py" --base main --head HEAD 2>&1) || got=$?
+if [ "$got" -eq 2 ] && printf '%s\n' "$out" | grep -Fqi 'not a git repository'; then
+  echo 'ok pr size: git environment error keeps the real diagnostic'
+else
+  echo "FAIL pr size: git error exit $got"; printf '%s\n' "$out"; size_rc=1
+fi
+
+BR=feat/binary
+git switch -q -c "$BR" main
+printf '\000\001\002' > blob.bin
+git add . && git commit -q -m binary
+size_run
+size_ok 'a binary-only change is counted and passes' 0 '^  raw +0 ' 'pr size: OK'
+if printf '%s\n' "$out" | grep -Fq '(1 files)' && ! printf '%s\n' "$out" | grep -Fq 'nothing to measure'; then
+  echo 'ok pr size: binary-only change does not report nothing to measure'
+else
+  echo 'FAIL pr size: binary-only message wrong'; printf '%s\n' "$out"; size_rc=1
+fi
+
+[ "$size_rc" -eq 0 ] || exit 1
+
 echo 'hook checks passed'

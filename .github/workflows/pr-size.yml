@@ -1,0 +1,71 @@
+# Informational PR size report (DL-44): prints the category table in the step
+# summary. It never blocks a change for size; the local gate is `mise run size`
+# and the required-check question stays deferred until there is a second
+# contributor.
+# Tests only: no secrets, no deployment and read-only permissions.
+name: pr-size
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+# Least privilege: this workflow only reads the repository.
+permissions:
+  contents: read
+
+# Cancels stale runs of the same PR: the report is informational, never deployment.
+concurrency:
+  group: pr-size-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  size:
+    name: pr-size
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # Full history so the merge base with the PR base commit exists.
+          fetch-depth: 0
+
+      # The script is standard-library Python only (DL-44), so this cheap
+      # informational workflow uses the runner's python3 instead of installing
+      # the whole mise stack (Go, Node, PostgreSQL via conda).
+      - name: Measure the PR by review category (DL-44)
+        env:
+          # Untrusted PR metadata goes through env, never interpolated into run:.
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+        run: |
+          rc=0
+          args=(--base "$BASE_SHA" --head HEAD)
+          if printf '%s' "$PR_LABELS" | grep -Fq '"size:exception"'; then
+            args+=(--exception)
+          fi
+          # Run the base branch's copy of the script when it exists, so a PR
+          # cannot change the code that measures it; the PR that introduces
+          # the script (absent from the base) falls back to its own copy.
+          script="$RUNNER_TEMP/pr_size.py"
+          if git cat-file -e "$BASE_SHA:contracts/quality/pr_size.py" 2>/dev/null; then
+            git show "$BASE_SHA:contracts/quality/pr_size.py" > "$script"
+          else
+            cp contracts/quality/pr_size.py "$script"
+          fi
+          out=$(python3 "$script" "${args[@]}" 2>&1) || rc=$?
+          {
+            echo '## PR size budget (DL-44)'
+            echo
+            echo '```'
+            printf '%s\n' "$out"
+            echo '```'
+            if [ "$rc" -eq 1 ]; then
+              echo
+              echo '> Informational: a size block does not fail this check. Run `mise run size` locally and split the change, or apply the `size:exception` label and say why in the PR body.'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          printf '%s\n' "$out"
+          # Exit 1 is a size block and stays informational; exit 2 is an environment error.
+          [ "$rc" -le 1 ] || exit "$rc"
