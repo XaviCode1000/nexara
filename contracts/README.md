@@ -5,6 +5,8 @@ Code that fixes how the system must behave, with its tests. The product grows in
 | Folder | Contents |
 |---|---|
 | `go/` | Dependency-free core: ports, TCP ingest, 8E decoder, freshness and rules |
+| `go/cmd/` | `gps`: the product binary. `simulator`: simulated GPS devices that reproduce outage, sensor error, resends, pings and temperature excursions |
+| `go/internal/simgps/` | The simulated Codec 8 Extended device shared by `simulator` and the acceptance tests |
 | `go/pg/` | PostgreSQL adapter and acceptance tests with a simulated GPS |
 | `sql/` | [migrations/](sql/migrations): numbered SQL migrations applied by `gps migrate` (permissions, session, log, telemetry and raw data retirement). Migrations are compatible by default; one that breaks older binaries declares `-- compatibility: incompatible` in its SQL. [test_permissions.py](sql/test_permissions.py): 67 tests |
 | `json/` | JSON v1 contract: schema, example and validation |

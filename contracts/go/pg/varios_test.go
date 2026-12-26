@@ -2,6 +2,7 @@ package pg
 
 import (
 	"context"
+	"contracts/internal/simgps"
 	"sync"
 	"testing"
 	"time"
@@ -25,9 +26,9 @@ func TestMultipleDecoders(t *testing.T) {
 		for i := 0; i < packets; i++ { // 40 devices, one sensor each
 			var rs [][]byte
 			for j := 0; j < per; j++ {
-				rs = append(rs, record(base.Add(time.Duration(i*per+j)*time.Second), int16(i)))
+				rs = append(rs, simgps.Record(base.Add(time.Duration(i*per+j)*time.Second), int16(i)))
 			}
-			p := packet(rs...)
+			p := simgps.Packet(rs...)
 			if _, err := e.st.SavePacket(context.Background(), RawPacket{DeviceID: int64(first + i%40), Protocol: "codec8e", Records: per, Bytes: p, ReceivedAt: now()}); err != nil {
 				t.Fatal(err)
 			}
