@@ -45,21 +45,32 @@ func TestAbsurdDateDoesNotBlockQueue(t *testing.T) {
 	if r.New != 2 || r.Quarantined != 2 || e.count(t, `select count(*) from security.quarantine`) != 2 {
 		t.Fatalf("%+v", r)
 	}
-	// Permanent save failure (missing partition): the packet is set aside and the queue continues.
+	// Missing partition: the packet is not impossible data. It stays pending and the queue continues.
 	old := now().AddDate(0, 0, -60)
 	if _, err := e.adm.Exec(context.Background(), `drop table security.record_`+old.Format("2006_01")); err != nil {
 		t.Fatal(err)
 	}
 	g.send(t, packet(record(old, 450)))
 	g.send(t, packet(record(now().Add(-20*time.Second), 490)))
-	if r = e.drain(t); r.New != 1 || e.count(t, `select count(*) from security.raw_packet where error is not null`) != 1 {
+	if r = e.drain(t); r.New != 1 || e.count(t, `select count(*) from security.raw_packet where decoded_at is null and retry_at is not null and error is not null`) != 1 {
 		t.Fatalf("%+v", r)
 	}
-	// With the partition created, the same packet is recovered from raw: set aside is not lost.
+	// With the partition created, the same packet is retried from raw: pending is not lost.
 	e.partitions(t)
-	_, _ = e.adm.Exec(context.Background(), `update security.raw_packet set decoded_at = null, error = null where error is not null`)
+	_, _ = e.adm.Exec(context.Background(), `update security.raw_packet set retry_at = now() - interval '1 second' where retry_at is not null`)
 	if r = e.drain(t); r.New != 1 || e.count(t, `select count(*) from security.record where arrival = 'late' and observed_at < now() - interval '59 days'`) != 1 {
 		t.Fatalf("a GPS returning after 60 days offline: %+v", r)
+	}
+	// Impossible data (a row the database rejects) is still set aside with its error: it does not block the queue.
+	if _, err := e.adm.Exec(context.Background(), `alter table security.record add constraint broken check (arrival <> 'live') not valid`); err != nil {
+		t.Fatal(err)
+	}
+	g.send(t, packet(record(now().Add(-30*time.Second), 500)))
+	if r = e.drain(t); r.New != 0 || e.count(t, `select count(*) from security.raw_packet where decoded_at is not null and error is not null`) != 1 {
+		t.Fatalf("impossible data was not set aside: %+v", r)
+	}
+	if _, err := e.adm.Exec(context.Background(), `alter table security.record drop constraint broken`); err != nil {
+		t.Fatal(err)
 	}
 }
 

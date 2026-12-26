@@ -207,8 +207,8 @@ func TestMigrateEmptyDatabaseAndRepeat(t *testing.T) {
 	if got := dbValue[int](t, dsn, "select count(*)::int from pg_tables where schemaname in ('public', 'security')"); got != tables {
 		t.Errorf("repeating migrate changed table count from %d to %d", tables, got)
 	}
-	if got := dbValue[int](t, dsn, "select count(*)::int from schema_migration"); got != 1 {
-		t.Errorf("schema_migration rows = %d, want 1", got)
+	if got := dbValue[int](t, dsn, "select count(*)::int from schema_migration"); got != 2 {
+		t.Errorf("schema_migration rows = %d, want 2", got)
 	}
 }
 
