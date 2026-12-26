@@ -103,4 +103,27 @@ if ! (cd "$wt" && git commit -q --allow-empty -m allowed 2>"$T/err"); then
 fi
 echo 'OK   commit in linked worktree is allowed'
 
+mkdir -p "$T/bad" "$T/good"
+{ printf 'package x\n'; seq 500 | sed 's|^|// |'; } > "$T/bad/big.go"
+printf 'package x\n\nvar _ = 1 //nolint:unused\n' > "$T/bad/suppressed.go"
+printf 'package x\n\nconst ok = 1\n' > "$T/good/ok.go"
+
+if out=$(python3 "$A/contracts/quality/check_limits.py" "$T/good" 2>&1); then
+  echo "ok quality limits: clean fixture passes"
+else
+  echo "FAIL quality limits: clean fixture failed:"; printf '%s\n' "$out"
+fi
+
+if out=$(python3 "$A/contracts/quality/check_limits.py" "$T/bad" 2>&1); then
+  echo "FAIL quality limits: bad fixtures were not blocked"
+else
+  if printf '%s\n' "$out" | grep -Fq 'big.go: 501 lines' \
+     && printf '%s\n' "$out" | grep -Fq 'suppressed.go:3: suppression comment' \
+     && printf '%s\n' "$out" | grep -Fq '2 problem(s)'; then
+    echo "ok quality limits: 2 fixtures blocked"
+  else
+    echo "FAIL quality limits: unexpected output:"; printf '%s\n' "$out"
+  fi
+fi
+
 echo 'hook checks passed'
