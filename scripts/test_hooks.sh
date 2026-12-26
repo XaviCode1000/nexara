@@ -252,6 +252,78 @@ else
 fi
 git checkout -q -- base.go
 
+BR=feat/docs-noise
+git switch -q -c "$BR" main
+seq 900 | sed 's|^|# |' > guide.md
+seq 2000 | sed 's|^|lock |' > pnpm-lock.yaml
+git add . && git commit -q -m docs-noise
+size_run
+size_ok 'docs and noise never block or inflate raw' 0 '^  raw +0 ' 'pr size: OK'
+if printf '%s\n' "$out" | grep -Eq '^  docs +900 ' \
+   && printf '%s\n' "$out" | grep -Eq '^  noise +2000 '; then
+  echo 'ok pr size: docs and lockfile lines are reported, not capped'
+else
+  echo 'FAIL pr size: docs or noise count wrong'; printf '%s\n' "$out"; size_rc=1
+fi
+
+BR=feat/tests-warn
+git switch -q -c "$BR" main
+seq 501 | sed 's|^|// |' > many_test.go
+git add . && git commit -q -m tests-warn
+size_run
+size_ok 'tests warn at 500' 0 '^WARN pr size: tests 501 over the 500 warning line' 'pr size: OK with warnings'
+
+BR=feat/data-block
+git switch -q -c "$BR" main
+mkdir -p contracts/sql/migrations
+seq 301 | sed 's|^|-- |' > contracts/sql/migrations/0002_big.sql
+git add . && git commit -q -m data-block
+size_run
+size_ok 'data block at 300 mentions migrations' 1 '^FAIL pr size: data 301 over the 300 block line' 'DL-43'
+
+BR=feat/data-json
+git switch -q -c "$BR" main
+mkdir -p contracts/ui
+seq 151 | sed 's|^|"k|' > contracts/ui/config.json
+git add . && git commit -q -m data-json
+size_run
+size_ok 'non-SQL data warns with the configuration hint' 0 '^WARN pr size: data 151 over the 150 warning line' 'Configuration and data'
+if printf '%s\n' "$out" | grep -Fq 'DL-43'; then
+  echo 'FAIL pr size: non-SQL data got the migration hint'; printf '%s\n' "$out"; size_rc=1
+else
+  echo 'ok pr size: non-SQL data does not get the migration hint'
+fi
+
+BR=feat/raw-warn
+git switch -q -c "$BR" main
+seq 250 | sed 's|^|// |' > medium.go
+seq 400 | sed 's|^|// |' > medium_test.go
+git add . && git commit -q -m raw-warn
+size_run
+size_ok 'raw warns when code plus tests exceed 600' 0 '^WARN pr size: raw 650 over the 600 warning line' 'pr size: OK with warnings'
+
+BR=feat/boundary
+git switch -q -c "$BR" main
+seq 400 | sed 's|^|// |' > boundary.go
+git add . && git commit -q -m boundary
+size_run
+size_ok 'exactly 400 code warns but does not block' 0 '^WARN pr size: code 400 over the 300 warning line' 'pr size: OK with warnings'
+
+BR=feat/testdata-root
+git switch -q -c "$BR" main
+mkdir -p testdata
+printf 'x\n' > testdata/sample.json
+git add . && git commit -q -m testdata-root
+size_run
+size_ok 'root testdata counts as tests, not data' 0 '^  tests +1 ' 'pr size: OK'
+
+size_run --json --quiet
+if [ "$got" -eq 2 ] && printf '%s\n' "$out" | grep -Fq 'cannot be combined'; then
+  echo 'ok pr size: --json and --quiet are mutually exclusive'
+else
+  echo "FAIL pr size: --json --quiet exit $got"; printf '%s\n' "$out"; size_rc=1
+fi
+
 [ "$size_rc" -eq 0 ] || exit 1
 
 echo 'hook checks passed'

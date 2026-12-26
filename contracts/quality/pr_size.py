@@ -6,16 +6,20 @@ Usage: pr_size.py [--base REF] [--head REF] [--exception] [--json] [--quiet]
 --base      merge base to compare against (default: origin/main)
 --head      revision to measure (default: HEAD); the acceptance vectors use it
 --exception treat blocks as warnings (the size:exception label, locally)
---json      machine-readable output
---quiet     only the verdict line
+--json      machine-readable output (not with --quiet)
+--quiet     only the verdict line (not with --json)
+
+SIZE_EXCEPTION=1 in the environment is the same as --exception.
 
 Exit codes: 0 ok or warn, 1 block, 2 environment error.
 
 Why not raw lines: a change is measured by what a reviewer has to read, so the
-diff is split into five categories with their own budget. A whole-file deletion
-counts as one line and a rename is classified by its new path, both as in
-Google's small-CL guide. The budget is on additions+deletions between the merge
-base and the head, never on the GitHub API, which paginates and undercounts.
+diff is split into five categories with their own budget. `raw` is the review
+load — code + tests + data — and never counts docs or noise, which are reported
+only. A whole-file deletion counts as one line and a rename is classified by
+its new path, both as in Google's small-CL guide. The budget is on
+additions+deletions between the merge base and the head, never on the GitHub
+API, which paginates and undercounts.
 """
 import json
 import os
@@ -46,11 +50,14 @@ TEST_SUFFIXES = ("_test.go", "_test.py", "_test.mjs", "_test.js")
 HINTS = {
     "code": "This is the part a reviewer reads closely; split by behaviour, not by file.",
     "tests": "Tests travel with the code they prove; if the behaviour is one, this is expected.",
-    "data": "Split the migration at write time into consecutive forward-compatible migrations (DL-43).",
-    "raw": "The whole diff is too large to review in one sitting; split it or say why.",
+    "data": "Configuration and data are read closely; split the change into smaller units.",
+    "data_sql": "Split the migration at write time into consecutive forward-compatible migrations (DL-43).",
+    "raw": "The review load (code + tests + data) is too large to review in one sitting; split it or say why.",
 }
 BLOCK_HINT = ("Never separate a test from the code it proves. If the change is one unit, "
               "add the size:exception label and one line in the PR body saying why.")
+DATA_BLOCK_HINT = ("If the change is one unit, add the size:exception label "
+                   "and one line in the PR body saying why.")
 
 
 class Environment(Exception):
@@ -99,7 +106,7 @@ def category(path):
         return "noise"
     if base in LOCKFILES or base.endswith(".lock"):
         return "noise"
-    if TESTDATA in path or base.endswith(TEST_SUFFIXES) or base.startswith("test_"):
+    if TESTDATA in "/" + path or base.endswith(TEST_SUFFIXES) or base.startswith("test_"):
         return "tests"
     if base.endswith(".md"):
         return "docs"
@@ -118,7 +125,7 @@ def measure(base, head):
         if fields and fields[0] == "D" and len(fields) > 1:
             removed.add(fields[1])
     counts = {name: 0 for name in BUDGETS}
-    files = 0
+    files = sql_lines = 0
     for line in git("diff", "--numstat", "-M50%", rng).splitlines():
         fields = line.split("\t")
         if len(fields) < 3:
@@ -128,10 +135,15 @@ def measure(base, head):
             continue  # binary: no lines a reviewer reads
         path = new_path(raw)
         lines = 1 if path in removed else int(added) + int(deleted)
-        counts[category(path)] += lines
-        counts["raw"] += lines
+        name = category(path)
+        counts[name] += lines
+        if name in ("code", "tests", "data"):
+            # raw is the review load: docs and noise are reported, never capped.
+            counts["raw"] += lines
+        if name == "data" and path.endswith(".sql"):
+            sql_lines += lines
         files += 1
-    return counts, files
+    return counts, files, sql_lines
 
 
 def verdict(counts, exception):
@@ -148,7 +160,7 @@ def verdict(counts, exception):
     return findings, blocked and not exception
 
 
-def render(counts, files, base, head, findings, failed, exception):
+def render(counts, files, base, head, findings, failed, exception, sql_lines):
     lines = []
     if not counts:
         return ""
@@ -163,6 +175,10 @@ def render(counts, files, base, head, findings, failed, exception):
         label = "FAIL" if level == "block" and failed else "WARN"
         if name == "raw":
             body = HINTS["raw"]
+        elif name == "data":
+            body = HINTS["data_sql"] if sql_lines else HINTS["data"]
+            if level == "block":
+                body += " " + DATA_BLOCK_HINT
         elif level == "block":
             body = HINTS[name] + " " + BLOCK_HINT
         else:
@@ -208,6 +224,10 @@ def main(argv):
             print(f"FAIL pr size: unknown argument {arg}", file=sys.stderr)
             return 2
 
+    if as_json and quiet:
+        print("FAIL pr size: --json and --quiet cannot be combined", file=sys.stderr)
+        return 2
+
     try:
         head = resolve(head_ref)
         if head is None:
@@ -216,7 +236,7 @@ def main(argv):
         if base is None:
             raise Environment(f"no merge base with {base_ref}. Run git fetch origin main.")
         merge_base = git("merge-base", base, head).strip()
-        counts, files = measure(merge_base, head)
+        counts, files, sql_lines = measure(merge_base, head)
     except Environment as error:
         print(f"FAIL pr size: {error}", file=sys.stderr)
         return 2
@@ -239,7 +259,7 @@ def main(argv):
             "exception": exception, "failed": failed,
         }, indent=2, sort_keys=True))
     elif not quiet:
-        print(render(counts, files, base_ref, head, findings, failed, exception))
+        print(render(counts, files, base_ref, head, findings, failed, exception, sql_lines))
     elif failed:
         print("pr size: FAILED")
     elif findings:
