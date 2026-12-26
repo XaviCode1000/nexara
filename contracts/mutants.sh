@@ -25,6 +25,8 @@ mut "slot without validity" pg/store.go "and r.slot = \$2 and r.validity @> \$3:
 mut "accepts clock ahead" freshness.go "lag < -clockTolerance || " "" ./pg TestOldData
 mut "error deletes last valid" pg/store.go "case when excluded.observed_at is null then reading_state.value else excluded.value end" "excluded.value" ./pg TestOldData
 mut "an impossible packet blocks the queue" pg/store.go "if !permanent(err) {" "if true {" ./pg TestAbsurdDate
+mut "missing partition treated as impossible data" pg/store.go "if missingPartition(err) {" "if false {" ./pg TestAbsurdDate
+mut "position truncated" pg/store.go "math.Round(r.Lon*1e7)" "r.Lon*1e7" ./pg TestPositionIsRoundedNotTruncated
 mut "accepts dates from years ago" freshness.go "|| lag > maxAge" "" ./pg TestAbsurdDate
 mut "silences the unlinked slot" pg/store.go "if linked == 0 && m.Quality == contracts.Valid {" "if linked < 0 {" ./pg TestUnlinkedSlot
 mut "empty env var accepted" cmd/gps/config.go 'if v, ok := lookup(name); !ok || v == "" {' 'if false {' ./cmd/gps
@@ -33,14 +35,21 @@ mut "two migrators at once" cmd/gps/migrate.go "select pg_advisory_lock(hashtext
 mut "minimum schema version not required" cmd/gps/schema.go "if maxVersion < minSchemaVersion {" "if false {" ./cmd/gps TestStartupRequiresMinimumSchemaVersion
 mut "later incompatible migration accepted" cmd/gps/schema.go "if a.version > knownSchemaVersion && !a.compatible {" "if false {" ./cmd/gps TestStartupRefusesLaterIncompatibleMigration
 # Same with SQL. It goes last because it recreates the database used by the ones above.
-mutsql(){ rm -rf $M; cp -r "$A/sql" $M; python3 - "$M/migrations/0001_schema.sql" "$2" "$3" <<'PY'
+mutsql(){ rm -rf $M; cp -r "$A/sql" $M; python3 - "$M/migrations/$2" "$3" "$4" <<'PY'
 import sys; p,a,b=sys.argv[1:]; s=open(p).read(); assert a in s,a; open(p,'w').write(s.replace(a,b,1))
 PY
  o=$(NO_COST=1 timeout 60 uv run -q $M/test_permissions.py "${PG_DSN% dbname=*}" 2>&1 | grep '^FAIL'); if [ -n "$o" ]; then echo "detected   $1  ← $(echo "$o" | head -1 | cut -c7-90)"; else echo "SURVIVED   $1"; fi; }
-mutsql "a revocation can be undone" "and revoked_at is null) with check (org_id = (select security.own_org()) and revoked_at is not null)" ") with check (org_id = (select security.own_org()))"
-mutsql "a read can write" "and (a.action = 'write' or a.action like 'admin.%') \$\$" '$$'
-mutsql "someone no longer a member still sees" "join security.membership pe on pe.user_id = a.user_id and pe.org_id = a.org_id join security.app_user u on u.id = a.user_id and u.active" ""
-mutsql "partitions without RLS" "if t.table_name like 'public.%'" "if false"
-mutsql "new functions open to everyone" "alter default privileges revoke execute on functions from public;" ""
-mutsql "no partitions towards the past" "make_interval(months => t.months_back)" "make_interval(months => 0)"
+mutsql "a revocation can be undone" 0001_schema.sql "and revoked_at is null) with check (org_id = (select security.own_org()) and revoked_at is not null)" ") with check (org_id = (select security.own_org()))"
+mutsql "a read can write" 0001_schema.sql "and (a.action = 'write' or a.action like 'admin.%') \$\$" '$$'
+mutsql "someone no longer a member still sees" 0002_db_closure.sql "join security.membership pe on pe.user_id = a.user_id and pe.org_id = a.org_id join security.app_user u on u.id = a.user_id and u.active" ""
+mutsql "partitions without RLS" 0001_schema.sql "if t.table_name like 'public.%'" "if false"
+mutsql "new functions open to everyone" 0001_schema.sql "alter default privileges revoke execute on functions from public;" ""
+mutsql "no partitions towards the past" 0001_schema.sql "make_interval(months => t.months_back)" "make_interval(months => 0)"
+mutsql "an action outside the list accepted" 0002_db_closure.sql "if p_action is null or p_action not in ('asset.live', 'asset.history', 'alert.read', 'write', 'export', 'admin.permission', 'admin.session') then" "if false then"
+mutsql "alert.read and write read telemetry" 0002_db_closure.sql "else false end)" "else a.txid = pg_current_xact_id_if_assigned() end)"
+mutsql "support without a second factor" 0002_db_closure.sql "(r = 'support' or p_action = 'export' or p_action like 'admin.%')" "(p_action = 'export' or p_action like 'admin.%')"
+mutsql "shared permission shows before valid_from" 0002_db_closure.sql "and reading.observed_at >= s.valid_from" ""
+mutsql "session renewed past 90 days" 0002_db_closure.sql "least(s.created_at + interval '90 days', now() + interval '30 days')" "now() + interval '30 days'"
+mutsql "any role connects to the project database" 0002_db_closure.sql "execute format('revoke connect on database %I from public', current_database());" "null;"
+mutsql "the maintenance database accepts the application roles" 0002_db_closure.sql "execute format('revoke connect on database %I from public', d);" "null;"
 rm -rf $M

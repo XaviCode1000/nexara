@@ -23,10 +23,10 @@ Prerequisites come from `mise install`: Go 1.27.5, Node 26, pnpm, uv, golangci-l
 | Packages | Age, hash and origin of 107 packages | 4 s; the first time, 26 s |
 | Go lint | `golangci-lint` with `contracts/go/.golangci.yml`: 0 issues | 2–5 s |
 | Quality limits | File size (500 lines) and suppression comments | < 1 s |
-| Permissions | 67 tests of isolation, session, log and raw retirement | 9–12 s |
+| Permissions | 84 tests of isolation, session, log and raw retirement | 9–12 s |
 | Core and ingestion | ACK, cuts, duplicates, rules and sensors, with real PostgreSQL | 31 s |
 | Data races (`--todo`) | The above, with Go's detector | 40 s |
-| 32 breakages (`--todo`) | Tests fail when they should | 32 s |
+| 41 breakages (`--todo`) | Tests fail when they should | 45 s |
 
 It uses a disposable database on port 5544. **Everything runs in series:** two at once give false failures.
 

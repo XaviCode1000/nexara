@@ -38,10 +38,10 @@ mise ls --current   # no version should appear as (missing)
 ```bash
 mise run lint        # static quality: Go lint, file size, suppressions (no database)
 mise run test        # 1–2 minutes
-mise run test-all    # 2–4 minutes: adds data races and 32 deliberate breakages
+mise run test-all    # 2–4 minutes: adds data races and 41 deliberate breakages
 ```
 
-It must finish without any `FAIL` line. The last line of `test-all` is `32 of 32 detected`.
+It must finish without any `FAIL` line. The last line of `test-all` is `41 of 41 detected`.
 
 - It creates a disposable database on port 5544 and removes it when done. It does not touch other databases.
 - **Never run two at once.**
