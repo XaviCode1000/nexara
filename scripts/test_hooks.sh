@@ -167,7 +167,9 @@ fi
 
 [ "$lim_rc" -eq 0 ] || exit 1
 
-# 8. PR size budget (DL-44): clean, warning, block, exception, deleted file, renamed .sql.
+# 8. PR size budget (DL-44): clean, warning, block, exception, deleted file, renamed .sql,
+# docs/noise, tests, data hints, raw, boundary, root testdata, flag conflict, --json values,
+# CLI errors, missing base, git error and binary-only.
 size_rc=0
 S="$T/size"
 git init -q -b main "$S"
@@ -322,6 +324,83 @@ if [ "$got" -eq 2 ] && printf '%s\n' "$out" | grep -Fq 'cannot be combined'; the
   echo 'ok pr size: --json and --quiet are mutually exclusive'
 else
   echo "FAIL pr size: --json --quiet exit $got"; printf '%s\n' "$out"; size_rc=1
+fi
+
+BR=feat/data-mixed
+git switch -q -c "$BR" main
+mkdir -p contracts/sql/migrations contracts/ui
+seq 100 | sed 's|^|-- |' > contracts/sql/migrations/0003_mixed.sql
+seq 60 | sed 's|^|"k|' > contracts/ui/mixed.json
+git add . && git commit -q -m data-mixed
+size_run
+size_ok 'mixed SQL and config data gets a mixed hint' 0 '^WARN pr size: data 160 over the 150 warning line' 'Mixed data'
+if printf '%s\n' "$out" | grep -Fq 'keep other configuration changes separate'; then
+  echo 'ok pr size: mixed data hint names the configuration part'
+else
+  echo 'FAIL pr size: mixed data hint incomplete'; printf '%s\n' "$out"; size_rc=1
+fi
+
+BR=feat/json-shape
+git switch -q -c "$BR" main
+seq 400 | sed 's|^|// |' > boundary.go
+git add . && git commit -q -m json-shape
+got=0
+out=$(python3 "$A/contracts/quality/pr_size.py" --base main --head "$BR" --json 2>&1) || got=$?
+if [ "$got" -eq 0 ] && printf '%s\n' "$out" | python3 -c '
+import json, sys
+d = json.load(sys.stdin)
+assert d["files"] == 1
+assert d["counts"]["code"] == 400 and d["counts"]["raw"] == 400
+assert d["findings"] == [{"category": "code", "value": 400, "level": "warn"}]
+assert d["failed"] is False and d["exception"] is False
+' 2>/dev/null; then
+  echo 'ok pr size: --json structure and values'
+else
+  echo "FAIL pr size: --json output exit $got"; printf '%s\n' "$out"; size_rc=1
+fi
+
+size_run --bogus
+if [ "$got" -eq 2 ] && printf '%s\n' "$out" | grep -Fq 'unknown argument --bogus'; then
+  echo 'ok pr size: unknown argument exits 2'
+else
+  echo "FAIL pr size: unknown argument exit $got"; printf '%s\n' "$out"; size_rc=1
+fi
+
+got=0
+out=$(python3 "$A/contracts/quality/pr_size.py" --base 2>&1) || got=$?
+if [ "$got" -eq 2 ] && printf '%s\n' "$out" | grep -Fq -- '--base needs a value'; then
+  echo 'ok pr size: missing option value exits 2'
+else
+  echo "FAIL pr size: missing option value exit $got"; printf '%s\n' "$out"; size_rc=1
+fi
+
+got=0
+out=$(python3 "$A/contracts/quality/pr_size.py" --base no-such-ref --head "$BR" 2>&1) || got=$?
+if [ "$got" -eq 2 ] && printf '%s\n' "$out" | grep -Fq 'no merge base with no-such-ref'; then
+  echo 'ok pr size: missing base ref exits 2'
+else
+  echo "FAIL pr size: missing base ref exit $got"; printf '%s\n' "$out"; size_rc=1
+fi
+
+mkdir -p "$T/outside"
+got=0
+out=$(cd "$T/outside" && LC_ALL=C python3 "$A/contracts/quality/pr_size.py" --base main --head HEAD 2>&1) || got=$?
+if [ "$got" -eq 2 ] && printf '%s\n' "$out" | grep -Fqi 'not a git repository'; then
+  echo 'ok pr size: git environment error keeps the real diagnostic'
+else
+  echo "FAIL pr size: git error exit $got"; printf '%s\n' "$out"; size_rc=1
+fi
+
+BR=feat/binary
+git switch -q -c "$BR" main
+printf '\000\001\002' > blob.bin
+git add . && git commit -q -m binary
+size_run
+size_ok 'a binary-only change is counted and passes' 0 '^  raw +0 ' 'pr size: OK'
+if printf '%s\n' "$out" | grep -Fq '(1 files)' && ! printf '%s\n' "$out" | grep -Fq 'nothing to measure'; then
+  echo 'ok pr size: binary-only change does not report nothing to measure'
+else
+  echo 'FAIL pr size: binary-only message wrong'; printf '%s\n' "$out"; size_rc=1
 fi
 
 [ "$size_rc" -eq 0 ] || exit 1

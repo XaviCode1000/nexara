@@ -52,6 +52,7 @@ HINTS = {
     "tests": "Tests travel with the code they prove; if the behaviour is one, this is expected.",
     "data": "Configuration and data are read closely; split the change into smaller units.",
     "data_sql": "Split the migration at write time into consecutive forward-compatible migrations (DL-43).",
+    "data_mixed": "Mixed data: split SQL migrations at write time into forward-compatible migrations (DL-43) and keep other configuration changes separate.",
     "raw": "The review load (code + tests + data) is too large to review in one sitting; split it or say why.",
 }
 BLOCK_HINT = ("Never separate a test from the code it proves. If the change is one unit, "
@@ -78,10 +79,25 @@ def git(*args):
 
 
 def resolve(ref):
+    """Resolve a ref to a commit, or None when the ref does not exist.
+
+    A git failure with its own diagnostic is an environment error: returning
+    None there would hide the real cause behind "run git fetch".
+    """
     try:
-        return git("rev-parse", "--verify", "--quiet", ref + "^{commit}").strip()
-    except Environment:
+        done = subprocess.run(
+            ("git", "-c", "core.quotePath=false", "rev-parse", "--verify", "--quiet",
+             ref + "^{commit}"),
+            capture_output=True, text=True, check=False,
+        )
+    except FileNotFoundError:
+        raise Environment("git is not installed")
+    if done.returncode != 0:
+        detail = (done.stderr or done.stdout).strip()
+        if detail:
+            raise Environment(detail)
         return None
+    return done.stdout.strip()
 
 
 def new_path(raw):
@@ -100,7 +116,9 @@ def new_path(raw):
 
 
 def category(path):
-    """First match wins; the directory prefix never decides (see DL-44)."""
+    """First match wins. Only the noise directories and the testdata segment
+    inspect the path; every other rule uses the basename (see DL-44).
+    """
     base = path.rsplit("/", 1)[-1]
     if path.startswith(NOISE_DIRS):
         return "noise"
@@ -131,9 +149,10 @@ def measure(base, head):
         if len(fields) < 3:
             continue
         added, deleted, raw = fields[0], fields[1], "\t".join(fields[2:])
-        if added == "-" or deleted == "-":
-            continue  # binary: no lines a reviewer reads
         path = new_path(raw)
+        if added == "-" or deleted == "-":
+            files += 1  # binary: noise with no lines to read, still a file
+            continue
         lines = 1 if path in removed else int(added) + int(deleted)
         name = category(path)
         counts[name] += lines
@@ -160,10 +179,16 @@ def verdict(counts, exception):
     return findings, blocked and not exception
 
 
-def render(counts, files, base, head, findings, failed, exception, sql_lines):
+def data_hint_for(counts, sql_lines):
+    if sql_lines == 0:
+        return HINTS["data"]
+    if sql_lines == counts["data"]:
+        return HINTS["data_sql"]
+    return HINTS["data_mixed"]
+
+
+def render(counts, files, base, head, findings, data_hint, *, failed, exception):
     lines = []
-    if not counts:
-        return ""
     lines.append(f"pr size: range {base}...{head[:12]} ({files} files)")
     for name in ("code", "tests", "data", "docs", "noise", "raw"):
         warn, block = BUDGETS[name]
@@ -176,7 +201,7 @@ def render(counts, files, base, head, findings, failed, exception, sql_lines):
         if name == "raw":
             body = HINTS["raw"]
         elif name == "data":
-            body = HINTS["data_sql"] if sql_lines else HINTS["data"]
+            body = data_hint
             if level == "block":
                 body += " " + DATA_BLOCK_HINT
         elif level == "block":
@@ -259,7 +284,8 @@ def main(argv):
             "exception": exception, "failed": failed,
         }, indent=2, sort_keys=True))
     elif not quiet:
-        print(render(counts, files, base_ref, head, findings, failed, exception, sql_lines))
+        print(render(counts, files, base_ref, head, findings,
+                     data_hint_for(counts, sql_lines), failed=failed, exception=exception))
     elif failed:
         print("pr size: FAILED")
     elif findings:
