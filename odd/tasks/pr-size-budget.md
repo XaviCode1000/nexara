@@ -122,11 +122,11 @@ The honest conclusion: with these thresholds **the gate would not have blocked a
 | `README.md` | 1 row | The task in the `mise tasks` table | ~1 line |
 | `odd/tasks/pr-size-budget.md` | this file | The plan and its evidence | — |
 
-**Text to add to `AGENTS.md`** (draft, for review):
+**Text added to `AGENTS.md`** (applied, DL-44):
 
 > One PR is one self-contained change (DL-44). Before opening it, run `mise run size`: code over 250 lines, tests over 500 or data over 150 warns; code over 400, tests over 900, data over 300 or the whole diff over 1,500 blocks. Never split a test from the code it proves, and never split a change into `utils`, `helpers`, `misc` or `part2` just to pass the budget. If the change is genuinely one unit, label the PR `size:exception` and say why in one line.
 
-**DL-44, status `Recommended`** (draft, for review):
+**DL-44, status `Confirmed, tested`** (recorded in `docs/DECISIONS.md`):
 
 > **PR size budget by review category, not raw lines.** Metric: `additions+deletions` per file between the merge base and the head, classified by basename into `code`, `tests`, `data`, `docs` and `noise`; a whole-file deletion counts as 1 line and a rename is classified by its new path. Warn/block: `code` 250/400, `tests` 500/900, `data` 150/300, `raw` 600/1,500; `docs` and `noise` are reported only. Thresholds are constants in `contracts/quality/pr_size.py`; **no allowlist file** (same rule as DL-43). The `size:exception` label downgrades a block to a warning and requires one line of justification in the PR body. Enforced locally by `mise run size`, **not** by `contracts/test.sh` (the suite does not fetch a base ref) and **not** by a required check yet. Calibrated on the 11 PRs of 24–26 December 2026: `code` never exceeded 377 lines, and the category budgets would have warned on two PRs without blocking either. **Discarded:** a raw 400-line cap (it would have blocked two test-dominated PRs and pushed tests away from their code); using the Cisco 400 as a hard gate (it is a review-session limit, and the repository that popularised it merges 34% of its PRs above it); measuring with the GitHub files API (it paginates at 30 and undercounts a 124-file PR by 25%). **What would change it:** a second contributor (the check becomes required) or `code` warnings firing on changes that read as one unit. **Reversible:** Easy.
 
@@ -181,11 +181,15 @@ Messages, verbatim:
 3. `mise run test` and `mise run test-all` green (the 32 mutants included), since `test.sh` gains nothing but `test_hooks.sh` gains fixtures.
 4. **Dogfooding:** `mise run size` on the PR that implements this must report zero warnings.
 
-**Result, 26-12-2026:** the eight fixtures are green in `scripts/test_hooks.sh`, the three vectors of §8.2 reproduce exactly through the script, and this change measures COMMITSIZE with its own gate. `mise run test` and `mise run test-all` were **not** run: this environment has no `mise`, `go`, `psql`, `pnpm` or `uv`, so the database suite cannot run here (L9).
+**Result, 26-12-2026:** the eight fixtures are green in `scripts/test_hooks.sh` and the three vectors of §8.2 reproduce exactly through the script.
+
+The dogfooding did **not** produce zero warnings, and that is recorded as it is: this change measures `code` **251**, `tests` 85, `data` 4, `docs` 240, `raw` 580, so the gate's first act was to warn on itself, by one line. It does not block, and the script was **not** trimmed to fit: making a number pass by cutting lines is the anti-pattern the rule forbids. Two readings are possible and the owner decides: (a) 250 is right, and a complete single unit of work — one script, eight fixtures, five documents — sits exactly on the line, which makes the warning meaningful; or (b) the first real datapoint after the 87 → 349 gap suggests a warning line of 300 would be equally informative with less noise. The `code` block at 400 is unaffected in both cases.
+
+`mise run test` and `mise run test-all` were **not** run: this environment has no `mise`, `go`, `psql`, `pnpm` or `uv`, so the database suite cannot run here (L9).
 
 ## 9. Sequence and what stays deferred
 
-**One PR**, branch `chore/pr-size-budget`: script, `mise` task, fixtures, documents and DL-44. Two PRs would be the very anti-pattern this decision bans (a gate separated from its test). Estimated under its own budgets: `code` ~175, `tests` ~35, `docs` ~260, `raw` ~470 — no warnings.
+**One PR**, branch `chore/pr-size-budget`: script, `mise` task, fixtures, documents and DL-44. Two PRs would be the very anti-pattern this decision bans (a gate separated from its test). Estimated before writing: `code` ~175, `tests` ~35, `docs` ~260, `raw` ~470. Measured after writing: `code` **251**, `tests` 85, `data` 4, `docs` 240, `raw` 580 — the script and its fixtures came out larger than estimated, one `code` warning, nothing blocked (§8).
 
 | Deferred | Trigger to revisit |
 |---|---|
@@ -196,19 +200,22 @@ Messages, verbatim:
 
 Running the check inside `contracts/test.sh` is **rejected**: the suite deliberately does not fetch a base ref (`persist-credentials: false`, single commit), so it would either bill a full history fetch on every run or measure the wrong range.
 
-## 10. Open points for the owner
+## 10. Decisions taken, and what is still open
 
-1. Confirm the thresholds of §5, or tighten `code` to 300/400 (would have warned on the same two PRs).
-2. The label name: `size:exception` (as in `gentle-ai`) or another.
-3. DL-44 enters as `Recommended`; it becomes `Confirmed` when you say so.
-4. Whether the warning line should be shown in the PR itself from day one (requires the deferred workflow).
+Closed on 26-12-2026: the thresholds of §5 are confirmed as written (S5); the label is `size:exception`; DL-44 is `Confirmed, tested`.
+
+Still open, and none of it blocks the merge:
+
+1. **The `code` warning line.** This change landed at 251, so the first datapoint after the 87 → 349 gap sits exactly on the line. Keep 250 (a complete single unit warns, which makes the warning meaningful) or move it to 300 (same information, less noise). The block stays at 400 either way.
+2. **When the gate becomes visible in the PR.** Today it is local only; the deferred workflow of §9 would show it in the step summary after 10 measured PRs.
+3. **The branch.** The work sits on the Arena session branch `arena/9cfbdfc6-nexara`; it has to reach a `chore/pr-size-budget` branch before the PR, or be squash-merged as it is.
 
 ## Tasks
 
-- **T1** (S4) — `odd/tasks/pr-size-budget.md`: plan, evidence, calibration and acceptance vectors · parent · commit pending
-- **T2** (S2, S4) — `contracts/quality/pr_size.py`, `[tasks.size]` in `mise.toml`, fixtures in `scripts/test_hooks.sh` · parent · commit pending
-- **T3** (S2, S4) — documents and decision: `AGENTS.md`, `CONTRIBUTING.md`, `docs/TESTING.md`, `README.md`, `docs/DECISIONS.md` (DL-44) · parent · commit pending
-- **T4** (S4) — verification: fixtures, the three historical vectors of §8, `mise run test`, `mise run test-all`, `mise run size` on this PR, push and PR · parent · commit pending
+- **T1** (S4) — `odd/tasks/pr-size-budget.md`: plan, evidence, calibration and acceptance vectors; finalised in a follow-up commit of the same PR · parent · `318285a`
+- **T2** (S2, S4) — `contracts/quality/pr_size.py`, `[tasks.size]` in `mise.toml`, fixtures in `scripts/test_hooks.sh` · parent · `318285a`
+- **T3** (S2, S4) — documents and decision: `AGENTS.md`, `CONTRIBUTING.md`, `docs/TESTING.md`, `README.md`, `docs/DECISIONS.md` (DL-44) · parent · `318285a`
+- **T4** (S4) — verification: fixtures, the three historical vectors of §8, `mise run test`, `mise run test-all`, `mise run size` on this PR, push and PR · parent · `318285a`
 
 Route: inline. One coupled change with a single edit surface (a script, its fixtures and the documents that describe it); delegating it would split the acceptance vector from the code that must reproduce it. Skills: `cognitive-doc-design` for the documents, `mise` for the task and the lock.
 
@@ -222,4 +229,4 @@ Route: inline. One coupled change with a single edit surface (a script, its fixt
 - **L6** — First turn: no workflow added, no ruleset changed, no script written, nothing committed; the only file created was this one.
 - **L7** — Owner's decisions: S5 (thresholds as proposed in §5) and S6 (DL-44 `Confirmed`). The label stays `size:exception`.
 - **L8** — Implemented: `contracts/quality/pr_size.py` (~210 lines, stdlib only), `[tasks.size]` in `mise.toml`, eight fixtures in `scripts/test_hooks.sh`, and the documents of §6 with DL-44 recorded as `Confirmed, tested`. Two defects were found while implementing and fixed: an empty range reported `pr size: OK` while the work was still uncommitted (a false green; it now exits 2), and a renamed `.sql` fell into `noise` until git's rename notation was normalised to the new path (measured on the #6 vector: `data` 6 instead of 17).
-- **L9** — Verified here: the script reproduces #11 (`386/87/129/106/64/0`), #9 (`1,234/377/644/0/213/0`) and #6 (`1,175/349/723/17/86/0`) exactly; `sh scripts/test_hooks.sh` passes its 14 pre-existing checks and the 8 new ones; this change measures COMMITSIZE. **Not run here:** `mise run test` and `mise run test-all` — this environment has no `mise`, `go`, `psql`, `pnpm` or `uv`, so neither the suite nor the 32 mutants can run. Both must pass before the merge.
+- **L9** — Verified here: the script reproduces #11 (`386/87/129/106/64/0`), #9 (`1,234/377/644/0/213/0`) and #6 (`1,175/349/723/17/86/0`) exactly; `sh scripts/test_hooks.sh` passes its 14 pre-existing checks and the 8 new ones (22 in total); this change measures `code` 251, `tests` 85, `data` 4, `docs` 240, `raw` 580. **Not run here:** `mise run test` and `mise run test-all` — this environment has no `mise`, `go`, `psql`, `pnpm` or `uv`, so neither the suite nor the 32 mutants can run. Both must pass before the merge.
