@@ -36,8 +36,8 @@ func FuzzDecode(f *testing.F) {
 	f.Add(b)
 	f.Fuzz(func(t *testing.T, b []byte) {
 		if len(b) >= 15 {
-			CheckFrame(b)
+			_, _, _ = CheckFrame(b)
 		}
-		Codec8E{}.Decode(RawPacket{Bytes: b}) // must not panic on arbitrary bytes
+		_, _ = Codec8E{}.Decode(RawPacket{Bytes: b}) // must not panic on arbitrary bytes
 	})
 }

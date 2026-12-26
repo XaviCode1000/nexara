@@ -38,20 +38,20 @@ func TestPingDoesNotBreakFrame(t *testing.T) {
 			Ingest{Devices: registry{}, Raw: st, Clock: clock{}, MaxFrame: 1300, SaveFor: time.Second, Idle: 2 * time.Second}.Handle(context.Background(), srv)
 			close(done)
 		}()
-		gps.SetDeadline(time.Now().Add(3 * time.Second))
-		gps.Write(append([]byte{0, 15}, "356307042441013"...))
-		io.ReadFull(gps, make([]byte, 1))
+		_ = gps.SetDeadline(time.Now().Add(3 * time.Second))
+		_, _ = gps.Write(append([]byte{0, 15}, "356307042441013"...))
+		_, _ = io.ReadFull(gps, make([]byte, 1))
 		frame, _ := hex.DecodeString(official8E)
 		for round := 0; round < 2; round++ { // before the first frame and between two
-			gps.Write(bytes.Repeat([]byte{0xFF}, c.pings))
-			gps.Write(frame)
+			_, _ = gps.Write(bytes.Repeat([]byte{0xFF}, c.pings))
+			_, _ = gps.Write(frame)
 			ack := make([]byte, 4)
 			_, err := io.ReadFull(gps, ack)
 			if ok := err == nil && ack[3] == 1; ok != c.ok {
 				t.Fatalf("%d pings, frame %d: ack %v, error %v", c.pings, round, ack, err)
 			}
 		}
-		gps.Close()
+		_ = gps.Close()
 		<-done
 		if c.ok && (len(st.frames) != 2 || !bytes.Equal(st.frames[1], frame)) {
 			t.Fatalf("%d pings: %d frames saved", c.pings, len(st.frames))
