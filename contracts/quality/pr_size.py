@@ -242,6 +242,10 @@ def main(argv):
         print(render(counts, files, base_ref, head, findings, failed, exception))
     elif failed:
         print("pr size: FAILED")
+    elif findings:
+        # A quiet "OK" that hides why it warned is a false comfort. The count is
+        # the signal that the full output has something to read.
+        print(f"pr size: OK with warnings ({len(findings)})")
     else:
         print("pr size: OK")
     return 1 if failed else 0
