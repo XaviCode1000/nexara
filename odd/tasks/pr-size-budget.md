@@ -97,7 +97,7 @@ The honest conclusion: with these thresholds **the gate would not have blocked a
 
 | Category | Warn | Block | Why this number |
 |---|---:|---:|---|
-| `code` | **250** | **400** | The lines a reviewer reads closely. Observed maximum here: 377. 250 is where SmartBear's density curve starts to fall; 400 is the ceiling of the study |
+| `code` | **300** | **400** | The lines a reviewer reads closely. Observed maximum here: 377, and the first complete single unit measured (script + fixtures + documents) was 255, so 300 warns on what deserves a second look and not on a normal unit; 400 is the ceiling of the study |
 | `tests` | 500 | 900 | Tests travel with their code and are cheaper per line. Observed: 723 and 644 |
 | `data` | 150 | 300 | DDL is read once but must be reviewed line by line; our real migrations are 11 and 106 lines. A small budget signals "split this migration **at write time**", which DL-43/AGENTS already require |
 | `docs` | — | — | Reported, never capped: a long document is not a review risk |
@@ -124,11 +124,11 @@ The honest conclusion: with these thresholds **the gate would not have blocked a
 
 **Text added to `AGENTS.md`** (applied, DL-44):
 
-> One PR is one self-contained change (DL-44). Before opening it, run `mise run size`: code over 250 lines, tests over 500 or data over 150 warns; code over 400, tests over 900, data over 300 or the whole diff over 1,500 blocks. Never split a test from the code it proves, and never split a change into `utils`, `helpers`, `misc` or `part2` just to pass the budget. If the change is genuinely one unit, label the PR `size:exception` and say why in one line.
+> One PR is one self-contained change (DL-44). Before opening it, run `mise run size`: code over 300 lines, tests over 500 or data over 150 warns; code over 400, tests over 900, data over 300 or the whole diff over 1,500 blocks. Never split a test from the code it proves, and never split a change into `utils`, `helpers`, `misc` or `part2` just to pass the budget. If the change is genuinely one unit, label the PR `size:exception` and say why in one line.
 
 **DL-44, status `Confirmed, tested`** (recorded in `docs/DECISIONS.md`):
 
-> **PR size budget by review category, not raw lines.** Metric: `additions+deletions` per file between the merge base and the head, classified by basename into `code`, `tests`, `data`, `docs` and `noise`; a whole-file deletion counts as 1 line and a rename is classified by its new path. Warn/block: `code` 250/400, `tests` 500/900, `data` 150/300, `raw` 600/1,500; `docs` and `noise` are reported only. Thresholds are constants in `contracts/quality/pr_size.py`; **no allowlist file** (same rule as DL-43). The `size:exception` label downgrades a block to a warning and requires one line of justification in the PR body. Enforced locally by `mise run size`, **not** by `contracts/test.sh` (the suite does not fetch a base ref) and **not** by a required check yet. Calibrated on the 11 PRs of 24–26 December 2026: `code` never exceeded 377 lines, and the category budgets would have warned on two PRs without blocking either. **Discarded:** a raw 400-line cap (it would have blocked two test-dominated PRs and pushed tests away from their code); using the Cisco 400 as a hard gate (it is a review-session limit, and the repository that popularised it merges 34% of its PRs above it); measuring with the GitHub files API (it paginates at 30 and undercounts a 124-file PR by 25%). **What would change it:** a second contributor (the check becomes required) or `code` warnings firing on changes that read as one unit. **Reversible:** Easy.
+> **PR size budget by review category, not raw lines.** Metric: `additions+deletions` per file between the merge base and the head, classified by basename into `code`, `tests`, `data`, `docs` and `noise`; a whole-file deletion counts as 1 line and a rename is classified by its new path. Warn/block: `code` 300/400, `tests` 500/900, `data` 150/300, `raw` 600/1,500; `docs` and `noise` are reported only. Thresholds are constants in `contracts/quality/pr_size.py`; **no allowlist file** (same rule as DL-43). The `size:exception` label downgrades a block to a warning and requires one line of justification in the PR body. Enforced locally by `mise run size`, **not** by `contracts/test.sh` (the suite does not fetch a base ref) and **not** by a required check yet. Calibrated on the 11 PRs of 24–26 December 2026: `code` never exceeded 377 lines, and the category budgets would have warned on two PRs without blocking either. **Discarded:** a raw 400-line cap (it would have blocked two test-dominated PRs and pushed tests away from their code); using the Cisco 400 as a hard gate (it is a review-session limit, and the repository that popularised it merges 34% of its PRs above it); measuring with the GitHub files API (it paginates at 30 and undercounts a 124-file PR by 25%). **What would change it:** a second contributor (the check becomes required) or `code` warnings firing on changes that read as one unit. **Reversible:** Easy.
 
 ## 7. Script interface
 
@@ -150,7 +150,7 @@ Output (real numbers from PR #11, used as an acceptance vector):
 
 ```
 pr size: PR #11 range fcc76de...HEAD
-  code     87   (warn 250, block 400)
+  code     87   (warn 300, block 400)
   tests   129   (warn 500, block 900)
   data    106   (warn 150, block 300)
   docs     64   (reported only)
@@ -161,7 +161,7 @@ pr size: OK
 
 Messages, verbatim:
 
-- `WARN pr size: code 349 over the 250 warning line (block at 400). This is the part a reviewer reads closely; split by behaviour, not by file.`
+- `WARN pr size: code 349 over the 300 warning line (block at 400). This is the part a reviewer reads closely; split by behaviour, not by file.`
 - `FAIL pr size: data 431 over the 300 block line. Split the migration at write time into consecutive forward-compatible migrations (DL-43).`
 - `FAIL pr size: code 431 over the 400 block line. Never separate a test from the code it proves. If the change is one unit, add the size:exception label and one line in the PR body saying why.`
 - `FAIL pr size: no merge base with origin/main. Run git fetch origin main.`
@@ -183,7 +183,7 @@ Messages, verbatim:
 
 **Result, 26-12-2026:** the nine assertions are green in `scripts/test_hooks.sh` and the three vectors of §8.2 reproduce exactly through the script.
 
-The dogfooding did **not** produce zero warnings, and that is recorded as it is: this change measures `code` **255**, `tests` 87, `data` 4, `docs` 240, `raw` 586, so the gate's first act was to warn on itself, by five lines. It does not block, and the script was **not** trimmed to fit: making a number pass by cutting lines is the anti-pattern the rule forbids. Two readings are possible and the owner decides: (a) 250 is right, and a complete single unit of work — one script, nine assertions, five documents — sits just above the line, which makes the warning meaningful; or (b) the first real datapoint after the 87 → 349 gap suggests a warning line of 300 would be equally informative with less noise. The `code` block at 400 is unaffected in both cases.
+The dogfooding is recorded as it happened, including the correction: with the warning line at 250 the gate warned **on itself**, by five lines, measuring `code` **255**, `tests` 87, `data` 4, `docs` 240, `raw` 586. The script was **not** trimmed to fit — making a number pass by cutting lines is the anti-pattern the rule forbids — and the datapoint did its job: a complete single unit of work (one script, nine assertions, five documents) landed at 255, between the historical 87 and the next real value of 349. The owner raised the warning line to **300**, so this same change now reports `pr size: OK` and the warning is reserved for changes of 301 lines and above. The block stays at 400.
 
 `mise run test` and `mise run test-all` were **not** run: this environment has no `mise`, `go`, `psql`, `pnpm` or `uv`, so the database suite cannot run here (L9).
 
@@ -202,13 +202,12 @@ Running the check inside `contracts/test.sh` is **rejected**: the suite delibera
 
 ## 10. Decisions taken, and what is still open
 
-Closed on 26-12-2026: the thresholds of §5 are confirmed as written (S5); the label is `size:exception`; DL-44 is `Confirmed, tested`.
+Closed on 26-12-2026: the thresholds of §5 are confirmed (S5); the label is `size:exception`; DL-44 is `Confirmed, tested`; and the `code` warning line was raised from 250 to **300** after the first dogfooding datapoint (255), which was the one threshold the data disagreed with. The block stays at 400.
 
 Still open, and none of it blocks the merge:
 
-1. **The `code` warning line.** This change landed at 255, so the first datapoint after the 87 → 349 gap sits exactly on the line. Keep 250 (a complete single unit warns, which makes the warning meaningful) or move it to 300 (same information, less noise). The block stays at 400 either way.
-2. **When the gate becomes visible in the PR.** Today it is local only; the deferred workflow of §9 would show it in the step summary after 10 measured PRs.
-3. **The branch.** The work sits on the Arena session branch `arena/9cfbdfc6-nexara`; it has to reach a `chore/pr-size-budget` branch before the PR, or be squash-merged as it is.
+1. **When the gate becomes visible in the PR.** Today it is local only; the deferred workflow of §9 would show it in the step summary after 10 measured PRs.
+2. **The branch.** The work sits on the Arena session branch `arena/9cfbdfc6-nexara` and goes to `main` from there; a `chore/pr-size-budget` branch would be a rename of the same commit series.
 
 ## Tasks
 

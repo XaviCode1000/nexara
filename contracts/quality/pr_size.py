@@ -25,7 +25,7 @@ import sys
 
 # Budgets per category: (warn, block). None means reported only, never capped.
 BUDGETS = {
-    "code": (250, 400),
+    "code": (300, 400),
     "tests": (500, 900),
     "data": (150, 300),
     "docs": (None, None),

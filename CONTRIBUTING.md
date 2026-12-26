@@ -31,7 +31,7 @@ Start every task with `mise run start <branch>`: it fetches and creates the work
 ## Checks before every change
 
 - `mise run test` before every commit; `mise run test-all` before closing a task. Never run two suites at once: they share a disposable database.
-- `mise run size` before opening a PR (DL-44). The budget is per review category, never raw lines: `code` warns at 250 and blocks at 400, `tests` 500/900, `data` 150/300, the whole diff 600/1,500. `docs` and lockfiles are reported only. A whole-file deletion counts as one line. If a change is genuinely one unit, apply the `size:exception` label and write one line in the PR body saying why; the gate is local, so the label is a decision, not a bypass.
+- `mise run size` before opening a PR (DL-44). The budget is per review category, never raw lines: `code` warns at 300 and blocks at 400, `tests` 500/900, `data` 150/300, the whole diff 600/1,500. `docs` and lockfiles are reported only. A whole-file deletion counts as one line. If a change is genuinely one unit, apply the `size:exception` label and write one line in the PR body saying why; the gate is local, so the label is a decision, not a bypass.
 - `suite` (`.github/workflows/ci.yml`) and `title` (`.github/workflows/pr-title.yml`) are the required status checks for `main`.
 
 ## Dependencies and the 7-day wait

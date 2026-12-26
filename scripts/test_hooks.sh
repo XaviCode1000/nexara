@@ -204,10 +204,10 @@ size_ok 'clean change passes' 0 '^  code +10 ' 'pr size: OK'
 
 BR=feat/warn
 git switch -q -c "$BR" main
-seq 260 | sed 's|^|// |' > big.go
+seq 310 | sed 's|^|// |' > big.go
 git add . && git commit -q -m warn
 size_run
-size_ok 'warn does not block' 0 '^WARN pr size: code 260 over the 250 warning line' 'pr size: OK with warnings'
+size_ok 'warn does not block' 0 '^WARN pr size: code 310 over the 300 warning line' 'pr size: OK with warnings'
 size_run --quiet
 size_ok '--quiet still reports the warnings' 0 '^pr size: OK with warnings \(1\)$' 'OK with warnings (1)'
 

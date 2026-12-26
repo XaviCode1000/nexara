@@ -13,7 +13,7 @@ For people and code assistants. If something conflicts, precedence is: the user 
 
 - The main checkout stays on `main` and clean: no commits, pulls or new branches there.
 - One worktree per task: `mise run start <branch>` creates `../nexara-wt/<branch>` from `origin/main`. One test suite at a time.
-- One PR is one self-contained change (DL-44). Run `mise run size` before opening it: `code` warns at 250 lines and blocks at 400, `tests` 500/900, `data` 150/300, the whole diff 600/1,500. Never split a test from the code it proves; if the change is genuinely one unit, label the PR `size:exception` and say why in one line.
+- One PR is one self-contained change (DL-44). Run `mise run size` before opening it: `code` warns at 300 lines and blocks at 400, `tests` 500/900, `data` 150/300, the whole diff 600/1,500. Never split a test from the code it proves; if the change is genuinely one unit, label the PR `size:exception` and say why in one line.
 - Merge with `gh pr merge --squash`, never `--delete-branch`.
 - Clean up only after verifying the PR's `headRefOid` equals the worktree `HEAD` and the PR is merged: `git worktree remove <path>` without `--force`, delete the local branch, then `git pull --ff-only` in the main checkout.
 
