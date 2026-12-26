@@ -103,27 +103,68 @@ if ! (cd "$wt" && git commit -q --allow-empty -m allowed 2>"$T/err"); then
 fi
 echo 'OK   commit in linked worktree is allowed'
 
+lim_rc=0
+
 mkdir -p "$T/bad" "$T/good"
 { printf 'package x\n'; seq 500 | sed 's|^|// |'; } > "$T/bad/big.go"
 printf 'package x\n\nvar _ = 1 //nolint:unused\n' > "$T/bad/suppressed.go"
 printf 'package x\n\nconst ok = 1\n' > "$T/good/ok.go"
+seq 500 | sed 's|^|// |' > "$T/good/five_hundred.go"
 
 if out=$(python3 "$A/contracts/quality/check_limits.py" "$T/good" 2>&1); then
-  echo "ok quality limits: clean fixture passes"
+  echo "ok quality limits: clean fixtures pass"
 else
-  echo "FAIL quality limits: clean fixture failed:"; printf '%s\n' "$out"
+  echo "FAIL quality limits: clean fixtures failed:"; printf '%s\n' "$out"; lim_rc=1
 fi
 
 if out=$(python3 "$A/contracts/quality/check_limits.py" "$T/bad" 2>&1); then
-  echo "FAIL quality limits: bad fixtures were not blocked"
+  echo "FAIL quality limits: bad fixtures were not blocked"; lim_rc=1
 else
   if printf '%s\n' "$out" | grep -Fq 'big.go: 501 lines' \
      && printf '%s\n' "$out" | grep -Fq 'suppressed.go:3: suppression comment' \
      && printf '%s\n' "$out" | grep -Fq '2 problem(s)'; then
     echo "ok quality limits: 2 fixtures blocked"
   else
-    echo "FAIL quality limits: unexpected output:"; printf '%s\n' "$out"
+    echo "FAIL quality limits: unexpected output:"; printf '%s\n' "$out"; lim_rc=1
   fi
 fi
+
+# Applied migrations: size exempt, suppression still detected.
+mkdir -p "$T/mig/contracts/sql/migrations"
+seq 600 | sed 's|^|-- |' > "$T/mig/contracts/sql/migrations/0009_big.sql"
+if out=$(python3 "$A/contracts/quality/check_limits.py" "$T/mig" 2>&1); then
+  echo "ok quality limits: migration size exempt"
+else
+  echo "FAIL quality limits: migration exemption broken:"; printf '%s\n' "$out"; lim_rc=1
+fi
+
+printf 'select 1; -- eslint-disable\n' > "$T/mig/contracts/sql/migrations/0010_dirty.sql"
+if out=$(python3 "$A/contracts/quality/check_limits.py" "$T/mig" 2>&1); then
+  echo "FAIL quality limits: suppression in migration not detected"; lim_rc=1
+elif printf '%s\n' "$out" | grep -Fq '0010_dirty.sql:1: suppression comment'; then
+  echo "ok quality limits: suppression in migration detected"
+else
+  echo "FAIL quality limits: unexpected output:"; printf '%s\n' "$out"; lim_rc=1
+fi
+
+for d in node_modules .hidden evidencias __pycache__; do
+  mkdir -p "$T/skip/$d"
+  { printf 'package x\n'; seq 600 | sed 's|^|// |'; echo '//nolint:unused'; } > "$T/skip/$d/big.go"
+done
+if out=$(python3 "$A/contracts/quality/check_limits.py" "$T/skip" 2>&1); then
+  echo "ok quality limits: skipped directories ignored"
+else
+  echo "FAIL quality limits: skipped dirs were scanned:"; printf '%s\n' "$out"; lim_rc=1
+fi
+
+code=0
+python3 "$A/contracts/quality/check_limits.py" "$T/missing" >/dev/null 2>&1 || code=$?
+if [ "$code" -eq 2 ]; then
+  echo "ok quality limits: missing root exits 2"
+else
+  echo "FAIL quality limits: missing root exit $code, expected 2"; lim_rc=1
+fi
+
+[ "$lim_rc" -eq 0 ] || exit 1
 
 echo 'hook checks passed'
