@@ -41,6 +41,10 @@ python3 contracts/quality/check_limits.py || status=1
 exit $status
 """
 
+[tasks.size]
+description = "PR size budget by review category (DL-44); run before opening a PR"
+run = "python3 contracts/quality/pr_size.py"
+
 [tasks.mockup]
 description = "Regenerates the mockup from mockup.src.html and messages.json"
 dir = "contracts/ui"

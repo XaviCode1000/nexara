@@ -167,4 +167,89 @@ fi
 
 [ "$lim_rc" -eq 0 ] || exit 1
 
+# 8. PR size budget (DL-44): clean, warning, block, exception, deleted file, renamed .sql.
+size_rc=0
+S="$T/size"
+git init -q -b main "$S"
+cd "$S"
+git config user.name test
+git config user.email test@example.invalid
+printf 'package x\n' > base.go
+seq 300 | sed 's|^|// |' > doomed.go
+mkdir -p contracts/sql
+seq 60 | sed 's|^|-- |' > contracts/sql/schema.sql
+git add . && git commit -q -m base
+
+size_run() {
+  got=0
+  out=$(python3 "$A/contracts/quality/pr_size.py" --base main --head "$BR" "$@" 2>&1) || got=$?
+}
+
+size_ok() { # name, expected exit, grep -E pattern, expected line
+  if [ "$got" -eq "$2" ] && printf '%s\n' "$out" | grep -Eq "$3" \
+     && printf '%s\n' "$out" | grep -Fq "$4"; then
+    echo "ok pr size: $1"
+  else
+    echo "FAIL pr size: $1 (exit $got)"; printf '%s\n' "$out"; size_rc=1
+  fi
+}
+
+BR=feat/clean
+git switch -q -c "$BR" main
+seq 10 | sed 's|^|// |' > small.go
+seq 20 | sed 's|^|// |' > small_test.go
+git add . && git commit -q -m clean
+size_run
+size_ok 'clean change passes' 0 '^  code +10 ' 'pr size: OK'
+
+BR=feat/warn
+git switch -q -c "$BR" main
+seq 260 | sed 's|^|// |' > big.go
+git add . && git commit -q -m warn
+size_run
+size_ok 'warn does not block' 0 '^WARN pr size: code 260 over the 250 warning line' 'pr size: OK with warnings'
+
+BR=feat/block
+git switch -q -c "$BR" main
+seq 410 | sed 's|^|// |' > huge.go
+git add . && git commit -q -m block
+size_run
+size_ok 'block stops at 400' 1 '^FAIL pr size: code 410 over the 400 block line' 'pr size: FAILED'
+size_run --exception
+size_ok 'size:exception downgrades to warning' 0 'size:exception applied' 'pr size: OK with warnings'
+
+BR=feat/removed
+git switch -q -c "$BR" main
+git rm -q doomed.go
+git commit -q -m removed
+size_run
+size_ok 'a whole-file deletion counts as one line' 0 '^  raw +1 ' 'pr size: OK'
+
+BR=feat/renamed
+git switch -q -c "$BR" main
+mkdir -p contracts/sql/migrations
+git mv contracts/sql/schema.sql contracts/sql/migrations/0001_schema.sql
+seq 5 | sed 's|^|-- |' >> contracts/sql/migrations/0001_schema.sql
+git add -A && git commit -q -m renamed
+size_run
+size_ok 'a renamed .sql is data, not noise' 0 '^  data +5 ' 'pr size: OK'
+if printf '%s\n' "$out" | grep -Eq '^  noise +0 '; then
+  echo 'ok pr size: renamed .sql stays out of noise'
+else
+  echo 'FAIL pr size: renamed .sql landed in noise'; printf '%s\n' "$out"; size_rc=1
+fi
+
+BR=feat/uncommitted
+git switch -q -c "$BR" main
+printf '// dirty\n' >> base.go
+size_run
+if [ "$got" -eq 2 ] && printf '%s\n' "$out" | grep -Fq 'uncommitted changes are not measured'; then
+  echo 'ok pr size: uncommitted work is not a clean bill of health'
+else
+  echo "FAIL pr size: uncommitted work exit $got"; printf '%s\n' "$out"; size_rc=1
+fi
+git checkout -q -- base.go
+
+[ "$size_rc" -eq 0 ] || exit 1
+
 echo 'hook checks passed'
