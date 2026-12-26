@@ -52,30 +52,42 @@ func (s Store) ProcessNext(ctx context.Context, d contracts.Decoder) (found bool
 	} else if err != nil {
 		return false, res, err
 	}
-	var failure *string
 	rs, derr := d.Decode(p)
 	if derr != nil {
 		t := derr.Error()
-		failure = &t
-	} else if res, err = s.save(ctx, tx, id, p, rs); err != nil {
-		if missingPartition(err) {
-			// The partition for that date does not exist yet. Not impossible data: the packet stays pending
-			// with its error and is tried again after a pause, so the rest of the queue continues.
-			_ = tx.Rollback(ctx)
-			if _, uerr := s.Pool.Exec(ctx, `update security.raw_packet set error = $3, retry_at = now() + interval '30 seconds' where received_at = $1 and id = $2`, p.ReceivedAt, id, err.Error()); uerr != nil {
-				return true, res, uerr
-			}
-			return true, contracts.SaveResult{}, nil
-		}
-		if !permanent(err) {
-			return true, res, err // the database went down: retry the same packet
-		}
-		// A packet that can never be saved is set aside with its error; the bytes remain in raw.
-		_ = tx.Rollback(ctx)
-		_, err = s.Pool.Exec(ctx, `update security.raw_packet set decoded_at = now(), error = $3 where received_at = $1 and id = $2`, p.ReceivedAt, id, err.Error())
-		return true, contracts.SaveResult{}, err
+		return s.finish(ctx, tx, id, p, res, &t)
 	}
-	if _, err = tx.Exec(ctx, `update security.raw_packet set decoded_at = now(), error = $3 where received_at = $1 and id = $2`, p.ReceivedAt, id, failure); err != nil {
+	if res, err = s.save(ctx, tx, id, p, rs); err != nil {
+		return s.saveFailed(ctx, tx, id, p, res, err)
+	}
+	return s.finish(ctx, tx, id, p, res, nil)
+}
+
+// saveFailed decides what happens to a packet the save rejected: a missing partition keeps it pending with a
+// pause, a transient failure returns the error for a retry, and impossible data is set aside with its error.
+func (s Store) saveFailed(ctx context.Context, tx pgx.Tx, id int64, p contracts.RawPacket, res contracts.SaveResult, err error) (bool, contracts.SaveResult, error) {
+	if missingPartition(err) {
+		// The partition for that date does not exist yet. Not impossible data: the packet stays pending
+		// with its error and is tried again after a pause, so the rest of the queue continues.
+		_ = tx.Rollback(ctx)
+		_, uerr := s.Pool.Exec(ctx, `update security.raw_packet set error = $3, retry_at = now() + interval '30 seconds' where received_at = $1 and id = $2`, p.ReceivedAt, id, err.Error())
+		if uerr != nil {
+			return true, res, uerr
+		}
+		return true, contracts.SaveResult{}, nil
+	}
+	if !permanent(err) {
+		return true, res, err // the database went down: retry the same packet
+	}
+	// A packet that can never be saved is set aside with its error; the bytes remain in raw.
+	_ = tx.Rollback(ctx)
+	_, err = s.Pool.Exec(ctx, `update security.raw_packet set decoded_at = now(), error = $3 where received_at = $1 and id = $2`, p.ReceivedAt, id, err.Error())
+	return true, contracts.SaveResult{}, err
+}
+
+// finish marks the packet decoded with the given error (nil on success) and commits.
+func (s Store) finish(ctx context.Context, tx pgx.Tx, id int64, p contracts.RawPacket, res contracts.SaveResult, failure *string) (bool, contracts.SaveResult, error) {
+	if _, err := tx.Exec(ctx, `update security.raw_packet set decoded_at = now(), error = $3 where received_at = $1 and id = $2`, p.ReceivedAt, id, failure); err != nil {
 		return true, res, err
 	}
 	return true, res, tx.Commit(ctx)
