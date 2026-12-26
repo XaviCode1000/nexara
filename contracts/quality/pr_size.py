@@ -28,6 +28,8 @@ import subprocess
 import sys
 
 # Budgets per category: (warn, block). None means reported only, never capped.
+# Also written in AGENTS.md, CONTRIBUTING.md, docs/DECISIONS.md (DL-44) and
+# odd/tasks/pr-size-budget.md; update those together when changing a number.
 BUDGETS = {
     "code": (300, 400),
     "tests": (500, 900),
@@ -42,7 +44,10 @@ LOCKFILES = {
     "Cargo.lock", "uv.lock", "composer.lock",
 }
 NOISE_DIRS = ("evidencias/",)
+# Slash-prefixed so both root-level and nested testdata/ paths match.
 TESTDATA = "/testdata/"
+# Same 50% similarity threshold GitHub uses for rename detection.
+RENAME_SIMILARITY = "-M50%"
 CODE_SUFFIXES = (".go", ".py", ".sh", ".mjs", ".js", ".ts", ".tsx")
 DATA_SUFFIXES = (".sql", ".json", ".yml", ".yaml", ".toml")
 TEST_SUFFIXES = ("_test.go", "_test.py", "_test.mjs", "_test.js")
@@ -65,14 +70,18 @@ class Environment(Exception):
     """Something the script cannot measure: no git, no base, not a repository."""
 
 
-def git(*args):
+def run_git(*args):
     try:
-        done = subprocess.run(
+        return subprocess.run(
             ("git", "-c", "core.quotePath=false") + args,
             capture_output=True, text=True, check=False,
         )
     except FileNotFoundError:
         raise Environment("git is not installed")
+
+
+def git(*args):
+    done = run_git(*args)
     if done.returncode != 0:
         raise Environment((done.stderr or done.stdout).strip() or "git failed")
     return done.stdout
@@ -84,14 +93,7 @@ def resolve(ref):
     A git failure with its own diagnostic is an environment error: returning
     None there would hide the real cause behind "run git fetch".
     """
-    try:
-        done = subprocess.run(
-            ("git", "-c", "core.quotePath=false", "rev-parse", "--verify", "--quiet",
-             ref + "^{commit}"),
-            capture_output=True, text=True, check=False,
-        )
-    except FileNotFoundError:
-        raise Environment("git is not installed")
+    done = run_git("rev-parse", "--verify", "--quiet", ref + "^{commit}")
     if done.returncode != 0:
         detail = (done.stderr or done.stdout).strip()
         if detail:
@@ -103,13 +105,15 @@ def resolve(ref):
 def new_path(raw):
     """Collapse git's rename notation to the new path.
 
-    `dir/{old => new}/file` and `old => new` both name one file, and it is the
-    new name that decides the category: without this a renamed .sql lands in
-    noise instead of data.
+    `dir/{old => new}/file` and `old => new` both name one file, and git can
+    repeat the brace group when both a directory and a file change; the new
+    name decides the category, so every group is replaced.
     """
-    match = re.search(r"\{(.*?) => (.*?)\}", raw)
-    if match:
-        return raw[:match.start()] + match.group(2) + raw[match.end():]
+    while True:
+        match = re.search(r"\{(.*?) => (.*?)\}", raw)
+        if not match:
+            break
+        raw = raw[:match.start()] + match.group(2) + raw[match.end():]
     if " => " in raw:
         return raw.split(" => ", 1)[1]
     return raw
@@ -138,20 +142,20 @@ def category(path):
 def measure(base, head):
     rng = f"{base}...{head}"
     removed = set()
-    for line in git("diff", "--name-status", "-M50%", rng).splitlines():
+    for line in git("diff", "--name-status", RENAME_SIMILARITY, rng).splitlines():
         fields = line.split("\t")
         if fields and fields[0] == "D" and len(fields) > 1:
             removed.add(fields[1])
     counts = {name: 0 for name in BUDGETS}
     files = sql_lines = 0
-    for line in git("diff", "--numstat", "-M50%", rng).splitlines():
+    for line in git("diff", "--numstat", RENAME_SIMILARITY, rng).splitlines():
         fields = line.split("\t")
         if len(fields) < 3:
             continue
         added, deleted, raw = fields[0], fields[1], "\t".join(fields[2:])
         path = new_path(raw)
         if added == "-" or deleted == "-":
-            files += 1  # binary: noise with no lines to read, still a file
+            files += 1  # binary: counts as a file with zero lines in noise
             continue
         lines = 1 if path in removed else int(added) + int(deleted)
         name = category(path)
@@ -270,7 +274,12 @@ def main(argv):
     if files == 0:
         # An empty range is never a clean bill of health: with work still in the
         # working tree it is a false OK, and the gate would measure nothing.
-        if git("status", "--porcelain").strip():
+        try:
+            dirty = git("status", "--porcelain").strip()
+        except Environment as error:
+            print(f"FAIL pr size: {error}", file=sys.stderr)
+            return 2
+        if dirty:
             print(f"FAIL pr size: nothing committed against {base_ref} yet. Commit your work "
                   f"first: uncommitted changes are not measured.", file=sys.stderr)
             return 2

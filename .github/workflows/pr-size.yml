@@ -45,7 +45,16 @@ jobs:
           if printf '%s' "$PR_LABELS" | grep -Fq '"size:exception"'; then
             args+=(--exception)
           fi
-          out=$(python3 contracts/quality/pr_size.py "${args[@]}" 2>&1) || rc=$?
+          # Run the base branch's copy of the script when it exists, so a PR
+          # cannot change the code that measures it; the PR that introduces
+          # the script (absent from the base) falls back to its own copy.
+          script="$RUNNER_TEMP/pr_size.py"
+          if git cat-file -e "$BASE_SHA:contracts/quality/pr_size.py" 2>/dev/null; then
+            git show "$BASE_SHA:contracts/quality/pr_size.py" > "$script"
+          else
+            cp contracts/quality/pr_size.py "$script"
+          fi
+          out=$(python3 "$script" "${args[@]}" 2>&1) || rc=$?
           {
             echo '## PR size budget (DL-44)'
             echo

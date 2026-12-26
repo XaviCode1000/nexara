@@ -167,9 +167,9 @@ fi
 
 [ "$lim_rc" -eq 0 ] || exit 1
 
-# 8. PR size budget (DL-44): clean, warning, block, exception, deleted file, renamed .sql,
-# docs/noise, tests, data hints, raw, boundary, root testdata, flag conflict, --json values,
-# CLI errors, missing base, git error and binary-only.
+# 8. PR size budget (DL-44): clean, warning, block, exception flag and env, deleted file,
+# renamed .sql across directories, docs/noise, tests, data hints, raw, boundary, root
+# testdata, flag conflict, --json values, CLI errors, missing base, git error and binary-only.
 size_rc=0
 S="$T/size"
 git init -q -b main "$S"
@@ -221,6 +221,13 @@ size_run
 size_ok 'block stops at 400' 1 '^FAIL pr size: code 410 over the 400 block line' 'pr size: FAILED'
 size_run --exception
 size_ok 'size:exception downgrades to warning' 0 'size:exception applied' 'pr size: OK with warnings'
+got=0
+out=$(SIZE_EXCEPTION=1 python3 "$A/contracts/quality/pr_size.py" --base main --head "$BR" 2>&1) || got=$?
+if [ "$got" -eq 0 ] && printf '%s\n' "$out" | grep -Fq 'size:exception applied'; then
+  echo 'ok pr size: SIZE_EXCEPTION=1 acts as --exception'
+else
+  echo "FAIL pr size: SIZE_EXCEPTION exit $got"; printf '%s\n' "$out"; size_rc=1
+fi
 
 BR=feat/removed
 git switch -q -c "$BR" main
@@ -231,12 +238,12 @@ size_ok 'a whole-file deletion counts as one line' 0 '^  raw +1 ' 'pr size: OK'
 
 BR=feat/renamed
 git switch -q -c "$BR" main
-mkdir -p contracts/sql/migrations
-git mv contracts/sql/schema.sql contracts/sql/migrations/0001_schema.sql
-seq 5 | sed 's|^|-- |' >> contracts/sql/migrations/0001_schema.sql
+mkdir -p contracts/db/migrations
+git mv contracts/sql/schema.sql contracts/db/migrations/0002_schema.sql
+seq 5 | sed 's|^|-- |' >> contracts/db/migrations/0002_schema.sql
 git add -A && git commit -q -m renamed
 size_run
-size_ok 'a renamed .sql is data, not noise' 0 '^  data +5 ' 'pr size: OK'
+size_ok 'a renamed .sql across directories is data, not noise' 0 '^  data +5 ' 'pr size: OK'
 if printf '%s\n' "$out" | grep -Eq '^  noise +0 '; then
   echo 'ok pr size: renamed .sql stays out of noise'
 else
