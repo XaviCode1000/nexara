@@ -1,3 +1,5 @@
+//go:build ignore
+
 // http-server_test.go — starter tests, with Go 1.27 tools.
 //
 // Verified with Go 1.27.5: go test ./... -race passes.

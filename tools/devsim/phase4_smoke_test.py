@@ -10,8 +10,8 @@ records, and runs gpslint check/redact when the pinned binary installed by
 setup.sh is present (documented skip otherwise).
 
 Run with the mb venv from setup.sh:
-    tools/devsim/vendor/.venv/bin/python tools/devsim/phase4_smoke_test.py
-SUMO is located via $SUMO_HOME, tools/devsim/vendor/.venv-sumo, or PATH.
+    $NEXARA_DEVTOOLS/.venv/bin/python tools/devsim/phase4_smoke_test.py
+SUMO is located via $SUMO_HOME, $NEXARA_DEVTOOLS/.venv-sumo, or PATH.
 """
 import glob
 import os
@@ -28,7 +28,8 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 DEVSIM = REPO / "tools" / "devsim"
-VENDOR = DEVSIM / "vendor" / "mb_gps_emulator"
+DEVTOOLS = Path(os.environ.get("NEXARA_DEVTOOLS", REPO.parent / "nexara-devtools"))
+VENDOR = DEVTOOLS / "mb_gps_emulator"
 PORT = 15028
 EXPECTED_VEHICLES = 2
 
@@ -90,7 +91,7 @@ def find_sumo_bin():
     if os.environ.get("SUMO_HOME"):
         candidates.append(Path(os.environ["SUMO_HOME"]) / "bin")
     candidates += [Path(p) for p in glob.glob(
-        str(DEVSIM / "vendor" / ".venv-sumo" / "lib" / "python*" / "site-packages" / "sumo" / "bin"))]
+        str(DEVTOOLS / ".venv-sumo" / "lib" / "python*" / "site-packages" / "sumo" / "bin"))]
     if shutil.which("sumo"):
         candidates.append(Path(shutil.which("sumo")).parent)
     for d in candidates:
@@ -131,8 +132,8 @@ def make_fcd(workdir):
 
 def find_gpslint():
     candidates = [os.environ.get("GPSLINT_BIN"), shutil.which("gpslint"),
-                  str(DEVSIM / "vendor" / "gpslint" / "gpslint")]
-    candidates += glob.glob(str(DEVSIM / "vendor" / "gpslint" / "**" / "gpslint"), recursive=True)
+                  str(DEVTOOLS / "gpslint" / "gpslint")]
+    candidates += glob.glob(str(DEVTOOLS / "gpslint" / "**" / "gpslint"), recursive=True)
     for c in candidates:
         if c and Path(c).exists():
             return c

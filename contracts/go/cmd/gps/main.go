@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"time"
 )
 
 func main() {
@@ -41,9 +42,19 @@ func run(args []string, lookup func(string) (string, bool), stdout, stderr io.Wr
 		return 0
 	}
 	dsn, _ := lookup(names[0])
-	if err := checkStartupSchema(context.Background(), dsn); err != nil {
+	// Bounded: an unreachable database must fail startup fast, not hang it.
+	schemaCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	if err := checkStartupSchema(schemaCtx, dsn); err != nil {
 		_, _ = fmt.Fprintln(stderr, cmd+":", err)
 		return 1
+	}
+	if cmd == "ingest" {
+		if err := ingest(lookup, stdout, stderr); err != nil {
+			_, _ = fmt.Fprintln(stderr, "ingest:", err)
+			return 1
+		}
+		return 0
 	}
 	_, _ = fmt.Fprintf(stderr, "%s: not implemented yet\n", cmd)
 	return 1

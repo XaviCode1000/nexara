@@ -1,12 +1,21 @@
 package main
 
 import (
+	"bufio"
+	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 )
+
+// commandTimeout bounds every `gps` invocation a test starts: a subcommand
+// that never exits (an unimplemented expectation, a blocked save) must fail
+// its own test, not burn the whole package's ten-minute budget.
+const commandTimeout = 30 * time.Second
 
 func buildGPS(t *testing.T, ldflags ...string) string {
 	t.Helper()
@@ -25,9 +34,14 @@ func buildGPS(t *testing.T, ldflags ...string) string {
 
 func runGPS(t *testing.T, bin string, env []string, args ...string) (int, string) {
 	t.Helper()
-	cmd := exec.Command(bin, args...)
+	ctx, cancel := context.WithTimeout(context.Background(), commandTimeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, bin, args...)
 	cmd.Env = env
 	out, err := cmd.CombinedOutput()
+	if ctx.Err() != nil {
+		t.Fatalf("gps %v did not exit within %v: %s", args, commandTimeout, out)
+	}
 	if err == nil {
 		return 0, string(out)
 	}
@@ -36,6 +50,67 @@ func runGPS(t *testing.T, bin string, env []string, args ...string) (int, string
 	}
 	t.Fatalf("running gps: %v\n%s", err, out)
 	return -1, ""
+}
+
+// startIngest runs `gps ingest` and waits until it reports it is listening.
+// The returned stop sends SIGTERM and waits for a clean exit, so a server
+// that never comes back fails the test instead of hanging the package.
+func startIngest(t *testing.T, bin string, env []string) (stop func()) {
+	t.Helper()
+	pr, pw, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(bin, "ingest")
+	cmd.Env = env
+	cmd.Stdout, cmd.Stderr = pw, pw
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	_ = pw.Close()
+
+	lines := make(chan string, 1024)
+	go func() {
+		defer close(lines)
+		defer func() { _ = pr.Close() }()
+		sc := bufio.NewScanner(pr)
+		for sc.Scan() {
+			lines <- sc.Text()
+		}
+	}()
+
+	var seen []string
+	deadline := time.After(commandTimeout)
+	for {
+		select {
+		case line, ok := <-lines:
+			if !ok {
+				t.Fatalf("ingest exited before listening: %s", strings.Join(seen, "\n"))
+			}
+			seen = append(seen, line)
+			if strings.Contains(line, "ingest listening on") {
+				return func() {
+					if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
+						t.Fatalf("signal ingest: %v", err)
+					}
+					wait := make(chan error, 1)
+					go func() { wait <- cmd.Wait() }()
+					select {
+					case err := <-wait:
+						if err != nil {
+							t.Errorf("ingest exit after SIGTERM: %v", err)
+						}
+					case <-time.After(commandTimeout):
+						_ = cmd.Process.Kill()
+						t.Error("ingest did not stop within the timeout after SIGTERM")
+					}
+				}
+			}
+		case <-deadline:
+			_ = cmd.Process.Kill()
+			t.Fatalf("ingest did not listen within %v: %s", commandTimeout, strings.Join(seen, "\n"))
+		}
+	}
 }
 
 func TestMissingRequiredVariable(t *testing.T) {

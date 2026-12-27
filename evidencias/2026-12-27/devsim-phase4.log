@@ -4,7 +4,7 @@ gpslint: pinned v0.3.9 in setup.sh (binary fetch blocked in this sandbox: releas
 --- phase4 smoke test ---
 workdir: /tmp/phase4-t4kftbpm
 note: netconvert exited -11 (output checked instead)
-SUMO generated FCD with /home/user/nexara-devtools/.venv-sumo/lib/python3.11/site-packages/sumo/bin/sumo
+SUMO generated FCD with $NEXARA_DEVTOOLS/.venv-sumo/lib/python3.11/site-packages/sumo/bin/sumo
 veh0 imei=356307042440015 records=15
 veh1 imei=356307042440023 records=12
 wrote 29 packets to /tmp/phase4-t4kftbpm/capture.hex

@@ -1,3 +1,5 @@
+//go:build ignore
+
 // http-server-starter.go — production HTTP server with modern stdlib.
 //
 // Requires Go 1.22+ for ServeMux method routes ("GET /items/{id}").

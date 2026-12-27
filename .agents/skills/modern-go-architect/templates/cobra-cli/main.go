@@ -1,3 +1,5 @@
+//go:build ignore
+
 // templates/cobra-cli/main.go — CLI with Cobra, minimal cmd/ structure.
 //
 // Verified dependency (proxy.golang.org, Dec 2026):

@@ -1,3 +1,5 @@
+//go:build ignore
+
 // Package main implements a minimal but production-grade gRPC server: health
 // checking, reflection and orderly shutdown.
 //

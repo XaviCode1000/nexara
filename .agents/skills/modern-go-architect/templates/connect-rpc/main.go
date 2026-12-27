@@ -1,3 +1,5 @@
+//go:build ignore
+
 // templates/connect-rpc/main.go — RPC service with Connect (gRPC-compatible).
 //
 // Verified modules (proxy.golang.org, Dec 2026):

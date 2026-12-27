@@ -32,6 +32,7 @@ step "package age and hash"       uv run -q supply/verify.py go ui supply/lock
 step "go mod verify"              sh -c 'cd go && go vet ./... && go mod verify'
 step "golangci-lint"             sh -c 'cd go && golangci-lint run ./...'
 step "quality limits"            python3 quality/check_limits.py
+step "devsim converter"            python3 ../tools/devsim/fcd_to_codec8e_test.py
 step "migrations: sql/migrations applied twice" migrate_step
 step "permissions, session, log and raw" uv run -q sql/test_permissions.py "host=$T port=5544 user=postgres"
 step "core and ingestion"         sh -c 'cd go && go test -count=1 -p 1 ./...'
