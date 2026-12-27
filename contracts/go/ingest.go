@@ -134,8 +134,7 @@ func (s Ingest) saveFrame(ctx context.Context, c net.Conn, dev int64, b []byte, 
 func (s Ingest) readFrame(c net.Conn) ([]byte, error) {
 	h := make([]byte, 8)
 	// With «Network ping» enabled, the device sends a lone 0xFF between frames to keep the link alive.
-	// Each ping renews the connection deadline (a device may ping for 30+ minutes
-	// between frames); the cap stops anyone from occupying it with pings alone forever.
+	// It does not renew the connection deadline, and the cap stops anyone from occupying it with pings alone.
 	for i := 0; ; i++ {
 		if _, err := io.ReadFull(c, h[:1]); err != nil {
 			return nil, err
@@ -146,7 +145,6 @@ func (s Ingest) readFrame(c net.Conn) ([]byte, error) {
 		if i == maxPings {
 			return nil, ErrTooLong
 		}
-		_ = c.SetDeadline(time.Now().Add(s.Idle)) // a ping is a sign of life: renew (H1-06)
 	}
 	if _, err := io.ReadFull(c, h[1:]); err != nil {
 		return nil, err
