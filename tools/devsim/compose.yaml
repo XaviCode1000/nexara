@@ -1,0 +1,11 @@
+# Tier-2 development simulator services (DL-45). Localhost only - never publish
+# these ports beyond loopback. GraphHopper runs as a local jar (see runbook);
+# only Toxiproxy runs in Docker.
+services:
+  toxiproxy:
+    image: ghcr.io/shopify/toxiproxy:v2.13.0
+    ports:
+      - "127.0.0.1:8474:8474"   # Toxiproxy API
+      - "127.0.0.1:15027:15027" # device-facing proxy port (created via API, see DEV_SIMULATOR.md)
+    extra_hosts:
+      - "host.docker.internal:host-gateway"

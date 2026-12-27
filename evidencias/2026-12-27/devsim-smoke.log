@@ -1,0 +1,20 @@
+Tier-2 dev simulator smoke (DL-45) - 2026-12-27
+environment: sandbox Python Python 3.11.2 (product stack pinned Python 3.14 via mise on dev machine)
+mb_gps_emulator commit: 8071931381d9e60f9bf8870adf2fd16d28705a8a
+--- unit tests ---
+Ran 100 tests in 1.859s
+OK
+--- smoke ---
+STRICT-LISTENER accepted=3 frame_bytes=207 first_ts=1767225600000 first_lat=36.7201 first_lon=3.1852
+STRICT-LISTENER CRC16-IBM (Nexara contracts/json) + Codec8E framing/count/ACK: PASS
+FAKE-SERVER accepted= 1
+FAKE-SERVER output excerpt:
+Fake Teltonika server listening on port 15055
+[+] 127.0.0.1 connected, IMEI 356307042440001
+    356307042440001 00:00:00  36.720100,3.185200   60 km/h   90°  alt 100 m  io {239: 1, 240: 1, 66: 13800, 181: 12, 182: 8, 10800: 450, 10801: 460}
+[-] 127.0.0.1 disconnected
+FAKE-SERVER decode: PASS
+SMOKE OVERALL: PASS (emulator -> strict Nexara-contract listener -> mb fake_server)
+--- not run in sandbox (no java/docker; hosts restricted) ---
+GraphHopper Algeria import (run tools/devsim/setup.sh + run-graphhopper.sh on dev machine)
+gps ingest process (H1-06 not implemented yet: cmd/gps returns 'not implemented yet')
