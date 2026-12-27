@@ -38,10 +38,13 @@ jobs:
         env:
           # Untrusted PR metadata goes through env, never interpolated into run:.
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          # The PR head, not HEAD: under pull_request the checkout is the merge
+          # commit, which would include base changes once main moves (DL-46).
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           PR_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
         run: |
           rc=0
-          args=(--base "$BASE_SHA" --head HEAD)
+          args=(--base "$BASE_SHA" --head "$HEAD_SHA")
           if printf '%s' "$PR_LABELS" | grep -Fq '"size:exception"'; then
             args+=(--exception)
           fi
