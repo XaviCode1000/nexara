@@ -116,6 +116,7 @@ cd go && go test ./internal/simgps ./pg && go run ./cmd/simulator --help
 ```bash
 cd go && go test -run TestIngest ./cmd/gps
 ```
+**Implemented** (2026-12-27, separate PR after the devsim tier-2 PR): the `ingest` branch of `cmd/gps` wires `contracts.Ingest` + `pg.Store` with the DL-35 production values and serves until SIGINT/SIGTERM (stop accepting, drain in-flight saves up to 5 s, then close live connections; `kill -9` stays acknowledged=saved by construction, CC-8). Same-IMEI takeover lives in `cmd/gps/tracker.go` (new connection wins, takeover recorded, clone alert on flapping). Contracts fixes: pings renew the idle deadline in `readFrame`, and the IMEI handshake has its own timeout (`Ingest.ImeiTimeout`, 0 falls back to `Idle`). Tests: `TestIngestGracefulStopFinishesSave`, `TestIngestSameImeiTakeover`, `TestIngestPingKeepsAlive` (`cmd/gps`), `TestPingRenewsIdleDeadline`, `TestImeiTimeoutSeparateFromIdle` (`contracts`).
 
 ### H1-07 · Input limits
 **Do:** cap on total connections and per IP, and a cap on unknown IMEIs.

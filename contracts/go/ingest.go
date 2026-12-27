@@ -19,8 +19,9 @@ type Ingest struct {
 	Clock    Clock
 	MaxFrame int           // memory limit per frame
 	SaveFor  time.Duration // time allowed to save before going silent and closing
-	Idle     time.Duration
-	OnEvent  func(kind, detail string) // metrics; never blocks
+	Idle        time.Duration
+	ImeiTimeout time.Duration // handshake deadline; 0 falls back to Idle (production: 10s, DL-35)
+	OnEvent     func(kind, detail string) // metrics; never blocks
 }
 
 func (s Ingest) event(k, d string) {
@@ -45,7 +46,11 @@ func (s Ingest) Handle(ctx context.Context, c net.Conn) {
 
 func (s Ingest) readImei(c net.Conn) (string, bool) {
 	var l [2]byte
-	_ = c.SetDeadline(time.Now().Add(s.Idle))
+	timeout := s.ImeiTimeout
+	if timeout == 0 {
+		timeout = s.Idle
+	}
+	_ = c.SetDeadline(time.Now().Add(timeout))
 	if _, err := io.ReadFull(c, l[:]); err != nil {
 		return "", false
 	}
@@ -129,7 +134,8 @@ func (s Ingest) saveFrame(ctx context.Context, c net.Conn, dev int64, b []byte, 
 func (s Ingest) readFrame(c net.Conn) ([]byte, error) {
 	h := make([]byte, 8)
 	// With «Network ping» enabled, the device sends a lone 0xFF between frames to keep the link alive.
-	// It does not renew the connection deadline, and the cap stops anyone from occupying it with pings alone.
+	// Each ping renews the connection deadline (a device may ping for 30+ minutes
+	// between frames); the cap stops anyone from occupying it with pings alone forever.
 	for i := 0; ; i++ {
 		if _, err := io.ReadFull(c, h[:1]); err != nil {
 			return nil, err
@@ -140,6 +146,7 @@ func (s Ingest) readFrame(c net.Conn) ([]byte, error) {
 		if i == maxPings {
 			return nil, ErrTooLong
 		}
+		_ = c.SetDeadline(time.Now().Add(s.Idle)) // a ping is a sign of life: renew (H1-06)
 	}
 	if _, err := io.ReadFull(c, h[1:]); err != nil {
 		return nil, err

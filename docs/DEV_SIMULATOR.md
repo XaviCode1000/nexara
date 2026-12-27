@@ -73,10 +73,11 @@ tools/devsim/run-graphhopper.sh
 # 2. Network impairment (optional; API http://127.0.0.1:8474)
 docker compose -f tools/devsim/compose.yaml up -d
 
-# 3. Nexara ingestion (requires H1-06; until it exists use the emulator's
-#    fake server instead: vendor/mb_gps_emulator/tools/fake_server.py :5055)
+# 3. Nexara ingestion (`gps ingest`, H1-06: DL-35 production values, schema
+#    check on startup). Without a database, the emulator's fake server
+#    (vendor/mb_gps_emulator/tools/fake_server.py :5055) still works as a sink.
 mise run db
-GPS_DB_INGEST=… GPS_TCP_ADDR=… gps ingest
+GPS_DB_INGEST=… GPS_TCP_ADDR=:5027 gps ingest
 
 # 4. Emulator web UI (http://127.0.0.1:5057) - no authentication: localhost only
 cd tools/devsim/vendor/mb_gps_emulator
