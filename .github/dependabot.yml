@@ -35,3 +35,82 @@ updates:
     commit-message:
       prefix: "chore(ci)"
     labels: ["dependencies", "ci"]
+
+  # Go module: one grouped PR per week plus security PRs, same cooldown ladder.
+  - package-ecosystem: "gomod"
+    directory: "/contracts/go"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "Etc/UTC"
+    # Same 7-day ladder: do not propose a version younger than verify.py accepts.
+    cooldown:
+      default-days: 7        # general margin against a broken release
+      semver-major-days: 30  # a major jump is tested calmly
+      semver-minor-days: 7
+      semver-patch-days: 7
+    groups:
+      gomod-minor-patch:
+        applies-to: version-updates
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+      gomod-security:
+        applies-to: security-updates
+        patterns: ["*"]
+        # Security PRs open immediately but wait 7 days before merging while solo.
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "chore(deps)"
+    labels: ["dependencies"]
+
+  # pnpm lockfiles (npm ecosystem): one update entry per directory.
+  - package-ecosystem: "npm"
+    directory: "/contracts/ui"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "Etc/UTC"
+    cooldown:
+      default-days: 7
+      semver-major-days: 30
+      semver-minor-days: 7
+      semver-patch-days: 7
+    groups:
+      ui-minor-patch:
+        applies-to: version-updates
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+      ui-security:
+        applies-to: security-updates
+        patterns: ["*"]
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "chore(deps)"
+    labels: ["dependencies"]
+
+  - package-ecosystem: "npm"
+    directory: "/contracts/supply/lock"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "Etc/UTC"
+    cooldown:
+      default-days: 7
+      semver-major-days: 30
+      semver-minor-days: 7
+      semver-patch-days: 7
+    groups:
+      supply-minor-patch:
+        applies-to: version-updates
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+      supply-security:
+        applies-to: security-updates
+        patterns: ["*"]
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "chore(deps)"
+    labels: ["dependencies"]
