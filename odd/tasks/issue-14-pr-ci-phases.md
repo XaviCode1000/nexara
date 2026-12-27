@@ -1,0 +1,31 @@
+# issue-14-pr-ci-phases
+
+Feature: Issue #14 · Repository, CI and supply-chain plan in phases · Scope: `.github/**`, `docs/**`, `CONTRIBUTING.md`, `odd/tasks/**` · Date: 2026-12-26
+
+## Specs
+
+- **S1** — User: "vamos a implementar la issue 14"
+- **S2** — User: "abre la pr's y las mergeas hasta cerrar la issue"; then "una a una".
+- **S3** — Issue #14 Rules for every phase: "Branch from `origin/main` with `mise run start <branch>`, one worktree per phase." · "`mise run test` green before every commit; `mise run test-all` before closing the phase." · "The phase updates its own documentation **in the same PR**. No "docs later" PRs." · "PR title in Conventional Commits; squash merge only (`gh pr merge --squash`)." · "A phase starts only when the previous one is merged, so no stack of unmerged branches." · "Tick the box in the phase table only when the PR is merged, and link the PR number."
+- **S4** — P1 acceptance: "Running the three documented commands reproduces all three vectors exactly; no threshold, fixture or script line changes. Median stays `code` 44, `raw` 136."
+- **S5** — P2 acceptance: "A PR whose base moved after the last push reports the PR's own numbers, not the base's; the workflow still never blocks on size (only an environment error fails it); `actionlint`/`zizmor` clean if available, otherwise `sh -n` and a YAML parse."
+- **S6** — P3 acceptance: "The template renders on a new PR; the issue templates appear in the chooser; every required checkbox maps to something the repository can actually check. The rendered security policy page has no broken link."
+- **S7** — P4 acceptance: "Nightly shows two jobs, both green, and exposes a downloadable log; the 17.12 job fails loudly if `mise` cannot install it (no silent skip)."
+- **S8** — P5 acceptance: "The next weekly run opens at most one grouped PR per ecosystem, and CI is honest about a proposal that is too young. If adding `npm` turns out to fight `verify.py` in a way that cannot be expressed with `cooldown`, the outcome is to record that in `DECISIONS.md`, not to disable `verify.py`."
+- **S9** — S2 closes the tracking issue only after all five phases are merged and ticked: "Tick the box in the phase table only when the PR is merged, and link the PR number."
+
+## Tasks
+
+- **T1** (S1, S3, S4) — P1: re-measure the published calibration and correct what does not reproduce (`odd/tasks/pr-size-budget.md`); PR, merge, tick `P1` · inline · see Log
+- **T2** (S5) — P2: measure the PR head in `.github/workflows/pr-size.yml`, document CodeQL default setup (`docs/ARCHITECTURE.md` §10) and record it in a DL; PR, merge, tick `P2` · inline · see Log
+- **T3** (S6) — P3: `.github/PULL_REQUEST_TEMPLATE.md`, `.github/ISSUE_TEMPLATE/*`, `.github/SECURITY.md`, `CONTRIBUTING.md`; PR, merge, tick `P3` · inline · see Log
+- **T4** (S7) — P4: nightly PostgreSQL 17.12 job with artifact upload and `fail-fast: false`, `workflow_dispatch` in `ci.yml`, `docs/TESTING.md`/`docs/VERIFICATION.md`; PR, merge, tick `P4` · inline · see Log
+- **T5** (S8) — P5: `.github/dependabot.yml` for `gomod` and `npm` (pnpm lockfiles) grouped weekly with `cooldown`, `CONTRIBUTING.md` note; PR, merge, tick `P5` · inline · see Log
+- **T6** (S9) — Tick every box in issue #14 with its PR number and close the issue · parent · see Log
+
+Route: inline, one phase per worktree and PR (issue rule 6 forbids stacking). Skills: `cicd-github-actions-architect` for the workflows, `yq-jaq` for the YAML files, `cognitive-doc-design` for the documents.
+
+## Log
+
+- **L1** — User request verbatim: "vamos a implementar la issue 14"; then "abre la pr's y las mergeas hasta cerrar la issue" and "una a una".
+- **L2** — P1 re-measured on `e45bb43` with the merged `contracts/quality/pr_size.py`: the three §8.2 vectors already reproduce (`324/89`, `1,029/385`, `1,089/349`) and #1 already reports `docs` 5,334, so the issue's replacement figures (which came from the pre-L10 measurement) were not applied. Two genuine defects fixed: §3 summary maximum `raw` 1,029 → 1,089, and §8.3 mutants 32 → 41.
