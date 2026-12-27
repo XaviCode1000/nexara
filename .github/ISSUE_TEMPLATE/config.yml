@@ -1,0 +1,9 @@
+# Issue templates: blank issues stay enabled (current behaviour); the chooser
+# adds the two templates and the private security contact below.
+# No Discussions link: has_discussions is false on this repository.
+blank_issues_enabled: true
+
+contact_links:
+  - name: Report a security vulnerability privately
+    url: https://github.com/XaviCode1000/nexara/blob/main/docs/SECURITY.md
+    about: Do not open a public issue for a vulnerability; follow the security policy.
