@@ -77,7 +77,7 @@ The honest conclusion: over the 10 product PRs, with these thresholds **the gate
 
 ## 4. The metric, exactly
 
-- **Range:** `git diff <base>...HEAD`, where `<base>` defaults to `origin/main` (three dots: merge base, which is what a PR shows). In the CI workflow, `github.event.pull_request.base.sha`.
+- **Range:** `git diff <base>...HEAD`, where `<base>` defaults to `origin/main` (three dots: merge base, which is what a PR shows). In the CI workflow, `--base` is `github.event.pull_request.base.sha` and `--head` is `github.event.pull_request.head.sha` — the PR head, never the merge commit (DL-46).
 - **Per-file numbers:** `git diff --numstat -M50%` (the 50% similarity threshold matches GitHub's rename detection).
 - **Classification:** by **basename**, first match wins. Directory prefixes never decide the category (`contracts/sql/test_permissions.py` is a test, not code).
 

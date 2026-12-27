@@ -332,7 +332,7 @@ Reference case: [TanStack, 2026](https://tanstack.com/blog/npm-supply-chain-comp
 | Once a week | **A single** grouped update proposal | — |
 
 - **Urgent patch:** while there is a single person, the 7-day wait is not bypassed and `exceptions.txt` stays empty. An exception requires a second person's approval (P-9), re-evaluated before the pilot.
-- GitHub Actions: `.github/workflows/ci.yml` and `nightly.yml` are pinned by SHA, with no `pull_request_target` and no credentials at build time. `mise run test` runs in CI on pushes to `main` and on pull requests.
+- GitHub Actions: `.github/workflows/ci.yml`, `nightly.yml`, `pr-size.yml` and `pr-title.yml` are pinned by SHA, with no `pull_request_target` and no credentials at build time. `mise run test` runs in CI on pushes to `main` and on pull requests. **CodeQL** is the one exception to pinning: GitHub's **default setup** is a dynamic workflow, not a file in the repository, so it cannot be pinned by SHA; it analyses `actions`, `go`, `javascript-typescript` and `python` on pushes to `main`, on pull requests and weekly, and publishes its SARIF results to the Security tab (DL-46).
 - Pinned versions (DL-36): **Go 1.27.5, Node 26.15.1, pnpm 12.30.1, PostgreSQL 18.7**, in `mise.toml` + `mise.lock` (DL-39). Node only builds and tests; it does not serve the web.
 - Each version keeps its component list (CycloneDX) and its hash.
 - New dependency: what it avoids writing and who maintains it. **The core allows zero.**
