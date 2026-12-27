@@ -48,6 +48,20 @@ jobs:
         if: matrix.postgres == '17.12'
         run: mise use conda:postgresql@17.12
 
+      # The job name is not proof: check that mise resolves the server binary
+      # this variant claims, so a pin that did not take effect fails loudly
+      # instead of running 18.7 under the 17.12 label.
+      - name: Assert PostgreSQL version
+        env:
+          EXPECTED_PG: ${{ matrix.postgres }}
+        run: |
+          actual=$(mise exec -- sh -c '"$PG_BIN/postgres" --version')
+          echo "PostgreSQL server: $actual"
+          case "$actual" in
+            *" $EXPECTED_PG") ;;
+            *) echo "expected PostgreSQL $EXPECTED_PG, got: $actual" >&2; exit 1 ;;
+          esac
+
       # 2–4 minutes: adds data races and the 32 deliberate mutations. `tee`
       # keeps the log for the artifact; pipefail preserves the suite's exit code.
       - name: Full test suite
