@@ -5,6 +5,8 @@ import (
 	"net"
 	"sync"
 	"time"
+
+	"contracts"
 )
 
 // tracker keeps the live connections and enforces CC-8: when the same IMEI
@@ -61,7 +63,7 @@ func (t *tracker) register(imei string, c *trackedConn) {
 		t.takeovers[imei] = append(kept, now)
 		if len(t.takeovers[imei]) >= 3 {
 			alert = true
-			t.takeovers[imei] = nil
+			delete(t.takeovers, imei)
 		}
 	}
 	t.mu.Unlock()
@@ -140,5 +142,10 @@ func (c *trackedConn) observe(b []byte) {
 	imei := string(c.peek[2:17])
 	c.peek = nil
 	c.done = true
+	// The handler validates the same way and rejects anything else; checking
+	// here keeps garbage out of the takeover table and the clone alerts.
+	if !contracts.ValidImei(imei) {
+		return
+	}
 	c.tr.register(imei, c)
 }

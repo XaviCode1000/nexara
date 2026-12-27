@@ -63,13 +63,26 @@ func (s Ingest) readImei(c net.Conn) (string, bool) {
 	if _, err := io.ReadFull(c, imei); err != nil {
 		return "", false
 	}
-	for _, x := range imei {
-		if x < '0' || x > '9' {
-			s.event("invalid_imei", c.RemoteAddr().String())
-			return "", false
-		}
+	if !ValidImei(string(imei)) {
+		s.event("invalid_imei", c.RemoteAddr().String())
+		return "", false
 	}
 	return string(imei), true
+}
+
+// ValidImei reports whether s is the 15-digit IMEI the Teltonika handshake
+// carries. The reader uses it, and so does the tracker that peeks at the
+// handshake before the handler sees it.
+func ValidImei(s string) bool {
+	if len(s) != 15 {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return false
+		}
+	}
+	return true
 }
 
 func (s Ingest) lookupDevice(ctx context.Context, c net.Conn, imei string) (int64, bool) {
