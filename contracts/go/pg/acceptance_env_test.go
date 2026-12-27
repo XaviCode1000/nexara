@@ -2,115 +2,25 @@ package pg
 
 import (
 	"context"
-	"encoding/binary"
-	"errors"
-	"io"
 	"net"
 	"os"
 	"os/exec"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 
 	. "contracts"
+	"contracts/internal/simgps"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// Simulator that behaves like a GPS: if it does not receive the correct ACK, it closes,
-// reconnects and resends the SAME bytes. That is what remains to be confirmed with hardware (S-06).
-type gps struct {
-	addr, imei string
-	c          net.Conn
-	acked      atomic.Int64
-	resent     atomic.Int64
-}
-
-func crc(b []byte) (c uint16) {
-	for _, x := range b {
-		c ^= uint16(x)
-		for i := 0; i < 8; i++ {
-			if c&1 != 0 {
-				c = c>>1 ^ 0xA001
-			} else {
-				c >>= 1
-			}
-		}
-	}
-	return
-}
-
-func record(at time.Time, tempCenti int16) []byte {
-	b := binary.BigEndian.AppendUint64(nil, uint64(at.UnixMilli()))
-	b = append(b, 0)
-	b = binary.BigEndian.AppendUint32(b, 31852000)
-	b = binary.BigEndian.AppendUint32(b, 367201000)
-	b = append(b, 0, 100, 0, 90, 10, 0, 60, 0, 0, 0, 1, 0, 0, 0, 1) // …satellites 10, 60 km/h, 1 IO of 2 bytes
-	b = binary.BigEndian.AppendUint16(b, 10800)
-	b = binary.BigEndian.AppendUint16(b, uint16(tempCenti))
-	return append(b, 0, 0, 0, 0, 0, 0)
-}
-
-func packet(rs ...[]byte) []byte {
-	body := []byte{0x8E, byte(len(rs))}
-	for _, r := range rs {
-		body = append(body, r...)
-	}
-	body = append(body, byte(len(rs)))
-	p := append(make([]byte, 4), binary.BigEndian.AppendUint32(nil, uint32(len(body)))...)
-	p = append(p, body...)
-	return binary.BigEndian.AppendUint32(p, uint32(crc(body)))
-}
-
-var errRejected = errors.New("0x00")
-
-func (g *gps) login() error {
-	c, err := net.DialTimeout("tcp", g.addr, time.Second)
-	if err != nil {
-		return err
-	}
-	_, _ = c.Write(append([]byte{0, 15}, g.imei...))
-	_ = c.SetReadDeadline(time.Now().Add(3 * time.Second))
-	var r [1]byte
-	if _, err := io.ReadFull(c, r[:]); err != nil {
-		_ = c.Close()
-		return err
-	}
-	if r[0] != 1 {
-		_ = c.Close()
-		return errRejected
-	}
-	g.c = c
-	return nil
-}
-
-func (g *gps) try(p []byte) bool {
-	if g.c == nil && g.login() != nil {
-		return false
-	}
-	_, _ = g.c.Write(p)
-	_ = g.c.SetReadDeadline(time.Now().Add(3 * time.Second))
-	var a [4]byte
-	if _, err := io.ReadFull(g.c, a[:]); err != nil || int(binary.BigEndian.Uint32(a[:])) != int(p[9]) {
-		_ = g.c.Close()
-		g.c = nil
-		return false
-	}
-	g.acked.Add(int64(p[9]))
-	return true
-}
-
-func (g *gps) send(t *testing.T, p []byte) {
+// send retries like the device until the ACK arrives, and fails the test otherwise.
+func send(t *testing.T, g *simgps.GPS, p []byte) {
 	t.Helper()
-	for i := 0; i < 200; i++ {
-		if g.try(p) {
-			return
-		}
-		g.resent.Add(1)
-		time.Sleep(100 * time.Millisecond)
+	if err := g.Send(p); err != nil {
+		t.Error(err)
 	}
-	t.Error("no ACK after 200 attempts")
 }
 
 type clock struct{}

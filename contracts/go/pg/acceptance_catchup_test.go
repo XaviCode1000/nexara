@@ -2,6 +2,7 @@ package pg
 
 import (
 	"context"
+	"contracts/internal/simgps"
 	"testing"
 	"time"
 
@@ -19,9 +20,9 @@ func TestCatchUpRate(t *testing.T) {
 	for i := 0; i < 2000; i++ {
 		var rs [][]byte
 		for k := 0; k < 10; k++ {
-			rs = append(rs, record(base.Add(time.Duration(i*10+k)*30*time.Second), 450))
+			rs = append(rs, simgps.Record(base.Add(time.Duration(i*10+k)*30*time.Second), 450))
 		}
-		if _, err := e.st.SavePacket(ctx, RawPacket{DeviceID: id, Protocol: "codec8e", Records: 10, Bytes: packet(rs...), ReceivedAt: time.Now().UTC()}); err != nil {
+		if _, err := e.st.SavePacket(ctx, RawPacket{DeviceID: id, Protocol: "codec8e", Records: 10, Bytes: simgps.Packet(rs...), ReceivedAt: time.Now().UTC()}); err != nil {
 			t.Fatal(err)
 		}
 	}

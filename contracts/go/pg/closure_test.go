@@ -2,6 +2,7 @@ package pg
 
 import (
 	"context"
+	"contracts/internal/simgps"
 	"encoding/binary"
 	"testing"
 )
@@ -9,11 +10,11 @@ import (
 // A coordinate survives the trip through float64 unchanged: what is stored is rounded, not truncated (H1-04).
 func TestPositionIsRoundedNotTruncated(t *testing.T) {
 	e := setup(t)
-	g := &gps{addr: e.addr, imei: imei1}
-	r := record(now(), 450)
+	g := &simgps.GPS{Addr: e.addr, IMEI: imei1}
+	r := simgps.Record(now(), 450)
 	raw := int32(-8041801) // -8.041801: truncating would store -8041800
 	binary.BigEndian.PutUint32(r[9:13], uint32(raw))
-	g.send(t, packet(r))
+	send(t, g, simgps.Packet(r))
 	if res := e.drain(t); res.New != 1 {
 		t.Fatalf("%+v", res)
 	}
