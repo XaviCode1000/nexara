@@ -259,6 +259,18 @@ for i in 1 2 3; do ./demo.sh || break; done; echo "exit $?"
 
 ---
 
+## Follow-ups from the H1-04 review
+
+Non-blocking advisory findings from native review `review-d2910b43c58917b2` (approved and burned; recorded in [odd/tasks/h1-04-db-closure.md](../odd/tasks/h1-04-db-closure.md) L9). None reopens H1-04; each is separate later work. Claims are the reviewers' own text.
+
+- **R3-001** (reliability, `contracts/go/pg/store.go` lines 86-89, WARNING): "Missing-partition detection depends on the English substring in the server-supplied PostgreSQL error message. PostgreSQL localizes error messages according to the server locale, so on a non-English server the same SQLSTATE 23514 can be translated; missingPartition then returns false, permanent treats the error as permanent, and ProcessNext sets the packet aside instead of leaving it pending for retry. This fails the requested missing-partition behavior in otherwise valid deployments."
+- **R3-002** (reliability, `contracts/sql/migrations/0002_db_closure.sql` lines 10-14, WARNING): "Revoking CONNECT from PUBLIC on postgres and template1 affects every non-superuser role in the cluster, while only the four named roles are regranted on the current database. A valid pre-existing maintenance or monitoring role loses access to postgres, and a non-superuser with CREATEDB can lose template1 access needed to create databases. The requested restriction only concerns the application roles, so this is an overbroad availability regression."
+- **R4-001** (resilience, `contracts/go/pg/store.go` line 49, WARNING): "The new retry_at predicate leaves future-retry packets pending while selection still orders only by id, and the migration adds no index containing retry_at. With N packets deferred by one missing partition, each poll for a newer due packet must walk past the deferred prefix; a backlog therefore turns normal queue polling into repeated O(N) scans and can add latency to valid packets precisely during the missing-partition failure this change is meant to survive."
+- **R4-002** (resilience, `contracts/go/pg/store.go` lines 61-68, WARNING): "Missing-partition packets are rescheduled forever at a fixed 30-second interval with no backoff or terminal state. If the partition is never recreated, such as for a dropped or out-of-retention old month, every affected packet becomes due again every 30 seconds indefinitely; a backlog of N packets causes N repeatedly failing transactions per 30-second cycle and repeatedly delays newer valid packets instead of bounding or escalating the failure."
+- **R4-003** (resilience, `contracts/go/pg/store.go` lines 64-68, WARNING): "The transaction rollback releases the row lock before retry_at is persisted by a separate pool update, and that update has no decoded_at-is-null guard. A concurrent ProcessNext consumer using the same FOR UPDATE SKIP LOCKED selection can take the packet in that window; if it succeeds after the partition appears, the delayed update still writes error and retry_at onto the already decoded row, making a recovered packet look indistinguishable from a permanently rejected one and causing duplicate processing attempts if the partition remains absent."
+
+---
+
 ## After Milestone 1, summarised
 
 **Pilot** (needs the real GPS)
