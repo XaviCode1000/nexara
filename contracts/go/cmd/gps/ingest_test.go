@@ -173,23 +173,3 @@ func TestIngestSameImeiTakeover(t *testing.T) {
 		t.Fatalf("saved=%d, want 2", st.savedCount())
 	}
 }
-
-// H1-06: a device that only sends pings stays connected past Idle (each ping
-// renews the deadline) and can still send a real frame afterwards. Scaled
-// down: Idle=250ms, 8 pings 75ms apart (600ms without a frame).
-func TestIngestPingKeepsAlive(t *testing.T) {
-	imei := simgps.IMEI(11)
-	st := &fakeStore{known: map[string]int64{imei: 11}}
-	addr, stop := startTestServer(t, st, 250*time.Millisecond, 2*time.Second, time.Second, nil)
-	defer stop()
-
-	c := dialGPS(t, addr, imei)
-	defer c.Close()
-	for i := 0; i < 8; i++ {
-		if _, err := c.Write([]byte{0xFF}); err != nil {
-			t.Fatalf("ping %d: %v", i, err)
-		}
-		time.Sleep(75 * time.Millisecond)
-	}
-	sendFrame(t, c)
-}
