@@ -2,6 +2,10 @@
 
 This file covers day-to-day workflow only. [AGENTS.md](AGENTS.md) governs programming rules and has precedence over this file; [docs/DECISIONS.md](docs/DECISIONS.md) holds the decisions and their status (`Confirmed`, `Recommended`, `Pending`). Do not change a `Confirmed` decision or a pinned version without asking first. All project artifacts are in English; UI copy lives only in `contracts/ui/messages.json` (FR, AR, EN).
 
+## When to open an issue
+
+Open an issue for a bug or unplanned change not yet covered by [docs/BACKLOG.md](docs/BACKLOG.md) or [docs/DECISIONS.md](docs/DECISIONS.md). If a BACKLOG task or a decision already covers the work, skip the issue and open the PR directly, linking `H1-xx` or `DL-xx`.
+
 ## Environment setup
 
 Activate the local branch guard once per clone (`git config` is not committed):
