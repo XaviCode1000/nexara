@@ -16,7 +16,7 @@ Feature: Issue #14 · Repository, CI and supply-chain plan in phases · Scope: `
 
 ## Tasks
 
-- **T1** (S1, S3, S4) — P1: re-measure the published calibration and correct what does not reproduce (`odd/tasks/pr-size-budget.md`); PR, merge, tick `P1` · inline · see Log
+- **T1** (S1, S3, S4) — P1: re-measure the published calibration and correct what does not reproduce (`odd/tasks/pr-size-budget.md`); PR #17, squash `dfaec07` · inline · see Log
 - **T2** (S5) — P2: measure the PR head in `.github/workflows/pr-size.yml`, document CodeQL default setup (`docs/ARCHITECTURE.md` §10) and record it in a DL; PR, merge, tick `P2` · inline · see Log
 - **T3** (S6) — P3: `.github/PULL_REQUEST_TEMPLATE.md`, `.github/ISSUE_TEMPLATE/*`, `.github/SECURITY.md`, `CONTRIBUTING.md`; PR, merge, tick `P3` · inline · see Log
 - **T4** (S7) — P4: nightly PostgreSQL 17.12 job with artifact upload and `fail-fast: false`, `workflow_dispatch` in `ci.yml`, `docs/TESTING.md`/`docs/VERIFICATION.md`; PR, merge, tick `P4` · inline · see Log
@@ -29,3 +29,4 @@ Route: inline, one phase per worktree and PR (issue rule 6 forbids stacking). Sk
 
 - **L1** — User request verbatim: "vamos a implementar la issue 14"; then "abre la pr's y las mergeas hasta cerrar la issue" and "una a una".
 - **L2** — P1 re-measured on `e45bb43` with the merged `contracts/quality/pr_size.py`: the three §8.2 vectors already reproduce (`324/89`, `1,029/385`, `1,089/349`) and #1 already reports `docs` 5,334, so the issue's replacement figures (which came from the pre-L10 measurement) were not applied. Two genuine defects fixed: §3 summary maximum `raw` 1,029 → 1,089, and §8.3 mutants 32 → 41.
+- **L3** — P1 merged as `dfaec07` (PR #17, squash, CI suite/title/pr-size/CodeQL green, `mise run test-all` 41/41 detected). P2: `.github/workflows/pr-size.yml` now passes `github.event.pull_request.head.sha` via `env` as `--head` (the checkout under `pull_request` is the merge commit, which includes base changes once `main` moves); CodeQL default setup documented in `docs/ARCHITECTURE.md` §10 (API: `languages: actions, go, javascript-typescript, python`, `schedule: weekly`, SARIF in Security tab); DL-46 records the head rule and the pinning exception; §4 of `odd/tasks/pr-size-budget.md` names both SHAs.
