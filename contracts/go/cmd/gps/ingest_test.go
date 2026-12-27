@@ -64,7 +64,10 @@ func startTestServer(t *testing.T, st *fakeStore, idle, imeiTimeout, drain time.
 	stop := func() {
 		cancel()
 		select {
-		case <-done:
+		case err := <-done:
+			if err != nil {
+				t.Errorf("serveIngest: %v", err)
+			}
 		case <-time.After(10 * time.Second):
 			t.Error("server did not stop within 10s")
 		}

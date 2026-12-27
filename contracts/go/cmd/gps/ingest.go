@@ -67,9 +67,11 @@ func ingest(lookup func(string) (string, bool), stdout, stderr io.Writer) error 
 	if err != nil {
 		return fmt.Errorf("listen %s: %w", addr, errors.New(scrub(err.Error(), dsn, poolPassword(dsn))))
 	}
-	_, _ = fmt.Fprintf(stdout, "ingest listening on %s\n", ln.Addr().String())
+	// The handler goes in before the ready line is printed: whoever reads it and
+	// sends SIGTERM right away must get the clean drain, not the default kill.
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	_, _ = fmt.Fprintf(stdout, "ingest listening on %s\n", ln.Addr().String())
 	return serveIngest(ctx, ln, ing, tr, ingestDrain)
 }
 

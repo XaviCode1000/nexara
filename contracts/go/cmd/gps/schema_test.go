@@ -9,8 +9,11 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+// ingestEnv configures the ingest subcommand for the startup tests. Port 0
+// lets the kernel pick a free port: a fixed one collides with a dev process
+// and turns a startup assertion into "address already in use".
 func ingestEnv(dsn string) []string {
-	return []string{"GPS_DB_INGEST=" + dsn, "GPS_TCP_ADDR=127.0.0.1:5441"}
+	return []string{"GPS_DB_INGEST=" + dsn, "GPS_TCP_ADDR=127.0.0.1:0"}
 }
 
 // TestMigrateStoresCompatibilityFlag covers DL-41: each migration records in the
@@ -110,14 +113,13 @@ func TestStartupRequiresMinimumSchemaVersion(t *testing.T) {
 	if !strings.Contains(out, "older than the required minimum 2") {
 		t.Errorf("output does not name the required minimum on version 0: %s", out)
 	}
-	// A database with the required migration starts.
+	// A database with the required migration starts: ingest passes the schema
+	// check, listens, and stops cleanly on SIGTERM (H1-06).
 	work := migrationsFixture(t, map[string]string{"0001_ok.sql": "create table one (id int);\n", "0002_ok.sql": "create table two (id int);\n"})
 	if code, out := runMigrate(t, bin, work, dsn); code != 0 {
 		t.Fatalf("migrate: exit = %d, output: %s", code, out)
 	}
-	if code, out := runGPS(t, bin, ingestEnv(dsn), "ingest"); code != 1 || !strings.Contains(out, "not implemented yet") {
-		t.Errorf("ingest after minimum schema: exit = %d, output: %s", code, out)
-	}
+	startIngest(t, bin, ingestEnv(dsn))()
 }
 
 // TestStartupToleratesLaterCompatibleMigration covers DL-41: a later migration
@@ -137,13 +139,9 @@ func TestStartupToleratesLaterCompatibleMigration(t *testing.T) {
 	if code, out := runMigrate(t, bin, work, dsn); code != 0 {
 		t.Fatalf("migrate: exit = %d, output: %s", code, out)
 	}
-	code, out := runGPS(t, bin, ingestEnv(dsn), "ingest")
-	if strings.Contains(out, "incompatible") || strings.Contains(out, "required minimum") {
-		t.Errorf("binary refused a later compatible migration: exit = %d, output: %s", code, out)
-	}
-	if !strings.Contains(out, "not implemented yet") {
-		t.Errorf("ingest did not pass the schema check: exit = %d, output: %s", code, out)
-	}
+	// A later compatible migration does not stop startup: ingest listens
+	// (startIngest fails the test if the binary refuses and exits first).
+	startIngest(t, bin, ingestEnv(dsn))()
 }
 
 // TestStartupRefusesLaterIncompatibleMigration covers DL-41: a later migration
