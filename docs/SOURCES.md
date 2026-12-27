@@ -74,7 +74,8 @@ Researched 2026-12-27; full comparison (35 rows: protocol, realism, license, mat
 | [Geofabrik: Algeria extract](https://download.geofabrik.de/africa/algeria.html) (`algeria-latest.osm.pbf`, ~285 MB, ODbL) | Road network for GraphHopper. Attribution required if routes are shown in a demo |
 | [Toxiproxy](https://github.com/Shopify/toxiproxy) `v2.13.0` (MIT) | Mobile-network impairment (latency/jitter/loss/outage) between emulator and ingestion |
 | [FMC130 sleep modes](https://wiki.teltonika-gps.com/view/FMC130_Sleep_modes) · [Trip/Odometer](https://wiki.teltonika-gps.com/view/FMC130_Trip/Odometer_settings) | Fidelity checklist (R34 in the research CSV): record triggers (300 s/10°/100 m/Δ10 km/h), stop rule, send vs record periods, sleep modes and their disabled IOs |
-| [dnoe/gpslint](https://github.com/dnoe/gpslint) (MIT, 0-dependency Go CLI) | Capture QA later (R13): frame/CRC/IMEI checks and CRC-preserving redaction before any capture reaches `evidencias/` |
+| [dnoe/gpslint](https://github.com/dnoe/gpslint) `v0.3.9` (MIT, 0-dependency Go CLI) | Phase 4 capture QA (R13): per-packet frame/CRC-16/IBM/IMEI-Luhn checks and CRC-preserving redaction before any capture reaches `evidencias/`. Pinned release binary, SHA-256 verified against the release `checksums.txt` by `tools/devsim/setup.sh` |
+| Eclipse SUMO `1.29.0` via [PyPI `eclipse-sumo==1.29.0.1`](https://pypi.org/project/eclipse-sumo/) (EPL-2.0) | Phase 4 optional traffic scenarios (R06): offline deterministic simulation exported as FCD and converted to Codec 8E by `tools/devsim/fcd_to_codec8e.py`. Installed by `tools/devsim/setup-sumo.sh` into the git-ignored devsim venv |
 
 ## Not found or not opened
 
