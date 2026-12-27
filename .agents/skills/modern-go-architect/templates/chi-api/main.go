@@ -1,3 +1,5 @@
+//go:build ignore
+
 // templates/chi-api/main.go — REST API with chi, no magic.
 //
 // Verified modules (proxy.golang.org, Dec 2026):

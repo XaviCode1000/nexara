@@ -1,3 +1,5 @@
+//go:build ignore
+
 // Package store contains PostgreSQL access with pgx v5: explicitly configured
 // pool, parameterized queries and translation of driver errors
 // to domain errors.
