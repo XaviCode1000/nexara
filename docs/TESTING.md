@@ -30,6 +30,8 @@ Prerequisites come from `mise install`: Go 1.27.5, Node 26, pnpm, uv, golangci-l
 
 It uses a disposable database on port 5544. **Everything runs in series:** two at once give false failures.
 
+**What CI runs:** `ci.yml` runs `mise run test` on PostgreSQL 18.7 for pushes to `main` and pull requests, and can be dispatched by hand (`workflow_dispatch`). `nightly.yml` runs `mise run test-all` on both PostgreSQL 18.7 and 17.12 (`fail-fast: false`, so one version does not cancel the other) and uploads each run's log as an artifact kept 7 days. PostgreSQL 17.12 is a nightly variant, not a supported floor unless it stays green.
+
 ---
 
 ## 2. Database for development
