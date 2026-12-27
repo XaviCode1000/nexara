@@ -21,19 +21,27 @@ Examples (after tools/devsim/setup.sh and tools/devsim/setup-sumo.sh):
 """
 import argparse
 import math
+import os
 import random
 import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-VENDOR = Path(__file__).resolve().parent / "vendor" / "mb_gps_emulator"
-if not VENDOR.is_dir():
-    sys.exit(f"{VENDOR} missing: run tools/devsim/setup.sh first")
-sys.path.insert(0, str(VENDOR))
-
-from core.recorder import RecordBuilder
-from core.tcp_client import TeltonikaClient
-from core.teltonika import CODEC_8_EXT, encode_avl_packet, encode_imei
+def _load_mb():
+    """Import the emulator modules (clone installed by setup.sh under
+    $NEXARA_DEVTOOLS, default ../nexara-devtools). Deferred so the pure
+    helpers (IMEI, FCD, coordinates) stay unit-testable without the clone
+    (fcd_to_codec8e_test.py runs in contracts/test.sh)."""
+    vendor = Path(os.environ.get(
+        "NEXARA_DEVTOOLS",
+        Path(__file__).resolve().parents[2].parent / "nexara-devtools")) / "mb_gps_emulator"
+    if not vendor.is_dir():
+        sys.exit(f"{vendor} missing: run tools/devsim/setup.sh first")
+    sys.path.insert(0, str(vendor))
+    from core.recorder import RecordBuilder
+    from core.tcp_client import TeltonikaClient
+    from core.teltonika import CODEC_8_EXT, encode_avl_packet, encode_imei
+    return RecordBuilder, TeltonikaClient, CODEC_8_EXT, encode_avl_packet, encode_imei
 
 M_PER_DEG = 111320.0
 CHUNK = 50  # records per packet when sending (the emulator's SEND_BATCH)
@@ -50,6 +58,10 @@ def luhn_digit(first14):
 
 def imei_for(index, base12):
     """15-digit Luhn-valid IMEI: 12-digit base + 2-digit sequence + check digit."""
+    if not 0 <= index <= 99:
+        raise ValueError(
+            f"vehicle index {index} does not fit the 2-digit IMEI sequence "
+            "(max 100 vehicles per run)")
     return base12 + f"{index:02d}" + luhn_digit(base12 + f"{index:02d}")
 
 
@@ -109,7 +121,10 @@ def main(argv=None):
         p.error("nothing to do: pass --hex-out and/or --send")
     if len(args.imei_base) != 12 or not args.imei_base.isdigit():
         p.error("--imei-base must be exactly 12 digits")
+    if args.every < 1:
+        p.error("--every must be >= 1")
 
+    RecordBuilder, TeltonikaClient, CODEC_8_EXT, encode_avl_packet, encode_imei = _load_mb()
     builder = RecordBuilder(False, random.Random(42))
     vehicles = read_fcd(args.fcd)
     if not vehicles:

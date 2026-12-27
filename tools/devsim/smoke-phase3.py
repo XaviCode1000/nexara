@@ -4,12 +4,13 @@ listener (CRC16-IBM from contracts/json/teltonika_codec8e.py) and the
 emulator's own Codec 8E decoder.
 
 Run after tools/devsim/setup.sh:
-    tools/devsim/vendor/.venv/bin/python tools/devsim/smoke-phase3.py
+    $NEXARA_DEVTOOLS/.venv/bin/python tools/devsim/smoke-phase3.py
 """
 import os, random, socket, struct, sys, threading, time
 from pathlib import Path
 REPO = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(REPO / "tools/devsim/vendor/mb_gps_emulator"))
+DEVTOOLS = Path(os.environ.get("NEXARA_DEVTOOLS", REPO.parent / "nexara-devtools"))
+sys.path.insert(0, str(DEVTOOLS / "mb_gps_emulator"))
 sys.path.insert(0, str(REPO / "contracts/json"))
 os.environ["EMULATOR_EYE_COUNT"] = "2"
 import teltonika_codec8e as nx

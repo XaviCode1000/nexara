@@ -12,7 +12,7 @@ physical GPS exists**, so that when one arrives only field-level details remain
 | Tier | What | Where | Gates CI? |
 |---|---|---|---|
 | 1 — internal | `simgps` in `contracts/go/internal/simgps`, deterministic by seed | This repo, Go stdlib | Yes (acceptance + load) |
-| 2 — external | `mb_gps_emulator` + GraphHopper (Algeria) + Toxiproxy | `tools/devsim/` (scripts only; clones/data ignored) | **Never** |
+| 2 — external | `mb_gps_emulator` + GraphHopper (Algeria) + Toxiproxy | `tools/devsim/` (scripts only; clones/data in `$NEXARA_DEVTOOLS`, outside the repo) | **Never** |
 
 Tier 2 is a development tool, not part of the product binary (DL-32) and not part
 of the pinned product stack (DL-39). Everything it binds is **localhost only**.
@@ -28,9 +28,9 @@ GraphHopper (Algeria OSM) ──routes/speeds──► mb_gps_emulator ──Cod
 |---|---|---|
 | `mb_gps_emulator` | commit `8071931381d9e60f9bf8870adf2fd16d28705a8a` (2026-12-11), MIT | github.com/ffbmarcinbrodowski/mb_gps_emulator |
 | GraphHopper | `11.1`, `graphhopper-web-11.1.jar`, Apache-2.0 | github.com/graphhopper/graphhopper releases |
-| Algeria roads | `algeria-latest.osm.pbf` (~285 MB), ODbL | download.geofabrik.de/africa/algeria.html |
+| Algeria roads | `algeria-latest.osm.pbf` (~285 MB; moving `latest` snapshot, md5-checked when published), ODbL | download.geofabrik.de/africa/algeria.html |
 | Toxiproxy | `ghcr.io/shopify/toxiproxy:v2.13.0`, MIT | github.com/Shopify/toxiproxy |
-| gpslint | `v0.3.9` release binary (SHA-256 checked against the release `checksums.txt` by `setup.sh`), MIT | github.com/dnoe/gpslint releases |
+| gpslint | `v0.3.9` release binary (SHA-256 checked against the same-release `checksums.txt` by `setup.sh` — transport integrity, not provenance), MIT; single maintainer | github.com/dnoe/gpslint releases |
 | SUMO (optional) | Eclipse SUMO `1.29.0` via PyPI `eclipse-sumo==1.29.0.1`, EPL-2.0 | pypi.org/project/eclipse-sumo (installed by `setup-sumo.sh`) |
 
 ## Prerequisites (development machine only, not the product stack)
@@ -39,7 +39,7 @@ GraphHopper (Algeria OSM) ──routes/speeds──► mb_gps_emulator ──Cod
 - A JDK 21+ (`java -version`). On Fedora: `mise use java@21` in a scratch
   directory, or the distro OpenJDK. The product stack in `mise.toml` is unchanged.
 - `uv` (already pinned by the project, DL-21/DL-39) for the emulator's Python env.
-- `python3` with `venv` (only for the optional SUMO install, `setup-sumo.sh`).
+- `uv` (DL-21) also creates the optional SUMO environment (`setup-sumo.sh`); tier 2 never uses pip.
 - `git`, `curl`.
 
 ## Setup (once)
@@ -48,18 +48,19 @@ GraphHopper (Algeria OSM) ──routes/speeds──► mb_gps_emulator ──Cod
 tools/devsim/setup.sh
 ```
 
-The script is idempotent. It only writes under `tools/devsim/` (git-ignored):
+The script is idempotent. It writes only under `$NEXARA_DEVTOOLS` — by default `../nexara-devtools/` next to the repo (override with the `NEXARA_DEVTOOLS` environment variable), always **outside** the tree, so the quality gates (DL-43) never scan third-party code or data:
 
 | Path | Content |
 |---|---|
-| `tools/devsim/data/algeria-latest.osm.pbf` | Geofabrik extract (~285 MB) |
-| `tools/devsim/data/graphhopper-web-11.1.jar`, `config-example.yml` | GraphHopper release + config |
-| `tools/devsim/data/graph-cache/` | Imported graph (created on first start) |
-| `tools/devsim/vendor/mb_gps_emulator/` | Clone at the pinned commit |
-| `tools/devsim/vendor/.venv/` | `uv` environment with the emulator's `requirements.txt` |
+| `$NEXARA_DEVTOOLS/data/algeria-latest.osm.pbf` | Geofabrik extract (~285 MB) |
+| `$NEXARA_DEVTOOLS/data/graphhopper-web-11.1.jar`, `config-example.yml` | GraphHopper release + config (pinned to tag `11.1`) |
+| `$NEXARA_DEVTOOLS/data/graph-cache/` | Imported graph (created on first start) |
+| `$NEXARA_DEVTOOLS/mb_gps_emulator/` | Clone at the pinned commit |
+| `$NEXARA_DEVTOOLS/.venv/` | `uv` environment from `tools/devsim/mb-requirements.lock` (hash-pinned at generation) |
 
-Delete `tools/devsim/data` and `tools/devsim/vendor`, then re-run the script, to
-reset tier 2 completely. Nothing else in the repo is touched.
+Delete `$NEXARA_DEVTOOLS`, then re-run the script, to reset tier 2 completely.
+Nothing else in the repo is touched. The GraphHopper jar's SHA-256 is recorded
+in `GH_JAR_SHA256` in `setup.sh` after the first download and verified from then on.
 
 ## Run
 
@@ -75,13 +76,13 @@ docker compose -f tools/devsim/compose.yaml up -d
 
 # 3. Nexara ingestion (`gps ingest`, H1-06: DL-35 production values, schema
 #    check on startup). Without a database, the emulator's fake server
-#    (vendor/mb_gps_emulator/tools/fake_server.py :5055) still works as a sink.
+#    ($NEXARA_DEVTOOLS/mb_gps_emulator/tools/fake_server.py :5055) still works as a sink.
 mise run db
 GPS_DB_INGEST=… GPS_TCP_ADDR=:5027 gps ingest
 
 # 4. Emulator web UI (http://127.0.0.1:5057) - no authentication: localhost only
-cd tools/devsim/vendor/mb_gps_emulator
-GRAPHHOPPER_ROUTE_URL=http://127.0.0.1:8989/route ../.venv/bin/python -m web
+cd $NEXARA_DEVTOOLS/mb_gps_emulator
+GRAPHHOPPER_ROUTE_URL=http://127.0.0.1:8989/route $NEXARA_DEVTOOLS/.venv/bin/python -m web
 ```
 
 Toxiproxy profiles (optional, via its API — device → `127.0.0.1:15027` → ingest):
@@ -121,21 +122,23 @@ curl -s -X POST -H 'Content-Type: application/json' -d \
 packet per line**: the IMEI login packet (`000f` + 15 ASCII digits) first,
 then one AVL packet per record. Keep captures pure hex — no comments.
 gpslint works per packet (CRC-16/IBM, IMEI Luhn, lat/lon ranges), so check
-and redact packet by packet; `setup.sh` installs the pinned binary to
-`tools/devsim/vendor/gpslint/gpslint` (checksum-verified):
+and redact packet by packet; `setup.sh` installs the pinned binary under
+`$NEXARA_DEVTOOLS/gpslint/` (checksum-verified; the script prints the resolved
+path, the tarball layout is not assumed):
 
 ```bash
-GPSLINT=tools/devsim/vendor/gpslint/gpslint
-head -2 tools/devsim/data/capture.hex | tail -1 > /tmp/one.hex   # first AVL packet
+export NEXARA_DEVTOOLS="${NEXARA_DEVTOOLS:-../nexara-devtools}"
+GPSLINT="$NEXARA_DEVTOOLS/gpslint/gpslint"
+head -2 "$NEXARA_DEVTOOLS/data/capture.hex" | tail -1 > /tmp/one.hex   # first AVL packet
 $GPSLINT check /tmp/one.hex                                     # PASS, crc_ok=true
 $GPSLINT redact /tmp/one.hex                                    # hex out, coords masked, CRC recomputed
 while read -r line; do echo "$line" | $GPSLINT check - >/dev/null || echo "FAIL: $line"; done \
-  < tools/devsim/data/capture.hex                               # whole capture
+  < "$NEXARA_DEVTOOLS/data/capture.hex"                         # whole capture
 ```
 
 **Rule:** any capture that enters `evidencias/` is redacted first (IMEI and
 coordinates scrubbed, checksums still valid); raw captures stay in
-`tools/devsim/data/` (git-ignored). This is the Phase 5 hardware workflow too.
+`$NEXARA_DEVTOOLS/data/` (outside the repo). This is the Phase 5 hardware workflow too.
 
 ### SUMO traffic scenarios (optional)
 
@@ -147,15 +150,15 @@ to Codec 8E — anchor lat/lon for the network origin (default Algiers
 per-vehicle Luhn-valid IMEIs, optional `--every N` downsampling:
 
 ```bash
-tools/devsim/setup-sumo.sh        # pinned eclipse-sumo==1.29.0.1 into vendor/.venv-sumo
-export SUMO_HOME=$(tools/devsim/vendor/.venv-sumo/bin/python -c \
+tools/devsim/setup-sumo.sh        # pinned eclipse-sumo==1.29.0.1 into $NEXARA_DEVTOOLS/.venv-sumo
+export SUMO_HOME=$($NEXARA_DEVTOOLS/.venv-sumo/bin/python -c \
   "import site; print(site.getsitepackages()[0] + '/sumo')")
 $SUMO_HOME/bin/netconvert --node-files tools/devsim/sumo-scenario/nodes.xml \
   --edge-files tools/devsim/sumo-scenario/edges.xml -o /tmp/net.net.xml
 $SUMO_HOME/bin/sumo -n /tmp/net.net.xml -r tools/devsim/sumo-scenario/rou.xml \
   --fcd-output /tmp/fcd.xml --begin 0 --end 75
 python3 tools/devsim/fcd_to_codec8e.py /tmp/fcd.xml --every 5 \
-  --hex-out tools/devsim/data/capture.hex --send 127.0.0.1:5027
+  --hex-out $NEXARA_DEVTOOLS/data/capture.hex --send 127.0.0.1:5027
 ```
 
 The bundled scenario (`tools/devsim/sumo-scenario/`, deterministic `sigma=0`)
