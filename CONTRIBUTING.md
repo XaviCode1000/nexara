@@ -43,6 +43,7 @@ Start every task with `mise run start <branch>`: it fetches and creates the work
 - Exact versions, lock files, no install scripts, official registries only; the Go core allows zero external dependencies. `contracts/supply/verify.py` enforces the 7-day wait for npm and Go, and `UV_EXCLUDE_NEWER=7 days` applies to Python. DL-40 (**Confirmed**) pins `minimumReleaseAge: 10080` in `contracts/ui/pnpm-workspace.yaml`.
 - **While there is a single person, no urgent exception is approved:** `contracts/supply/exceptions.txt` stays empty. An urgent patch skipping the 7 days requires a second person's approval (P-9), re-evaluated before the pilot.
 - Dependabot's `cooldown` applies to version updates only; security PRs open immediately (GitHub Docs). They **also wait 7 days before merging** while solo: cooldown is not a merge gate, and one person's review does not replace the second approval.
+- If Dependabot proposes a package younger than 7 days, `contracts/supply/verify.py` fails until the package reaches the 7-day mark and the PR waits; it is not an exception.
 
 ## Releases, deploys and rollback (DL-41)
 
