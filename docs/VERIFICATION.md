@@ -27,6 +27,8 @@
 
 **Re-verified on Fedora 45 (24-12-2026):** with the stack from `mise.toml` (Go 1.27.5, Node 26.15.1, pnpm 12.30.1, Python 3.14.11, uv 0.14.0, PostgreSQL 18.7 from conda-forge) and `mise run test-all`: 67 of 67 permissions, 27 of 27 breakages, exit 0 in 2m 25s ([log](../evidencias/2026-12-24/mise_probar_todo_pnpm_node26.log)). Before, with Node 24.24.0 and npm, the same command gave exit 0 in 2m 27s ([log](../evidencias/2026-12-24/mise_probar_todo.log)). The development database (`mise run db`) was also tested with `test_permissions.py` and `go test ./pg`.
 
+**What CI now covers:** `ci.yml` runs the suite on PostgreSQL 18.7 for pushes and pull requests, and can be dispatched by hand. `nightly.yml` runs `mise run test-all` on both 18.7 and 17.12 (`fail-fast: false`) and uploads each run's log as an artifact kept 7 days. PostgreSQL 17.12 is a nightly variant, not a supported floor unless it stays green.
+
 The received code passed **its own** tests and still had eight defects. They appeared through separately written attacks and by reading the official documentation. The first seven now have their test; the eighth is a fixed line in `go.mod`.
 
 ---
@@ -120,5 +122,5 @@ The effect of a long transaction on the queue was measured today and **is not co
 | Node 20 or higher | Node 26 (active LTS). 20 has been unsupported since April |
 | Storage time limit of 5 s; tests, 2 s | 5 s in production; 2 s only in tests |
 | Two decoders: 4,070–4,500 records/s | 3,105–3,365 |
-| "CI generates a matrix" | There is no CI. The matrix exists and `test.sh` runs it |
+| "CI generates a matrix" | `ci.yml` runs the suite on PostgreSQL 18.7; `nightly.yml` runs `test-all` on 18.7 and 17.12 |
 | The JSON contract, inside a document | In [dedicated files](../contracts/json/) |

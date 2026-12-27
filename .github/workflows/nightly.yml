@@ -1,4 +1,4 @@
-# Nightly watch: the full test suite (races and 32 mutations) plus
+# Nightly watch: the full test suite (races and 41 mutations) plus
 # known vulnerabilities. Reports; does not block commits or deploy anything.
 # SHAs verified in this session with `git ls-remote --tags --refs`.
 name: nightly
@@ -19,9 +19,14 @@ concurrency:
 
 jobs:
   watch:
-    name: nightly watch
+    name: nightly watch (PostgreSQL ${{ matrix.postgres }})
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    strategy:
+      # One variant failing must not cancel the other PostgreSQL version.
+      fail-fast: false
+      matrix:
+        postgres: ["18.7", "17.12"]
     steps:
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -35,17 +40,40 @@ jobs:
         with:
           version: "2026.12.15"
 
-      # 2–4 minutes: adds data races and the 32 deliberate mutations.
-      - name: Full test suite
-        run: mise run test-all
+      # mise.lock pins PostgreSQL 18.7. The 17.12 variant replaces the project
+      # request so the installed server and the [env] PG_BIN/PG_CTL used by
+      # contracts/test.sh both resolve to 17.12. A failed install fails the job:
+      # no fallback and no silent skip.
+      - name: Pin PostgreSQL 17.12
+        if: matrix.postgres == '17.12'
+        run: mise use conda:postgresql@17.12
 
+      # 2–4 minutes: adds data races and the 32 deliberate mutations. `tee`
+      # keeps the log for the artifact; pipefail preserves the suite's exit code.
+      - name: Full test suite
+        run: |
+          set -o pipefail
+          mise run test-all 2>&1 | tee "test-all-pg-${{ matrix.postgres }}.log"
+
+      # if: always() keeps a red run's log available for download.
+      - name: Upload test log
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-all-postgresql-${{ matrix.postgres }}
+          path: test-all-pg-${{ matrix.postgres }}.log
+          retention-days: 7
+
+      # Run once per nightly, on the default 18.7 variant only.
       # golang/vuln v1.11.0 (tag verified with git ls-remote; the module is
       # downloaded by the official Go proxy). `mise exec` guarantees the stack's go.
       - name: Go vulnerabilities
+        if: matrix.postgres == '18.7'
         working-directory: contracts/go
         run: mise exec -- go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
 
       # Dependency policy from docs/ARCHITECTURE.md §10.
       - name: Package vulnerabilities
+        if: matrix.postgres == '18.7'
         working-directory: contracts/supply/lock
         run: mise exec -- pnpm audit
