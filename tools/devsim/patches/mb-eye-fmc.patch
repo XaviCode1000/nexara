@@ -1,0 +1,706 @@
+diff --git a/core/config.py b/core/config.py
+index 7698281..d1bb24a 100644
+--- a/core/config.py
++++ b/core/config.py
+@@ -30,6 +30,9 @@ DEFAULT_INTERVAL_S = 5        # how often a device sends its position
+ DEFAULT_SPEED_KMH = 50        # average speed along the route
+ SPEED_VARIATION = 0.15        # +/- 15 % random speed noise per tick
+ TCP_TIMEOUT_S = 5             # connect / ack timeout for the Teltonika client
++SEND_PERIOD_S = 120           # FMC130 default send period (records are buffered until it-or a full batch)
++STOP_PERIOD_S = 3600          # FMC130 default "record on stop": 1 h stationary with ignition off
++MIN_DISTANCE_M = 100          # FMC130 default moving trigger: 100 m since the last record
+ GRAPHHOPPER_PROFILE = "car"   # car, bike, foot ... (depends on your plan)
+ # Points per routing request. Empty = no limit on an own server, 5 on graphhopper.com (free plan).
+ # Routes with more stops are requested in parts and joined (core/graphhopper.py).
+diff --git a/core/engine.py b/core/engine.py
+index 2571f9c..3ec0d7a 100644
+--- a/core/engine.py
++++ b/core/engine.py
+@@ -34,6 +34,7 @@ from .events import EVENTS
+ from .ble import BleUnit
+ from .history import HistoryJob
+ from .motion import GpsReceiver, Parked, Trip
++from .eye import EyeUnit
+ from .obd import ObdUnit
+ from .recorder import RecordBuilder, RecordPolicy, merge_io
+ from .tcp_client import TeltonikaClient
+@@ -54,6 +55,8 @@ class DeviceWorker(threading.Thread):
+         self.pending_events = queue.Queue()      # event types waiting to be sent
+         self.overspeed_event = None              # sent once the vehicle is really that fast
+         self.buffer = []                         # records not yet accepted by the server
++        self._last_send_at = 0.0                 # monotonic time of the last successful flush
++        self.eye = None                          # EYE sensors (core/eye.py), set in _run
+         self.rng = random.Random()
+         self.fix = None                          # last GPS fix (what the tracker reports)
+ 
+@@ -89,7 +92,9 @@ class DeviceWorker(threading.Thread):
+         self.route = route
+         self.realistic = bool(device["realistic"])
+         self.gps = GpsReceiver(self.realistic, self.rng)
+-        self.policy = RecordPolicy(max(1, device["interval_s"]), self.realistic)
++        self.policy = RecordPolicy(max(1, device["interval_s"]), self.realistic,
++                                   min_distance_m=config.MIN_DISTANCE_M,
++                                   stop_period_s=config.STOP_PERIOD_S)
+         self.odometer = device["odometer_m"]
+         self.trip_start_odometer = self.odometer
+         self.builder = RecordBuilder(self.realistic, self.rng)
+@@ -97,9 +102,11 @@ class DeviceWorker(threading.Thread):
+         self.obd = ObdUnit(device, self.rng) if device["obd_enabled"] else None
+         # BLE driver cards (beacons IO 385, iButton IO 78) - see core/ble.py
+         self.ble = BleUnit.from_device(device, self.device_id, self.rng) if device["ble_enabled"] else None
++        # EYE BLE temperature sensors (IO 10800+, Codec 8 Extended) - see core/eye.py
++        self.eye = EyeUnit.from_device(device, self.rng)
+         self.tz = ZoneInfo(config.TIMEZONE)
+         # Beacons (variable-length IO 385) need Codec 8 Extended, like OBD.
+-        codec = CODEC_8_EXT if device["codec"] == "8E" or self.ble else CODEC_8
++        codec = CODEC_8_EXT if device["codec"] == "8E" or self.ble or self.eye else CODEC_8
+ 
+         self.client = TeltonikaClient(server["host"], server["port"], device["imei"], config.TCP_TIMEOUT_S, codec)
+         self._update(status="running", last_error=None)
+@@ -111,6 +118,7 @@ class DeviceWorker(threading.Thread):
+             self._run_scenario(scenario)
+         else:
+             self._run_once()
++        self._flush(force=True)  # device goes offline: send what the send period still held back
+         self.client.close()
+ 
+     def _run_once(self):
+@@ -222,6 +230,8 @@ class DeviceWorker(threading.Thread):
+                 self.obd.step(dt, driven, vehicle)
+             if self.ble:
+                 self.ble.step(vehicle["ignition"], datetime.now(self.tz))
++            if self.eye:
++                self.eye.step(dt, vehicle)
+             self.fix = self.gps.fix(vehicle)
+             self._maybe_record(now)
+             if done():
+@@ -255,12 +265,16 @@ class DeviceWorker(threading.Thread):
+                                         everything=event is not None)
+         # Cards on board: the iButton in every record, beacons when a scan is due.
+         ble_io = self.ble.record_io(time.monotonic()) if self.ble else None
++        eye_io = self.eye.record_io() if self.eye else None
++        sleep = event is None and self.policy.sleeping(self.fix, time.monotonic())
+         self.buffer.append(self.builder.build(
+             self.fix, geo.now_ms(), self.odometer, self.odometer - self.trip_start_odometer, event, event_io_id,
+-            extra_io=merge_io(obd_io, ble_io), weak_battery=bool(self.obd and self.obd.state.weak_battery)))
++            extra_io=merge_io(obd_io, ble_io, eye_io), weak_battery=bool(self.obd and self.obd.state.weak_battery),
++            sleep=sleep))
+         del self.buffer[:-MAX_BUFFER]
+         self.policy.saved(self.fix, time.monotonic())
+-        error = self._flush()
++        # Events go out at once; periodic records wait for the send period (FMC130 default 120 s).
++        error = self._flush(force=event is not None or bool(event_io_id))
+ 
+         fields = dict(
+             current_lat=self.fix["lat"], current_lon=self.fix["lon"],
+@@ -271,13 +285,23 @@ class DeviceWorker(threading.Thread):
+             fields.update(self.obd.state.stored_fields())     # survive restarts like the odometer
+         if error is None:
+             fields["last_sent_at"] = _utc_now()
++        elif error == "deferred":
++            error = None  # held back by the send period, not a failure
+         if event:
+             fields.update(last_event=event["label"], last_event_at=_utc_now())
+             print(f"[emulator] {self.device['name']} event: {event['label']}")
+         self._update(**fields)
+ 
+-    def _flush(self):
+-        """Send buffered records. Returns an error text, or None when everything was sent."""
++    def _flush(self, force=False):
++        """
++        Send buffered records. Returns None when everything was sent, an error
++        text when the server is unreachable (records stay buffered), or
++        "deferred" when the send period has not elapsed yet (and the buffer is
++        not full). A final forced flush runs when the device stops.
++        """
++        if (self.buffer and not force and len(self.buffer) < SEND_BATCH
++                and time.monotonic() - self._last_send_at < config.SEND_PERIOD_S):
++            return "deferred"
+         while self.buffer:
+             batch = self.buffer[:SEND_BATCH]
+             try:
+@@ -286,6 +310,7 @@ class DeviceWorker(threading.Thread):
+                 # Keep the records - they are sent when the server is reachable again.
+                 return f"{type(exc).__name__}: {exc} ({len(self.buffer)} records buffered)"
+             del self.buffer[:len(batch)]
++            self._last_send_at = time.monotonic()
+         return None
+ 
+     # --- Events --------------------------------------------------------------
+@@ -321,6 +346,9 @@ class DeviceWorker(threading.Thread):
+             elif event_type == "crash":
+                 self.trip.crash()
+                 self._update(scenario_enabled=0)   # a crashed vehicle doesn't follow its plan
++            elif event_type in ("door_open", "door_close"):
++                if self.eye:
++                    self.eye.set_door(event_type == "door_open")
+             elif event.get("obd_action"):
+                 if not self.obd:
+                     continue                       # the API refuses this; just in case
+diff --git a/core/events.py b/core/events.py
+index 6d6f225..a7b5f37 100644
+--- a/core/events.py
++++ b/core/events.py
+@@ -48,6 +48,16 @@ EVENTS = {
+         "label": "Alarm / SOS", "io_id": 236, "value": 1, "priority": 2,
+         "traccar": "general", "needs_model": False,
+     },
++    # Door open/close: the EYE magnet (IO 10808, slot 1) reacts and warm air
++    # ingresses (core/eye.py). Emulator convention, not a Traccar alarm mapping.
++    "door_open": {
++        "label": "Door open", "io_id": 10808, "value": 1, "priority": 1,
++        "traccar": "none (EYE magnet)", "needs_model": False,
++    },
++    "door_close": {
++        "label": "Door close", "io_id": 10808, "value": 0, "priority": 1,
++        "traccar": "none (EYE magnet)", "needs_model": False,
++    },
+     "overspeed": {
+         # Traccar has no alarm for IO 255 - it creates "deviceOverspeed" itself
+         # when speed > the device's "speedLimit" attribute. So the vehicle really
+diff --git a/core/eye.py b/core/eye.py
+new file mode 100644
+index 0000000..2a2ef39
+--- /dev/null
++++ b/core/eye.py
+@@ -0,0 +1,106 @@
++"""
++Teltonika EYE BLE temperature sensors (slots 1-4), as seen by the tracker.
++
++IO element ids (FMC130 AVL list): temperature 10800-10803 (x0.01 degC, signed),
++humidity 10804-10807 (%), magnet 10808-10811 (0/1), low battery 10820-10823 (0/1),
++battery voltage 10824-10827 (mV). Temperature needs Codec 8 Extended (ids > 255),
++like OBD and BLE beacons. The mapping is the documented AVL list; the exact
++frame layout in MAC mode stays to be confirmed against hardware captures.
++
++Thermal model (deliberately simple, first-order, per sensor):
++    - the cargo starts pre-cooled (~5 degC, small per-slot offset);
++    - with the ignition on and the door closed the reefer pulls towards
++      ~4.5 degC (tau 1800 s);
++    - with the ignition off it warms towards ambient (tau 5400 s, insulated box);
++    - with the door open it warms towards ambient much faster (tau 1200 s).
++Ambient defaults to 38 degC (hot-climate development). A slot in `error_slots`
++reports the Teltonika sensor-error raw value 25000 instead of a temperature.
++
++Like core/motion.py nothing here reads the clock - the caller passes dt/state.
++"""
++import math
++import os
++import random
++
++IO_TEMP = 10800        # + slot-1 (10800..10803), int16 x0.01 degC
++IO_HUMIDITY = 10804    # + slot-1 (10804..10807), 1 byte %
++IO_MAGNET = 10808      # + slot-1 (10808..10811), 1 byte 0/1
++IO_LOW_BATTERY = 10820  # + slot-1 (10820..10823), 1 byte 0/1
++IO_VOLTAGE = 10824     # + slot-1 (10824..10827), 2 bytes mV
++ERROR_TEMP_CENTI = 25000
++
++_CRUISE_C = 4.5
++_SLOT_OFFSET_C = (-0.4, -0.1, 0.2, 0.6)
++_TAU_REEFER_S = 1800.0
++_TAU_INSULATED_S = 5400.0
++_TAU_DOOR_S = 1200.0
++
++
++class EyeUnit:
++    """EYE sensors of one virtual tracker. `count` is 0 (off) to 4 (slots)."""
++
++    def __init__(self, count=1, rng=None, ambient_c=38.0, error_slots=(), door_open=False):
++        self.count = max(0, min(4, int(count)))
++        self.rng = rng or random.Random()
++        self.ambient_c = float(ambient_c)
++        self.error_slots = {int(s) for s in error_slots}
++        self.door_open = bool(door_open)
++        self.temp_c = [_CRUISE_C + 0.5 + _SLOT_OFFSET_C[i] for i in range(self.count)]
++        self.humidity_pct = [55.0] * self.count
++        self.battery_mv = [3050 - 40 * i for i in range(self.count)]
++
++    def set_door(self, is_open):
++        self.door_open = bool(is_open)
++
++    def step(self, dt_s, vehicle):
++        """Advance the thermal state by dt seconds (vehicle state has `ignition`)."""
++        if dt_s <= 0 or not self.count:
++            return
++        reefer = bool(vehicle.get("ignition")) and not self.door_open
++        if self.door_open:
++            target, tau = self.ambient_c, _TAU_DOOR_S
++        elif reefer:
++            target, tau = _CRUISE_C, _TAU_REEFER_S
++        else:
++            target, tau = self.ambient_c, _TAU_INSULATED_S
++        k = 1.0 - math.exp(-dt_s / tau)
++        for i in range(self.count):
++            goal = target + _SLOT_OFFSET_C[i] * (0.25 if self.door_open else 1.0)
++            self.temp_c[i] += (goal - self.temp_c[i]) * k
++            humidity_goal = 62.0 if self.door_open else 52.0
++            self.humidity_pct[i] += (humidity_goal - self.humidity_pct[i]) * k * 0.5
++
++    def record_io(self):
++        """IO elements for one AVL record: {"1b": {...}, "2b": {...}} (see merge_io)."""
++        if not self.count:
++            return None
++        io_1b, io_2b = {}, {}
++        for i in range(self.count):
++            slot = i + 1
++            if slot in self.error_slots:
++                io_2b[IO_TEMP + i] = ERROR_TEMP_CENTI
++            else:
++                io_2b[IO_TEMP + i] = max(-32768, min(32767, round(self.temp_c[i] * 100)))
++            io_1b[IO_HUMIDITY + i] = max(0, min(100, round(self.humidity_pct[i])))
++            io_1b[IO_MAGNET + i] = 1 if self.door_open else 0
++            io_1b[IO_LOW_BATTERY + i] = 1 if self.battery_mv[i] < 2600 else 0
++            io_2b[IO_VOLTAGE + i] = int(self.battery_mv[i])
++        return {"1b": io_1b, "2b": io_2b}
++
++    @classmethod
++    def from_device(cls, device, rng=None):
++        """Build from a devices row (eye_enabled/eye_count/eye_ambient_c columns,
++        migration 010). Falls back to $EMULATOR_EYE_COUNT (0-4) so the feature can
++        be enabled without a UI tab. Returns None when disabled."""
++        try:
++            enabled = bool(device["eye_enabled"])
++            count = int(device["eye_count"] or 0)
++            ambient = float(device["eye_ambient_c"] or 38.0)
++        except (KeyError, IndexError, TypeError, ValueError):
++            enabled, count, ambient = False, 0, 38.0
++        if not enabled:
++            env_count = int(os.environ.get("EMULATOR_EYE_COUNT", "0") or 0)
++            if env_count <= 0:
++                return None
++            count, ambient = env_count, 38.0
++        return cls(count=count, rng=rng, ambient_c=ambient) if count > 0 else None
+diff --git a/core/history.py b/core/history.py
+index ba985c8..bdb6ba4 100644
+--- a/core/history.py
++++ b/core/history.py
+@@ -144,7 +144,8 @@ class HistorySimulator:
+         ble_io = self.ble.record_io(self.t) if self.ble else None
+         record = self.builder.build(self.fix, int(self.t * 1000), self.odometer, self.odometer - trip_start,
+                                     event_io_id=trigger, extra_io=merge_io(obd_io, ble_io),
+-                                    weak_battery=bool(self.obd and self.obd.state.weak_battery))
++                                    weak_battery=bool(self.obd and self.obd.state.weak_battery),
++                                    sleep=self.policy.sleeping(self.fix, self.t))
+         self.policy.saved(self.fix, self.t)
+         return record
+ 
+diff --git a/core/migrations/010_eye.sql b/core/migrations/010_eye.sql
+new file mode 100644
+index 0000000..ef43535
+--- /dev/null
++++ b/core/migrations/010_eye.sql
+@@ -0,0 +1,6 @@
++-- EYE BLE temperature sensors (slots 1-4, IO 10800+), see core/eye.py.
++-- eye_count is clamped to 0..4 by save_eye; eye_ambient_c feeds the thermal model.
++
++ALTER TABLE devices ADD COLUMN eye_enabled INTEGER NOT NULL DEFAULT 0;
++ALTER TABLE devices ADD COLUMN eye_count INTEGER NOT NULL DEFAULT 1;
++ALTER TABLE devices ADD COLUMN eye_ambient_c REAL NOT NULL DEFAULT 38.0;
+diff --git a/core/models.py b/core/models.py
+index 9f0ebfd..e956034 100644
+--- a/core/models.py
++++ b/core/models.py
+@@ -294,6 +294,11 @@ def device_to_dict(db, row, include_points=False):
+             "period_s": row["ble_period_s"],
+             "cards": json.loads(row["ble_cards"] or "[]"),
+         },
++        "eye": {                                    # EYE BLE sensors (core/eye.py)
++            "enabled": bool(row["eye_enabled"]),
++            "count": row["eye_count"],
++            "ambient_c": row["eye_ambient_c"],
++        },
+         "route": route,
+     }
+ 
+@@ -380,6 +385,17 @@ def save_ble(db, device_id, ble):
+     )
+ 
+ 
++def save_eye(db, device_id, eye):
++    """EYE sensor settings (validated by the caller). IO ids > 255 need Codec 8 Extended."""
++    count = max(0, min(4, int(eye.get("count", 1))))
++    enabled = bool(eye.get("enabled")) and count > 0
++    db.execute(
++        "UPDATE devices SET eye_enabled = ?, eye_count = ?, eye_ambient_c = ?,"
++        " codec = CASE WHEN ? THEN '8E' ELSE codec END WHERE id = ?",
++        (int(enabled), count, float(eye.get("ambient_c", 38.0)), int(enabled), device_id),
++    )
++
++
+ def _scenario_json(data):
+     return json.dumps(data["scenario"]) if data.get("scenario") else None
+ 
+diff --git a/core/recorder.py b/core/recorder.py
+index bde3a76..0fbbd72 100644
+--- a/core/recorder.py
++++ b/core/recorder.py
+@@ -5,8 +5,12 @@ When does the tracker save a record? Modelled on Teltonika FMB "data acquisition
+         - `period` seconds passed since the last record,
+         - the heading changed by `min_angle` degrees (more points in curves),
+         - the speed changed by `min_speed_delta` km/h,
+-    while the ignition is off: one record every `parked_period` seconds,
+-    and an event record (event IO 239) every time the ignition changes.
++    while the ignition is off and stationary: one record every `stop_period_s`
++    seconds (FMC130 "on stop" default 3600); while towed (ignition off, moving):
++    every `parked_period` seconds; a record is also saved after `min_distance_m`
++    metres travelled (FMC130 moving trigger, default 100 m). An event record
++    (event IO 239) is saved every time the ignition changes. After `stop_period_s`
++    stationary the device is in deep sleep (see RecordBuilder.sleep).
+ 
+ Like core/motion.py it does not read the clock - the caller passes the time.
+ 
+@@ -14,6 +18,7 @@ RecordBuilder turns a fix into an AVL record (IO elements, voltage, GSM signal).
+ """
+ import random
+ 
++from .geo import haversine_m
+ from .teltonika import (
+     AvlRecord, IO_EXTERNAL_VOLTAGE, IO_GNSS_STATUS, IO_GSM_SIGNAL, IO_HDOP, IO_IGNITION, IO_MOVEMENT,
+     IO_PDOP, IO_TOTAL_ODOMETER, IO_TRIP_ODOMETER,
+@@ -30,19 +35,29 @@ def merge_io(*parts):
+ 
+ 
+ class RecordPolicy:
+-    def __init__(self, period_s, realistic=True, min_angle=10, min_speed_delta=10, parked_period_s=300):
++    def __init__(self, period_s, realistic=True, min_angle=10, min_speed_delta=10, parked_period_s=300,
++                 min_distance_m=100, stop_period_s=3600):
+         self.period = period_s
+         self.realistic = realistic
+         self.min_angle = min_angle
+         self.min_speed_delta = min_speed_delta
+         self.parked_period = parked_period_s
++        self.min_distance_m = min_distance_m
++        self.stop_period_s = stop_period_s
+         self.last = None        # (time, fix) of the last saved record
++        self._still_since = None  # when the vehicle was first seen stationary with ignition off
+ 
+     def check(self, fix, now):
+         """
+         Returns None (no record), 0 (periodic record) or the event IO ID
+         that triggered the record (IO_IGNITION when the ignition changed).
+         """
++        # Track continuous stationary/ignition-off time (deep-sleep entry below).
++        if not fix["ignition"] and not fix["moving"]:
++            if self._still_since is None:
++                self._still_since = now
++        else:
++            self._still_since = None
+         if self.last is None:
+             # The first record of a drive is the "ignition on" event.
+             return IO_IGNITION if fix["ignition"] else 0
+@@ -52,18 +67,30 @@ class RecordPolicy:
+         if fix["ignition"] != last_fix["ignition"]:
+             return IO_IGNITION
+         if not fix["ignition"]:
+-            return 0 if elapsed >= self.parked_period else None
++            # FMC130: "on stop" (stationary) uses the stop period; towed vehicles
++            # still report at the parked heartbeat.
++            period = self.parked_period if fix["moving"] else self.stop_period_s
++            return 0 if elapsed >= period else None
+         if elapsed >= self.period:
+             return 0
+         if self.realistic and fix["moving"] and fix["speed_kmh"] > 5:
+             turn = abs((fix["heading"] - last_fix["heading"] + 180) % 360 - 180)
+-            if turn >= self.min_angle or abs(fix["speed_kmh"] - last_fix["speed_kmh"]) >= self.min_speed_delta:
++            travelled = (haversine_m(last_fix["lat"], last_fix["lon"], fix["lat"], fix["lon"])
++                         if "lat" in fix and "lat" in last_fix else 0.0)
++            if (turn >= self.min_angle or abs(fix["speed_kmh"] - last_fix["speed_kmh"]) >= self.min_speed_delta
++                    or travelled >= self.min_distance_m):
+                 return 0
+         return None
+ 
+     def saved(self, fix, now):
+         self.last = (now, fix)
+ 
++    def sleeping(self, fix, now):
++        """Deep sleep: ignition off and stationary for at least the stop period.
++        The GNSS/GSM modules are off then; RecordBuilder suppresses their IOs."""
++        return (self._still_since is not None and not fix["ignition"] and not fix["moving"]
++                and now - self._still_since >= self.stop_period_s)
++
+ 
+ class RecordBuilder:
+     """
+@@ -78,7 +105,7 @@ class RecordBuilder:
+         self.gsm = 5     # GSM signal 0-5, changes slowly
+ 
+     def build(self, fix, timestamp_ms, odometer_m, trip_odometer_m, event=None, event_io_id=0,
+-              extra_io=None, weak_battery=False):
++              extra_io=None, weak_battery=False, sleep=False):
+         """
+         extra_io: more IO elements, e.g. OBD or BLE values
+             {"1b": {...}, "2b": {...}, "4b": {...}, "8b": {...}, "nx": {...}} (see merge_io).
+@@ -119,6 +146,15 @@ class RecordBuilder:
+             # Overspeed (IO 255) carries the speed itself, the others their fixed value.
+             # (OBD events carry their values in extra_io.)
+             record.io_1b[event["io_id"]] = round(speed) if event["value"] is None else event["value"]
++        if sleep:
++            # Deep sleep on a real FMC130: GSM/GNSS modules are off, so these IO
++            # elements are not generated (last known position is still sent).
++            for io_id in (IO_GNSS_STATUS, IO_GSM_SIGNAL):
++                record.io_1b.pop(io_id, None)
++            for io_id in (IO_PDOP, IO_HDOP):
++                record.io_2b.pop(io_id, None)
++            for io_id in (IO_TOTAL_ODOMETER, IO_TRIP_ODOMETER):
++                record.io_4b.pop(io_id, None)
+         return record
+ 
+     def _voltage_mv(self, ignition, weak_battery=False):
+diff --git a/tests/test_eye.py b/tests/test_eye.py
+new file mode 100644
+index 0000000..7c37a57
+--- /dev/null
++++ b/tests/test_eye.py
+@@ -0,0 +1,87 @@
++"""EYE sensors: thermal model, IO layout, error slot (core/eye.py)."""
++import random
++import unittest
++
++from core.eye import ERROR_TEMP_CENTI, EyeUnit
++from core.recorder import RecordBuilder
++from core.teltonika import CODEC_8_EXT, decode_avl_packet, encode_avl_packet
++
++FIX = {"lat": 36.7201, "lon": 3.1852, "altitude": 100, "heading": 90, "speed_kmh": 60,
++       "satellites": 10, "pdop": 1.2, "hdop": 0.8, "ignition": True, "moving": True}
++
++
++def run_eye(unit, seconds, ignition=True, door=None):
++    if door is not None:
++        unit.set_door(door)
++    for _ in range(int(seconds)):
++        unit.step(1.0, {"ignition": ignition})
++
++
++class TestEyeThermal(unittest.TestCase):
++    def test_reefer_pulls_towards_cruise(self):
++        unit = EyeUnit(count=2, rng=random.Random(1), ambient_c=38.0)
++        unit.temp_c = [20.0, 20.0]
++        run_eye(unit, 3600, ignition=True)
++        for temp in unit.temp_c:
++            self.assertLess(temp, 8.0)       # mostly pulled down from 20 towards ~4.5
++
++    def test_ignition_off_warms_slowly_towards_ambient(self):
++        unit = EyeUnit(count=1, rng=random.Random(1), ambient_c=38.0)
++        run_eye(unit, 3600, ignition=True)
++        cooled = unit.temp_c[0]
++        run_eye(unit, 3600, ignition=False)
++        self.assertGreater(unit.temp_c[0], cooled)
++        self.assertLess(unit.temp_c[0], 22.0)  # tau 5400 s: ~half-way to ambient after 1 h, still far from it
++
++    def test_door_open_warms_fast_and_sets_magnet(self):
++        unit = EyeUnit(count=1, rng=random.Random(1), ambient_c=38.0)
++        run_eye(unit, 1800, ignition=True)
++        run_eye(unit, 1800, ignition=True, door=True)
++        self.assertGreater(unit.temp_c[0], 15.0)
++        io = unit.record_io()
++        self.assertEqual(io["1b"][10808], 1)   # magnet reacts to the open door
++
++    def test_slot_offsets_stay_ordered(self):
++        unit = EyeUnit(count=4, rng=random.Random(1))
++        self.assertEqual(unit.temp_c, sorted(unit.temp_c))
++
++    def test_error_slot_reports_25000(self):
++        unit = EyeUnit(count=2, rng=random.Random(1), error_slots={2})
++        io = unit.record_io()
++        self.assertEqual(io["2b"][10801], ERROR_TEMP_CENTI)
++        self.assertNotEqual(io["2b"][10800], ERROR_TEMP_CENTI)
++
++    def test_record_io_ids_and_humidity_bounds(self):
++        unit = EyeUnit(count=4, rng=random.Random(1))
++        io = unit.record_io()
++        for i in range(4):
++            self.assertIn(10800 + i, io["2b"])       # temperature
++            self.assertIn(10804 + i, io["1b"])       # humidity
++            self.assertIn(10808 + i, io["1b"])       # magnet
++            self.assertIn(10824 + i, io["2b"])       # voltage
++            self.assertTrue(0 <= io["1b"][10804 + i] <= 100)
++
++    def test_eye_io_survives_codec8e_roundtrip(self):
++        unit = EyeUnit(count=2, rng=random.Random(1))
++        builder = RecordBuilder(True, random.Random(2))
++        record = builder.build(FIX, 1767225600000, 1000, 100, extra_io=unit.record_io())
++        packet = encode_avl_packet([record], codec=CODEC_8_EXT)
++        decoded = decode_avl_packet(packet)
++        self.assertEqual(decoded[0]["io"][10800], round(unit.temp_c[0] * 100))
++        self.assertEqual(decoded[0]["io"][10804], 55)
++
++    def test_from_device_disabled_and_env_fallback(self):
++        self.assertIsNone(EyeUnit.from_device({"eye_enabled": 0, "eye_count": 1, "eye_ambient_c": 38.0}))
++        self.assertIsNone(EyeUnit.from_device({}))  # pre-migration row shape
++        import os
++        os.environ["EMULATOR_EYE_COUNT"] = "2"
++        try:
++            unit = EyeUnit.from_device({"eye_enabled": 0, "eye_count": 1, "eye_ambient_c": 38.0})
++            self.assertIsNotNone(unit)
++            self.assertEqual(unit.count, 2)
++        finally:
++            del os.environ["EMULATOR_EYE_COUNT"]
++
++
++if __name__ == "__main__":
++    unittest.main()
+diff --git a/tests/test_fidelity.py b/tests/test_fidelity.py
+new file mode 100644
+index 0000000..0b243d1
+--- /dev/null
++++ b/tests/test_fidelity.py
+@@ -0,0 +1,118 @@
++"""FMC130 fidelity added by the devsim patch: 100 m trigger, on-stop period,
++deep-sleep IO suppression and the 120 s send period."""
++import random
++import time
++import unittest
++
++from core import config
++from core.engine import SEND_BATCH, DeviceWorker
++from core.recorder import RecordBuilder, RecordPolicy
++from core.teltonika import IO_GNSS_STATUS, IO_GSM_SIGNAL, IO_HDOP, IO_PDOP, IO_TOTAL_ODOMETER, IO_TRIP_ODOMETER
++
++FIX = {"lat": 36.7201, "lon": 3.1852, "altitude": 100, "heading": 90, "speed_kmh": 50,
++       "satellites": 10, "pdop": 1.2, "hdop": 0.8, "ignition": True, "moving": True}
++
++
++class TestDistanceTrigger(unittest.TestCase):
++    def test_100m_trigger(self):
++        policy = RecordPolicy(period_s=3600, min_distance_m=100)
++        policy.check(FIX, 0)
++        policy.saved(FIX, 0)
++        near = {**FIX, "lat": FIX["lat"] + 0.0005}    # ~55 m north
++        far = {**FIX, "lat": FIX["lat"] + 0.001}      # ~111 m north
++        self.assertIsNone(policy.check(near, 10))
++        self.assertEqual(policy.check(far, 10), 0)
++
++    def test_no_latlon_no_crash(self):
++        policy = RecordPolicy(period_s=3600)
++        fix = {"ignition": True, "moving": True, "speed_kmh": 50, "heading": 90}
++        policy.check(fix, 0)
++        policy.saved(fix, 0)
++        self.assertIsNone(policy.check(fix, 5))
++
++
++class TestStopPeriodAndSleep(unittest.TestCase):
++    def test_stationary_uses_stop_period_not_parked_heartbeat(self):
++        policy = RecordPolicy(period_s=10, parked_period_s=300, stop_period_s=3600)
++        parked = {**FIX, "ignition": False, "moving": False, "speed_kmh": 0}
++        policy.check(parked, 0)
++        policy.saved(parked, 0)
++        self.assertIsNone(policy.check(parked, 300))   # old parked heartbeat must not fire
++        self.assertEqual(policy.check(parked, 3600), 0)
++
++    def test_towed_uses_parked_heartbeat(self):
++        policy = RecordPolicy(period_s=10, parked_period_s=300, stop_period_s=3600)
++        towed = {**FIX, "ignition": False, "moving": True}
++        policy.check(towed, 0)
++        policy.saved(towed, 0)
++        self.assertEqual(policy.check(towed, 300), 0)
++
++    def test_sleeping_after_stop_period_stationary(self):
++        policy = RecordPolicy(period_s=10, stop_period_s=3600)
++        parked = {**FIX, "ignition": False, "moving": False, "speed_kmh": 0}
++        policy.check(parked, 0)                        # still_since = 0
++        self.assertFalse(policy.sleeping(parked, 100))
++        self.assertTrue(policy.sleeping(parked, 3600))
++        driving = {**FIX, "ignition": True}
++        policy.check(driving, 3700)
++        self.assertFalse(policy.sleeping(driving, 3800))
++
++    def test_sleep_record_suppresses_gnss_gsm_odometer_ios(self):
++        builder = RecordBuilder(True, random.Random(1))
++        awake = builder.build(FIX, 0, 1000, 100)
++        for io_id in (IO_GNSS_STATUS, IO_GSM_SIGNAL):
++            self.assertIn(io_id, awake.io_1b)
++        for io_id in (IO_PDOP, IO_HDOP):
++            self.assertIn(io_id, awake.io_2b)
++        for io_id in (IO_TOTAL_ODOMETER, IO_TRIP_ODOMETER):
++            self.assertIn(io_id, awake.io_4b)
++        asleep = builder.build(FIX, 0, 1000, 100, sleep=True)
++        for io_id in (IO_GNSS_STATUS, IO_GSM_SIGNAL):
++            self.assertNotIn(io_id, asleep.io_1b)
++        for io_id in (IO_PDOP, IO_HDOP):
++            self.assertNotIn(io_id, asleep.io_2b)
++        for io_id in (IO_TOTAL_ODOMETER, IO_TRIP_ODOMETER):
++            self.assertNotIn(io_id, asleep.io_4b)
++
++
++class FakeClient:
++    def __init__(self):
++        self.sent = []
++
++    def send(self, records):
++        self.sent.extend(records)
++        return len(records)
++
++
++class TestSendPeriod(unittest.TestCase):
++    def _worker(self):
++        worker = object.__new__(DeviceWorker)
++        worker.buffer = [object(), object()]
++        worker._last_send_at = time.monotonic()
++        worker.client = FakeClient()
++        return worker
++
++    def test_periodic_flush_defers_until_send_period(self):
++        worker = self._worker()
++        self.assertEqual(worker._flush(), "deferred")
++        self.assertEqual(worker.client.sent, [])
++        self.assertEqual(len(worker.buffer), 2)
++
++    def test_force_and_full_batch_flush_immediately(self):
++        worker = self._worker()
++        self.assertIsNone(worker._flush(force=True))
++        self.assertEqual(len(worker.client.sent), 2)
++        self.assertEqual(worker.buffer, [])
++        worker.buffer = [object()] * (SEND_BATCH + 1)
++        worker._last_send_at = time.monotonic()
++        self.assertIsNone(worker._flush())
++        self.assertEqual(len(worker.client.sent), 2 + SEND_BATCH + 1)
++
++    def test_fmc_defaults(self):
++        self.assertEqual(config.SEND_PERIOD_S, 120)
++        self.assertEqual(config.STOP_PERIOD_S, 3600)
++        self.assertEqual(config.MIN_DISTANCE_M, 100)
++
++
++if __name__ == "__main__":
++    unittest.main()
+diff --git a/tests/test_history.py b/tests/test_history.py
+index dea5924..4a88ffb 100644
+--- a/tests/test_history.py
++++ b/tests/test_history.py
+@@ -44,15 +44,19 @@ class HistoryTest(unittest.TestCase):
+         for actual, plan in zip(ignition_on, planned):
+             self.assertLess(abs((actual - plan).total_seconds()), 2)   # leaves exactly at the departure
+ 
+-    def test_parked_heartbeat_every_five_minutes(self):
++    def test_parked_records_hourly_in_deep_sleep(self):
++        # FMC130 fidelity (devsim patch): stationary with ignition off records
++        # hourly ("on stop", 3600 s), not every five minutes.
+         _sim, records = generate(COMMUTE, days=1)
+         parked = [r.timestamp_ms for r in records if r.io_1b[IO_IGNITION] == 0 and r.event_io_id == 0]
+         gaps = {round((b - a) / 1000) for a, b in zip(parked, parked[1:])}
+-        self.assertIn(300, gaps)
++        self.assertIn(3600, gaps)
++        self.assertNotIn(300, gaps)
+ 
+     def test_odometer_grows_by_the_driven_distance(self):
+         sim, records = generate(COMMUTE, days=2)
+-        odometers = [r.io_4b[16] for r in records]
++        # Deep-sleep parked records omit the odometer IOs (FMC130), hence the filter.
++        odometers = [r.io_4b[16] for r in records if 16 in r.io_4b]
+         self.assertEqual(odometers, sorted(odometers))
+         self.assertAlmostEqual(sim.odometer, 4 * 2898, delta=50)      # 4 trips of ~2.9 km
+ 
+diff --git a/tests/test_motion.py b/tests/test_motion.py
+index 7e93753..8788f3c 100644
+--- a/tests/test_motion.py
++++ b/tests/test_motion.py
+@@ -104,7 +104,8 @@ class GpsAndRecordsTest(unittest.TestCase):
+         parked = {**fix, "ignition": False, "moving": False, "speed_kmh": 0}
+         policy.saved(parked, 100)
+         self.assertIsNone(policy.check(parked, 200))
+-        self.assertEqual(policy.check(parked, 400), 0)                     # parked heartbeat (300 s)
++        self.assertIsNone(policy.check(parked, 400))                       # FMC130 on-stop is 3600 s, not the parked heartbeat
++        self.assertEqual(policy.check(parked, 3700), 0)                    # stop-period record (100 + 3600 s)
+ 
+ 
+ if __name__ == "__main__":

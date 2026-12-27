@@ -82,6 +82,7 @@ mise tasks:
 |---|---|
 | **To start programming** | [AGENTS.md](AGENTS.md) and then [docs/BACKLOG.md](docs/BACKLOG.md) |
 | To know what is built | [docs/PRD.md](docs/PRD.md) |
+| To simulate GPS devices without hardware | [docs/DEV_SIMULATOR.md](docs/DEV_SIMULATOR.md) |
 | To understand how it works | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
 | To know why something was decided | [docs/DECISIONS.md](docs/DECISIONS.md) |
 | To review security | [docs/SECURITY.md](docs/SECURITY.md) |

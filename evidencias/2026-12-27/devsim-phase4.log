@@ -1,0 +1,15 @@
+Tier-2 Phase 4 smoke (DL-45 R06 SUMO + R13 gpslint) - 2026-12-27
+SUMO: Eclipse SUMO 1.29.0 via eclipse-sumo==1.29.0.1 (PyPI); scenario tools/devsim/sumo-scenario (sigma=0)
+gpslint: pinned v0.3.9 in setup.sh (binary fetch blocked in this sandbox: release-assets host not allowlisted; exercised when present, format cross-validated otherwise)
+--- phase4 smoke test ---
+workdir: /tmp/phase4-t4kftbpm
+note: netconvert exited -11 (output checked instead)
+SUMO generated FCD with /home/user/nexara-devtools/.venv-sumo/lib/python3.11/site-packages/sumo/bin/sumo
+veh0 imei=356307042440015 records=15
+veh1 imei=356307042440023 records=12
+wrote 29 packets to /tmp/phase4-t4kftbpm/capture.hex
+total records=27 vehicles=2
+veh0: east leg (angle=90, 50 km/h) -> turn -> north leg (angle=0), lon span 0.0090 deg
+capture.hex: 2 login + 27 AVL packets, decodes to the same records as TCP (Nexara CRC ok on the wire)
+gpslint binary not installed (setup.sh fetches v0.3.9 where GitHub release assets are reachable); capture format already validated via mb decoder + Nexara CRC + IMEI Luhn above
+PHASE4 SMOKE: PASS (SUMO FCD -> Codec 8E TCP + hex capture, Nexara CRC ok)

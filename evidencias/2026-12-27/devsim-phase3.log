@@ -1,0 +1,14 @@
+Tier-2 Phase 3 smoke (DL-45 R02+R34) - 2026-12-27
+mb_gps_emulator base commit: 8071931381d9e60f9bf8870adf2fd16d28705a8a + tools/devsim/patches/mb-eye-fmc.patch
+--- unit tests (patched fork) ---
+Ran 117 tests in 5.889s
+OK
+--- thermal/TCP smoke ---
+env fallback EMULATOR_EYE_COUNT -> EyeUnit count=2
+thermal: slot1 reefer=4.28C door-open=30.40C magnet=1
+deep-sleep flag=True io1b=[239, 240, 10804, 10805, 10808, 10809, 10820, 10821] io4b=[]
+reefer-on: ACK accepted=1
+door-open: ACK accepted=1
+deep-sleep: ACK accepted=1
+decoded slot1 temps: reefer=4.28C door=30.40C sleep=31.16C humidity=54%
+PHASE3 SMOKE: PASS (thermal excursion + door magnet + deep-sleep IO suppression, Nexara CRC ok)

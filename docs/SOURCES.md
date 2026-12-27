@@ -63,6 +63,20 @@ The wiki shows no revision date. It has errata: it is cross-checked with capture
 | [Law 25-11](https://www.joradp.dz/FTP/JO-FRANCAIS/2025/F2025048.pdf) and [Law 18-07](https://www.joradp.dz/FTP/JO-FRANCAIS/2018/F2018034.pdf) | Personal data |
 | [Arrêté of 30-9-2025](https://joradp.dz/FTP/jo-francais/2026/F2026018.pdf) | Temperature in pharmaceutical distribution |
 
+## Development simulator, tier 2 (DL-45, 2026-12-27)
+
+Researched 2026-12-27; full comparison (35 rows: protocol, realism, license, maturity, risks) in [`evidencias/2026-12-27/gps-simulator-tools.csv`](../evidencias/2026-12-27/gps-simulator-tools.csv). All of these are development-only (DL-45) and stay out of the product path (CC-1).
+
+| Source | Used for |
+|---|---|
+| [mb_gps_emulator](https://github.com/ffbmarcinbrodowski/mb_gps_emulator) @ `8071931381d9e60f9bf8870adf2fd16d28705a8a` (MIT, 2026-10-22, test suite run green 2026-12-27) | Tier-2 Teltonika emulator: Codec 8/8E TCP, GraphHopper routes, Teltonika acquisition policy, offline buffer. Fork locally; its encoder was cross-checked against `contracts/json/teltonika_codec8e.py`. Nexara changes are kept as a versioned patch, `tools/devsim/patches/mb-eye-fmc.patch` (EYE thermal R02 + FMC130 fidelity R34), reapplied by `tools/devsim/setup.sh` |
+| [GraphHopper 11.1](https://github.com/graphhopper/graphhopper/releases/tag/11.1) (`graphhopper-web-11.1.jar`, Apache-2.0) + [config-example](https://raw.githubusercontent.com/graphhopper/graphhopper/11.x/config-example.yml) | Self-hosted routing for the emulator instead of the rate-limited public API |
+| [Geofabrik: Algeria extract](https://download.geofabrik.de/africa/algeria.html) (`algeria-latest.osm.pbf`, ~285 MB, ODbL) | Road network for GraphHopper. Attribution required if routes are shown in a demo |
+| [Toxiproxy](https://github.com/Shopify/toxiproxy) `v2.13.0` (MIT) | Mobile-network impairment (latency/jitter/loss/outage) between emulator and ingestion |
+| [FMC130 sleep modes](https://wiki.teltonika-gps.com/view/FMC130_Sleep_modes) · [Trip/Odometer](https://wiki.teltonika-gps.com/view/FMC130_Trip/Odometer_settings) | Fidelity checklist (R34 in the research CSV): record triggers (300 s/10°/100 m/Δ10 km/h), stop rule, send vs record periods, sleep modes and their disabled IOs |
+| [dnoe/gpslint](https://github.com/dnoe/gpslint) `v0.3.9` (MIT, 0-dependency Go CLI) | Phase 4 capture QA (R13): per-packet frame/CRC-16/IBM/IMEI-Luhn checks and CRC-preserving redaction before any capture reaches `evidencias/`. Pinned release binary, SHA-256 verified against the release `checksums.txt` by `tools/devsim/setup.sh` |
+| Eclipse SUMO `1.29.0` via [PyPI `eclipse-sumo==1.29.0.1`](https://pypi.org/project/eclipse-sumo/) (EPL-2.0) | Phase 4 optional traffic scenarios (R06): offline deterministic simulation exported as FCD and converted to Codec 8E by `tools/devsim/fcd_to_codec8e.py`. Installed by `tools/devsim/setup-sumo.sh` into the git-ignored devsim venv |
+
 ## Not found or not opened
 
 | What | Effect |
