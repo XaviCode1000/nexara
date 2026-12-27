@@ -104,7 +104,7 @@ cd go && go test -run TestMigrate ./cmd/gps
 ```bash
 cd go && go test ./internal/simgps ./pg && go run ./cmd/simulator --help
 ```
-**Tier 2 (DL-45, 2026-12-27):** the internal simulator above keeps this acceptance. For realistic development without hardware, [DEV_SIMULATOR.md](DEV_SIMULATOR.md) adds an external emulator (GraphHopper roads in Algeria, Teltonika acquisition policy, offline buffer, Toxiproxy network impairment) under `tools/devsim/`; it never gates CI. Its known gaps — EYE temperature channels (research R02) and FMC130 sleep-mode IO suppression (R34) — are fork patches, tracked in `evidencias/2026-12-27/gps-simulator-tools.csv`.
+**Tier 2 (DL-45, 2026-12-27):** the internal simulator above keeps this acceptance. For realistic development without hardware, [DEV_SIMULATOR.md](DEV_SIMULATOR.md) adds an external emulator (GraphHopper roads in Algeria, Teltonika acquisition policy, offline buffer, Toxiproxy network impairment) under `tools/devsim/`; it never gates CI. EYE temperature (research R02) and FMC130 fidelity (R34: 100 m trigger, 1 h on-stop, 120 s send period, deep-sleep IO suppression) are implemented as a versioned fork patch, `tools/devsim/patches/mb-eye-fmc.patch`; evidence in `evidencias/2026-12-27/devsim-phase3.log`, sources in `evidencias/2026-12-27/gps-simulator-tools.csv`.
 
 ### H1-06 · `gps ingest`
 **Do:** the process that listens and uses `contracts.Ingest` with production values: `MaxFrame` 1,300, `SaveFor` 5 s, `Idle` 360 s, 10 s to send the IMEI (DL-35).

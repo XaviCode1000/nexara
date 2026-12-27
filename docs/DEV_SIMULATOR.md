@@ -103,7 +103,8 @@ curl -s -X POST -H 'Content-Type: application/json' -d \
 3. **Route tab**: click start (e.g. Algiers), destination and any stops on the
    map; GraphHopper returns the real road route back. Return route is separate.
 4. **Start** the device. Records follow the Teltonika acquisition policy
-   (periodic / heading ≥10° / Δspeed ≥10 km/h, ignition events), with speed,
+   (periodic / heading ≥10° / Δspeed ≥10 km/h / 100 m travelled, ignition
+   events, 1 h on-stop, 120 s send period — R34 below), with speed,
    braking and curves from the road, and an offline buffer that flushes with
    original timestamps after an outage. Events (crash, towing, GSM jamming,
    power cut, harsh driving, overspeed) can be triggered from the UI.
@@ -112,14 +113,18 @@ curl -s -X POST -H 'Content-Type: application/json' -d \
 
 From the research CSV (`evidencias/2026-12-27/gps-simulator-tools.csv`):
 
-- **R02 — EYE sensors:** the emulator's BLE support is driver cards (IO 385),
-  not EYE temperature (IO 10800–10803). The patch belongs in the local fork
-  (thermal model per slot); until the hardware mode (slot vs MAC) is confirmed,
-  the mapping stays the *assumed* one in `contracts/json/teltonika_codec8e.py`.
-- **R34 — FMC130 fidelity:** mirror the official defaults — moving-record
-  triggers include **100 m travelled** (emulator lacks it today), stop record
-  after 1 h stationary with ignition off, send period separate from record
-  period, and sleep modes suppressing GSM/GNSS/HDOP/odometer IOs in deep sleep.
+- **R02 — EYE sensors:** ✅ implemented in the local fork patch
+  (`tools/devsim/patches/mb-eye-fmc.patch`, applied by `setup.sh`): first-order
+  thermal model per slot (reefer pull-down, insulated warm-up, fast door-open
+  ingress), IO 10800–10827 (temperature/humidity/magnet/low-battery/voltage),
+  door-open/close events drive magnet + ingress, sensor-error slots report the
+  raw 25000. Enable per device (`eye_enabled`) or with `EMULATOR_EYE_COUNT=2`.
+  Still *assumed* until hardware confirms slot vs MAC mode — the mapping is the
+  one in `contracts/json/teltonika_codec8e.py`.
+- **R34 — FMC130 fidelity:** ✅ implemented in the same patch — **100 m**
+  moving trigger, on-stop record after 1 h stationary with ignition off,
+  send period (120 s) separate from record period (events flush at once),
+  deep-sleep IO suppression (GSM/GNSS/PDOP/HDOP/odometers omitted).
 - **Scale:** tier 2 is for dozens of devices with a UI. Thousands and CI load
   stay on tier 1 (`cmd/simulator`, H1-05).
 

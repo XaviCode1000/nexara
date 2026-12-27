@@ -27,8 +27,18 @@ echo "==> GraphHopper ${GH_VERSION} -> data/"
 [ -f data/config-example.yml ] || curl -L --fail -o data/config-example.yml "$GH_CONFIG_URL"
 
 echo "==> mb_gps_emulator @ ${MB_COMMIT}"
-[ -d vendor/mb_gps_emulator/.git ] || git clone --shared "$MB_REPO" vendor/mb_gps_emulator
+[ -d vendor/mb_gps_emulator/.git ] || git clone "$MB_REPO" vendor/mb_gps_emulator
 git -C vendor/mb_gps_emulator checkout --quiet "$MB_COMMIT"
+
+echo "==> Nexara devsim patch (EYE thermal R02 + FMC130 fidelity R34) -> patches/mb-eye-fmc.patch"
+PATCH=patches/mb-eye-fmc.patch
+if git -C vendor/mb_gps_emulator apply --check "$PATCH" 2>/dev/null; then
+  git -C vendor/mb_gps_emulator apply "$PATCH" && echo "patch applied"
+elif git -C vendor/mb_gps_emulator apply --reverse --check "$PATCH" 2>/dev/null; then
+  echo "patch already applied"
+else
+  echo "ERROR: $PATCH does not apply to ${MB_COMMIT} (upstream drift?)" >&2; exit 1
+fi
 
 echo "==> Python environment (uv, DL-21)"
 [ -x vendor/.venv/bin/python ] || uv venv vendor/.venv

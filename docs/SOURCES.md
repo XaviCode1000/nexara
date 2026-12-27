@@ -69,7 +69,7 @@ Researched 2026-12-27; full comparison (35 rows: protocol, realism, license, mat
 
 | Source | Used for |
 |---|---|
-| [mb_gps_emulator](https://github.com/ffbmarcinbrodowski/mb_gps_emulator) @ `8071931381d9e60f9bf8870adf2fd16d28705a8a` (MIT, 2026-10-22, test suite run green 2026-12-27) | Tier-2 Teltonika emulator: Codec 8/8E TCP, GraphHopper routes, Teltonika acquisition policy, offline buffer. Fork locally; its encoder was cross-checked against `contracts/json/teltonika_codec8e.py` |
+| [mb_gps_emulator](https://github.com/ffbmarcinbrodowski/mb_gps_emulator) @ `8071931381d9e60f9bf8870adf2fd16d28705a8a` (MIT, 2026-10-22, test suite run green 2026-12-27) | Tier-2 Teltonika emulator: Codec 8/8E TCP, GraphHopper routes, Teltonika acquisition policy, offline buffer. Fork locally; its encoder was cross-checked against `contracts/json/teltonika_codec8e.py`. Nexara changes are kept as a versioned patch, `tools/devsim/patches/mb-eye-fmc.patch` (EYE thermal R02 + FMC130 fidelity R34), reapplied by `tools/devsim/setup.sh` |
 | [GraphHopper 11.1](https://github.com/graphhopper/graphhopper/releases/tag/11.1) (`graphhopper-web-11.1.jar`, Apache-2.0) + [config-example](https://raw.githubusercontent.com/graphhopper/graphhopper/11.x/config-example.yml) | Self-hosted routing for the emulator instead of the rate-limited public API |
 | [Geofabrik: Algeria extract](https://download.geofabrik.de/africa/algeria.html) (`algeria-latest.osm.pbf`, ~285 MB, ODbL) | Road network for GraphHopper. Attribution required if routes are shown in a demo |
 | [Toxiproxy](https://github.com/Shopify/toxiproxy) `v2.13.0` (MIT) | Mobile-network impairment (latency/jitter/loss/outage) between emulator and ingestion |
