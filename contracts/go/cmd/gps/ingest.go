@@ -8,7 +8,6 @@ import (
 	"net"
 	"os"
 	"os/signal"
-	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -49,8 +48,9 @@ func ingest(lookup func(string) (string, bool), stdout, stderr io.Writer) error 
 	defer pool.Close()
 	store := pg.Store{Pool: pool}
 
+	password := poolPassword(dsn)
 	logEvent := func(kind, detail string) {
-		detail = strings.ReplaceAll(detail, dsn, "***")
+		detail = scrub(detail, dsn, password)
 		_, _ = fmt.Fprintf(stderr, "event kind=%s detail=%s\n", kind, detail)
 	}
 	tr := newTracker(
@@ -84,11 +84,14 @@ func poolPassword(dsn string) string {
 }
 
 func openPool(dsn string) (*pgxpool.Pool, error) {
-	pool, err := pgxpool.New(context.Background(), dsn)
+	// Bounded startup: an unreachable database must fail fast, not hang.
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	pool, err := pgxpool.New(ctx, dsn)
 	if err != nil {
 		return nil, errors.New(scrub(err.Error(), dsn, poolPassword(dsn)))
 	}
-	if err := pool.Ping(context.Background()); err != nil {
+	if err := pool.Ping(ctx); err != nil {
 		pool.Close()
 		return nil, errors.New(scrub(err.Error(), dsn, poolPassword(dsn)))
 	}
