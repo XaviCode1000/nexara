@@ -11,6 +11,7 @@ var requiredEnv = map[string][]string{
 	"migrate": {"GPS_DB_MIGRATE"},
 	"tasks":   {"GPS_DB_TASKS"},
 	"api":     {"GPS_DB_API", "GPS_HTTP_ADDR", "GPS_ORIGIN"},
+	"user":    {"GPS_DB_MIGRATE"},
 }
 
 func requireEnv(names []string, lookup func(string) (string, bool)) error {

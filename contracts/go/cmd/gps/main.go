@@ -16,7 +16,7 @@ func main() {
 
 func run(args []string, lookup func(string) (string, bool), stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		_, _ = fmt.Fprintln(stderr, "usage: gps <ingest|decode|rules|migrate|tasks|api|version>")
+		_, _ = fmt.Fprintln(stderr, "usage: gps <ingest|decode|rules|migrate|tasks|api|user|version>")
 		return 2
 	}
 	cmd := args[0]
@@ -27,7 +27,7 @@ func run(args []string, lookup func(string) (string, bool), stdout, stderr io.Wr
 	names, known := requiredEnv[cmd]
 	if !known {
 		_, _ = fmt.Fprintf(stderr, "unknown subcommand: %s\n", cmd)
-		_, _ = fmt.Fprintln(stderr, "usage: gps <ingest|decode|rules|migrate|tasks|api|version>")
+		_, _ = fmt.Fprintln(stderr, "usage: gps <ingest|decode|rules|migrate|tasks|api|user|version>")
 		return 2
 	}
 	if err := requireEnv(names, lookup); err != nil {
@@ -49,34 +49,19 @@ func run(args []string, lookup func(string) (string, bool), stdout, stderr io.Wr
 		_, _ = fmt.Fprintln(stderr, cmd+":", err)
 		return 1
 	}
-	if cmd == "ingest" {
-		if err := ingest(lookup, stdout, stderr); err != nil {
-			_, _ = fmt.Fprintln(stderr, "ingest:", err)
-			return 1
-		}
-		return 0
+	if err := commands[cmd](lookup, stdout, stderr); err != nil {
+		_, _ = fmt.Fprintln(stderr, cmd+":", err)
+		return 1
 	}
-	if cmd == "decode" {
-		if err := decode(lookup, stdout, stderr); err != nil {
-			_, _ = fmt.Fprintln(stderr, "decode:", err)
-			return 1
-		}
-		return 0
-	}
-	if cmd == "tasks" {
-		if err := tasks(lookup, stdout, stderr); err != nil {
-			_, _ = fmt.Fprintln(stderr, "tasks:", err)
-			return 1
-		}
-		return 0
-	}
-	if cmd == "rules" {
-		if err := rules(lookup, stdout, stderr); err != nil {
-			_, _ = fmt.Fprintln(stderr, "rules:", err)
-			return 1
-		}
-		return 0
-	}
-	_, _ = fmt.Fprintf(stderr, "%s: not implemented yet\n", cmd)
-	return 1
+	return 0
+}
+
+// commands are the long-running subcommands that check the schema before starting.
+var commands = map[string]func(lookup func(string) (string, bool), stdout, stderr io.Writer) error{
+	"ingest": ingest,
+	"decode": decode,
+	"tasks":  tasks,
+	"rules":  rules,
+	"api":    api,
+	"user":   user,
 }

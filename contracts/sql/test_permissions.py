@@ -4,7 +4,7 @@
 # ///
 """Checks the permission and access-log contract against a real PostgreSQL.
 Usage: uv run test_permissions.py "host=/var/tmp port=5544 user=postgres"   (drops and creates the test_permissions database)"""
-import os, pathlib, statistics, sys, time
+import hashlib, os, pathlib, statistics, sys, time
 import psycopg
 dsn = sys.argv[1]
 with psycopg.connect(dsn + " dbname=postgres", autocommit=True) as c:
@@ -231,6 +231,34 @@ denied = [
 check("the API cannot insert rule state, incidents or notices", all("permission denied" in str(e) for e in denied), denied)
 check("B cannot acknowledge A's notice", fails("update notice set acked_by=%s, acked_at=now() where id=%s", (user_ids["B"], notice_ids["A"]), as_user="B", action="write")[0] == 0 and su.execute("select acked_at from notice where id=%s", (notice_ids["A"],)).fetchone()[0] is None)
 check("A acknowledges its notice with write", fails("update notice set acked_by=%s, acked_at=now() where id=%s", (user_ids["A"], notice_ids["A"]), as_user="A", action="write")[0] == 1 and su.execute("select acked_by, acked_at is not null from notice where id=%s", (notice_ids["A"],)).fetchone() == (user_ids["A"], True))
+
+print("\n# Sign in and sign out (H1-12)")
+login_id = su.execute("insert into security.app_user(name,email,pass_hash) values ('ana','ana@example.com','$argon2id$test') returning id").fetchone()[0]
+su.execute("insert into security.membership values (%s,%s,'operator')", (login_id, O["A"]))
+idle_id = su.execute("insert into security.app_user(name,email,pass_hash,active) values ('inactive','off@example.com','h',false) returning id").fetchone()[0]
+su.execute("insert into security.membership values (%s,%s,'reader')", (idle_id, O["A"]))
+lonely_id = su.execute("insert into security.app_user(name,email,pass_hash) values ('lonely','lonely@example.com','h') returning id").fetchone()[0]
+row = api.execute("select user_id, name, active, pass_hash from security.login_account(' Ana@Example.com ')").fetchone()
+check("the API finds an account by email for sign-in", row == (login_id, "ana", True, "$argon2id$test"), str(row))
+check("an unknown email returns no account", api.execute("select count(*) from security.login_account('nobody@example.com')").fetchone()[0] == 0)
+check("the API cannot read or write security tables directly", all("permission denied" in str(fails(q, conn=api)[1]) for q in (
+    "select * from security.session", "select * from security.app_user", "select * from security.membership",
+    f"insert into security.session(token_hash,user_id,device) values (sha256('x'),{login_id},'t')")))
+th = hashlib.sha256(b"login-token").digest()
+api.execute("select security.open_session(%s,%s,'test')", (login_id, th)); api.commit()
+check("open_session stores the session for an active member", su.execute("select count(*) from security.session where token_hash=%s and user_id=%s and revoked_at is null", (th, login_id)).fetchone()[0] == 1)
+check("an inactive account cannot open a session", "account cannot sign in" in str(fails("select security.open_session(%s,%s,'test')", (idle_id, hashlib.sha256(b"x").digest()), conn=api)[1]))
+check("an account with no organization cannot open a session", "account cannot sign in" in str(fails("select security.open_session(%s,%s,'test')", (lonely_id, hashlib.sha256(b"y").digest()), conn=api)[1]))
+orgs = api.execute("select org_id, role from security.session_orgs(%s)", (th,)).fetchall()
+check("a live session lists its organizations", orgs == [(O["A"], "operator")], str(orgs))
+api.execute("select security.close_session(%s)", (th,)); api.commit()
+check("close_session revokes the session at once", su.execute("select revoked_at is not null from security.session where token_hash=%s", (th,)).fetchone()[0])
+check("a revoked session lists no organizations", api.execute("select count(*) from security.session_orgs(%s)", (th,)).fetchone()[0] == 0)
+check("closing a revoked session reports nothing closed", api.execute("select security.close_session(%s)", (th,)).fetchone()[0] is False)
+api.commit()
+aud = psycopg.connect(db.replace("user=postgres", "user=app_audit"))
+check("the log role cannot call the sign-in functions", "permission denied" in str(fails("select * from security.login_account('ana@example.com')", conn=aud)[1]) and "permission denied" in str(fails("select security.close_session(%s)", (th,), conn=aud)[1]))
+aud.close()
 
 print("\n# Matrix: every table and every partition, with a request from A")
 rel = su.execute("""select c.oid::regclass::text, c.relispartition, c.relrowsecurity and c.relforcerowsecurity, n.nspname,
