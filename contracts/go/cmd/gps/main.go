@@ -56,6 +56,13 @@ func run(args []string, lookup func(string) (string, bool), stdout, stderr io.Wr
 		}
 		return 0
 	}
+	if cmd == "decode" {
+		if err := decode(lookup, stdout, stderr); err != nil {
+			_, _ = fmt.Fprintln(stderr, "decode:", err)
+			return 1
+		}
+		return 0
+	}
 	if cmd == "tasks" {
 		if err := tasks(lookup, stdout, stderr); err != nil {
 			_, _ = fmt.Fprintln(stderr, "tasks:", err)
