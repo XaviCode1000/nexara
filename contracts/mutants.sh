@@ -38,6 +38,9 @@ mut "no per-IP connection cap" limits.go "if l.perIP[ip] >= l.maxPerIP {" "if fa
 mut "no total connection cap" limits.go "if l.total >= l.maxTotal {" "if false {" ./cmd/gps TestLimits
 mut "unknown IMEI row cap removed" pg/store.go "if rows < unknownImeiPerIPHour {" "if true {" ./cmd/gps TestLimits
 mut "unknown IMEI attempt loses its IP" pg/store.go "values (\$1, 1, \$2, \$2, \$3::inet)" "values (\$1, 1, \$2, \$2, null)" ./cmd/gps TestLimits
+mut "partition horizon alarm removed" cmd/gps/tasks.go "if !ok || days < tasksMinHorizonDays {" "if !ok && days < tasksMinHorizonDays {" ./cmd/gps TestTasks
+mut "retire blocked alarm removed" cmd/gps/tasks.go "if !dropped {" "if false {" ./cmd/gps TestTasks
+mut "tasks creates no partitions" cmd/gps/tasks.go "select security.ensure_partitions(\$1::date)" "select 0" ./cmd/gps TestTasks
 # Same with SQL. It goes last because it recreates the database used by the ones above.
 mutsql(){ rm -rf $M; cp -r "$A/sql" $M; python3 - "$M/migrations/$2" "$3" "$4" <<'PY'
 import sys; p,a,b=sys.argv[1:]; s=open(p).read(); assert a in s,a; open(p,'w').write(s.replace(a,b,1))
@@ -56,4 +59,6 @@ mutsql "shared permission shows before valid_from" 0002_db_closure.sql "and read
 mutsql "session renewed past 90 days" 0002_db_closure.sql "least(s.created_at + interval '90 days', now() + interval '30 days')" "now() + interval '30 days'"
 mutsql "any role connects to the project database" 0002_db_closure.sql "execute format('revoke connect on database %I from public', current_database());" "null;"
 mutsql "the maintenance database accepts the application roles" 0002_db_closure.sql "execute format('revoke connect on database %I from public', d);" "null;"
+mutsql "app_tasks reads the session table" 0003_tasks.sql "grant execute on function security.ensure_partitions(date), security.retire_raw(date, boolean) to app_tasks;" "grant execute on function security.ensure_partitions(date), security.retire_raw(date, boolean) to app_tasks; grant select on security.session to app_tasks;"
+mutsql "tasks functions run as the caller" 0003_tasks.sql "alter function security.ensure_partitions(date) security definer set search_path = pg_catalog, pg_temp;" "alter function security.ensure_partitions(date) set search_path = pg_catalog, pg_temp;"
 rm -rf $M

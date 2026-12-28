@@ -170,7 +170,7 @@ func TestMigrateEmptyDatabaseAndRepeat(t *testing.T) {
 		t.Errorf("after migrate reading_%s partition is missing", month)
 	}
 	// Roles are created without a password (S6).
-	for _, role := range []string{"app_api", "app_ingest", "app_audit", "app_owner"} {
+	for _, role := range []string{"app_api", "app_ingest", "app_audit", "app_tasks", "app_owner"} {
 		var login, super, passwordNull bool
 		err := func() error {
 			ctx := context.Background()
@@ -207,8 +207,8 @@ func TestMigrateEmptyDatabaseAndRepeat(t *testing.T) {
 	if got := dbValue[int](t, dsn, "select count(*)::int from pg_tables where schemaname in ('public', 'security')"); got != tables {
 		t.Errorf("repeating migrate changed table count from %d to %d", tables, got)
 	}
-	if got := dbValue[int](t, dsn, "select count(*)::int from schema_migration"); got != 2 {
-		t.Errorf("schema_migration rows = %d, want 2", got)
+	if got := dbValue[int](t, dsn, "select count(*)::int from schema_migration"); got != 3 {
+		t.Errorf("schema_migration rows = %d, want 3", got)
 	}
 }
 
