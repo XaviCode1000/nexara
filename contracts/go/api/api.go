@@ -1,0 +1,217 @@
+package api
+
+import (
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"math"
+	"mime"
+	"net"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+// CookieName carries the session token (DL-34). The __Host- prefix requires
+// Secure, Path=/ and no Domain, which are set below.
+const CookieName = "__Host-session"
+
+// Server answers the session routes of the HTTP API (H1-12).
+type Server struct {
+	Pool    *pgxpool.Pool
+	Origin  string
+	Limiter *Limiter
+	Now     func() time.Time
+	Log     func(kind, detail string)
+}
+
+func New(pool *pgxpool.Pool, origin string, now func() time.Time, log func(kind, detail string)) *Server {
+	if log == nil {
+		log = func(string, string) {}
+	}
+	return &Server{Pool: pool, Origin: origin, Limiter: NewLimiter(now), Now: now, Log: log}
+}
+
+// Handler routes every API route. There is no session middleware: every route
+// will open its own transaction with security.open_request (DL-37).
+func (s *Server) Handler() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /api/v1/session", s.signIn)
+	mux.HandleFunc("DELETE /api/v1/session", s.signOut)
+	return mux
+}
+
+func writeErr(w http.ResponseWriter, status int, msg string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_, _ = w.Write([]byte(`{"error":"` + msg + `"}`))
+}
+
+// guard rejects unsafe requests whose Origin is not the configured application origin.
+func (s *Server) guard(w http.ResponseWriter, r *http.Request) bool {
+	if r.Header.Get("Origin") != s.Origin {
+		writeErr(w, http.StatusForbidden, "forbidden origin")
+		return false
+	}
+	return true
+}
+
+func clientIP(r *http.Request) string {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return host
+}
+
+type signInBody struct {
+	Email    string `json:"email"`
+	Password string `json:"password"`
+}
+
+type signInResponse struct {
+	User struct {
+		ID    int64  `json:"id"`
+		Name  string `json:"name"`
+		Email string `json:"email"`
+	} `json:"user"`
+	Orgs []orgJSON `json:"orgs"`
+}
+
+type orgJSON struct {
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
+	Role string `json:"role"`
+}
+
+func (s *Server) signIn(w http.ResponseWriter, r *http.Request) {
+	if !s.guard(w, r) {
+		return
+	}
+	if ct, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || ct != "application/json" {
+		writeErr(w, http.StatusUnsupportedMediaType, "json required")
+		return
+	}
+	var body signInBody
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body); err != nil {
+		writeErr(w, http.StatusBadRequest, "invalid body")
+		return
+	}
+	email := strings.ToLower(strings.TrimSpace(body.Email))
+	ip := clientIP(r)
+	if blocked, wait := s.Limiter.Blocked(email, ip); blocked {
+		secs := int(math.Ceil(wait.Seconds()))
+		if secs < 1 {
+			secs = 1
+		}
+		w.Header().Set("Retry-After", strconv.Itoa(secs))
+		writeErr(w, http.StatusTooManyRequests, "too many attempts")
+		return
+	}
+	userID, name, ok := s.checkPassword(r, email, body.Password)
+	if !ok {
+		s.Limiter.Fail(email, ip)
+		writeErr(w, http.StatusUnauthorized, "invalid credentials")
+		return
+	}
+	s.Limiter.Reset(email)
+	token := make([]byte, 32)
+	if _, err := rand.Read(token); err != nil {
+		writeErr(w, http.StatusInternalServerError, "could not sign in")
+		return
+	}
+	raw := base64.RawURLEncoding.EncodeToString(token)
+	sum := sha256.Sum256([]byte(raw))
+	device := r.UserAgent()
+	if device == "" {
+		device = "unknown"
+	}
+	if _, err := s.Pool.Exec(r.Context(), `select security.open_session($1, $2, $3)`, userID, sum[:], device); err != nil {
+		s.Log("signin_error", "open_session: "+err.Error())
+		writeErr(w, http.StatusInternalServerError, "could not sign in")
+		return
+	}
+	orgs, err := s.orgs(r, sum[:])
+	if err != nil {
+		s.Log("signin_error", "session_orgs: "+err.Error())
+		writeErr(w, http.StatusInternalServerError, "could not sign in")
+		return
+	}
+	http.SetCookie(w, &http.Cookie{Name: CookieName, Value: raw, Path: "/", HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode})
+	var out signInResponse
+	out.User.ID, out.User.Name, out.User.Email = userID, name, email
+	out.Orgs = orgs
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(out)
+}
+
+// checkPassword verifies the password doing the same Argon2id work whether the
+// account exists or not, so the answer time does not reveal valid emails.
+func (s *Server) checkPassword(r *http.Request, email, password string) (id int64, name string, ok bool) {
+	var active bool
+	var hash string
+	err := s.Pool.QueryRow(r.Context(), `select user_id, name, active, pass_hash from security.login_account($1)`, email).
+		Scan(&id, &name, &active, &hash)
+	if err != nil || hash == "" {
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			s.Log("signin_error", "login_account: "+err.Error())
+		}
+		VerifyPassword(dummyHash, password)
+		return 0, "", false
+	}
+	if !VerifyPassword(hash, password) || !active {
+		return 0, "", false
+	}
+	return id, name, true
+}
+
+func (s *Server) orgs(r *http.Request, tokenHash []byte) ([]orgJSON, error) {
+	rows, err := s.Pool.Query(r.Context(), `select org_id, org_name, role from security.session_orgs($1)`, tokenHash)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []orgJSON{}
+	for rows.Next() {
+		var o orgJSON
+		if err := rows.Scan(&o.ID, &o.Name, &o.Role); err != nil {
+			return nil, err
+		}
+		out = append(out, o)
+	}
+	return out, rows.Err()
+}
+
+func (s *Server) signOut(w http.ResponseWriter, r *http.Request) {
+	if !s.guard(w, r) {
+		return
+	}
+	c, err := r.Cookie(CookieName)
+	if err != nil || c.Value == "" {
+		writeErr(w, http.StatusUnauthorized, "no session")
+		return
+	}
+	if _, err := base64.RawURLEncoding.DecodeString(c.Value); err != nil {
+		writeErr(w, http.StatusUnauthorized, "no session")
+		return
+	}
+	sum := sha256.Sum256([]byte(c.Value))
+	var closed bool
+	if err := s.Pool.QueryRow(r.Context(), `select security.close_session($1)`, sum[:]).Scan(&closed); err != nil {
+		s.Log("signout_error", "close_session: "+err.Error())
+		writeErr(w, http.StatusInternalServerError, "could not sign out")
+		return
+	}
+	if !closed {
+		writeErr(w, http.StatusUnauthorized, "no session")
+		return
+	}
+	http.SetCookie(w, &http.Cookie{Name: CookieName, Value: "", Path: "/", MaxAge: -1, HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode})
+	w.WriteHeader(http.StatusNoContent)
+}

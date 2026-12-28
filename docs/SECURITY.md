@@ -84,7 +84,9 @@ The `Test…` tests are in [contracts/go](../contracts/go/) and are run with `./
 | Rules, rule state, incidents and notices: another company 0 rows on read and 0 on write; the API cannot insert state, incidents or notices; acknowledgement only records who and when | Tested | Permissions (H1-10) |
 | `gps rules` runs as `app_ingest`: it reads rules and telemetry and writes state, incidents and notices in one transaction per (rule, sensor), and cannot create or update rules | Tested | H1-11 |
 
-**The tests bite:** `mutants.sh` breaks 60 things on purpose and all 60 are detected.
+**Sign-in (H1-12):** passwords are Argon2id (19 MiB, 2 passes, 1 thread, random salt) via `golang.org/x/crypto`; the API reaches accounts and sessions only through four `security definer` functions granted to `app_api` (`login_account` by exact email, `open_session` for active members only, `session_orgs`, `close_session`), never by table grants; unknown email and wrong password answer the same body and do the same hashing work; cookies are `__Host-` with `HttpOnly`, `Secure`, `SameSite=Lax`, and the token is stored only as its SHA-256; `POST` and `DELETE` require `Origin` = `GPS_ORIGIN`; 5 failures in 15 minutes slow the account and 20 the IP (`Retry-After`); `gps user create` reads the password from stdin and never logs it.
+
+**The tests bite:** `mutants.sh` breaks 64 things on purpose and all 64 are detected.
 
 **What RLS does not cover:** a superuser, foreign key checks and any cache added in front. If there is ever a cache, its key carries organization, user and permission.
 

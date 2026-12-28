@@ -48,6 +48,10 @@ mut "detected later saved as a live notice" pg/rules.go "kind = contracts.LaterF
 mut "late incident saved with live origin" pg/rules.go "string(e.Origin)).Scan(&id)" "string(contracts.SeenLive)).Scan(&id)" ./cmd/gps TestRules
 mut "closed incident loses its end" pg/rules.go "!hasKind(kinds, contracts.Opened) && !hasKind(kinds, contracts.Closed)" "!hasKind(kinds, contracts.Opened)" ./cmd/gps TestRules
 mut "archive readings go live instead of replay" pg/rules.go "if !rd.sample.At.After(st.LastAt) || rd.received.Sub(rd.sample.At) > rulesLateArrival {" "if false {" ./cmd/gps TestRules
+mut "sign-in accepts any origin" api/api.go "if r.Header.Get(\"Origin\") != s.Origin {" "if r.Header.Get(\"Origin\") != s.Origin && false {" ./cmd/gps TestSession
+mut "sign-out leaves the session alive" api/api.go "select security.close_session(\$1)" "select false" ./cmd/gps TestSession
+mut "the session cookie is not HttpOnly" api/api.go "Name: CookieName, Value: raw, Path: \"/\", HttpOnly: true, Secure: true" "Name: CookieName, Value: raw, Path: \"/\", HttpOnly: false, Secure: true" ./cmd/gps TestSession
+mut "five failures do not slow the account" api/limit.go "if len(times) < limit {" "if true {" ./cmd/gps TestSession
 # Same with SQL. It goes last because it recreates the database used by the ones above.
 mutsql(){ rm -rf $M; cp -r "$A/sql" $M; python3 - "$M/migrations/$2" "$3" "$4" <<'PY'
 import sys; p,a,b=sys.argv[1:]; s=open(p).read(); assert a in s,a; open(p,'w').write(s.replace(a,b,1))
