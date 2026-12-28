@@ -47,7 +47,7 @@ A self-hosted server form exists: container starts `cuopt_grpc_server` plus a RE
 
 - The routing solver is a **time-limited heuristic**. `SolverSettings` in the v26.10.01 Python API exposes `set_time_limit`, verbose/error logging and result dumps — **there is no seed parameter**. The routing-features document warns that with a limit of X seconds the solver "continues to run for X seconds even when there is no improvement", so wall-clock is always consumed and results depend on time budget, hardware load and version.
 - Even the default limit is stated inconsistently between documents at the same tag (`10 + n/6` seconds in routing-features; `n/5` in the `set_time_limit` docstring). Version pinning includes pinning the docs.
-- LP/QP/MIP are adjacent products; MIP is explicitly **beta**, valued for feasible solutions quickly, not for proving optimality. It is irrelevant to the routing decision and must not be sold as an optimizer with guarantees.
+- LP/QP are mature adjacent solvers and MIP is explicitly **beta**, valued for feasible solutions quickly, not for proving optimality. None of them decides *today's* adoption question, but together they are the option value mapped in §3.5 and §7.2 — and neither MIP nor the routing heuristic may ever be sold as guaranteeing an optimum.
 - The cuOpt agent example (`cuopt-examples/cuopt-agent`) is a NeMo Agent Toolkit + LangChain application needing Docker, a GPU and an NVIDIA API key, built for a supply-chain LP scenario. Its own AGENTS.md makes ambiguity handling mandatory: clarify or solve every plausible interpretation, never pick silently.
 
 ### 3.4 System requirements vs. the development machine [D]
@@ -55,6 +55,37 @@ A self-hosted server form exists: container starts `cuopt_grpc_server` plus a RE
 Minimums at v26.10.01: Volta-or-newer GPU (compute capability ≥ 7.0), CUDA 12.0+ (driver ≥ 525.60.13) or CUDA 13 (driver ≥ 580.65.06), Python ≥ 3.11 and ≤ 3.14, **16+ GB RAM, 100+ GB free NVMe**, Linux x86_64/aarch64 (Windows only via WSL2).
 
 So an 8 GB-VRAM NVIDIA card is *probably* enough VRAM for small/medium routing instances — VRAM is not the binding constraint; RAM, disk, driver/CUDA/wheel matching and Fedora packaging are. None of this was run on the owner's machine (not tested here); claim only that the documented minima are met or not, machine by machine.
+
+### 3.5 Beyond routing: LP, QP, MIP and conic solvers [D]
+
+Routing is only one solver family in the same engine and APIs (C, Python, experimental Java, CLI, REST/gRPC server, and third-party modeling languages AMPL, GAMS, PuLP, Pyomo, JuMP and CVXPY). At `v26.10.01`:
+
+| Family | Maturity and how it solves | Why it exists in the catalog |
+|---|---|---|
+| **LP** | Mature. Three methods — PDLP (first-order primal-dual hybrid gradient, GPU sparse products), barrier (interior point via cuDSS), dual simplex (CPU, small/medium) — can run concurrently and the fastest result is returned. LP/QP examples expose dual values and reduced costs (marginal sensitivity), which is an *explanation* feature, not just a number | Large continuous allocations (inventory, capacity) and sensitivity analysis: which constraint drives the cost |
+| **QP** | Mature for quadratic objectives, with a caveat at this tag: barrier is currently the only method supporting quadratic objectives. Form `min xᵀQx + cᵀx` over linear constraints | Trade-offs cost vs risk/concentration (the supplier example minimizes `wᵀCw` subject to caps and a budget) |
+| **QCQP / SOCP** | **Beta.** Convex quadratic constraints and second/third-order cone forms are translated internally to cones; among modeling languages only CVXPY supports them at this tag | Research surface. No Nexara use is proposed on a beta path |
+| **MIP** | **Beta.** GPU primal heuristics (local search, feasibility pump/jump) find feasible solutions fast; CPU branch-and-bound improves the dual bound; proving optimality is still under development. The service adds incumbent and logging callbacks | Integer decisions: shifts, stock levels, facility choices — valuable *if* a discrete Nexara problem exists, never sellable as “proven optimal” |
+
+[Laboratory note, not a benchmark: no LP/QP/MIP instance was executed for this document — there is no GPU in the research sandbox. Everything in this subsection is documented behavior at the cited tag, to be measured by the §9 spike before any use.]
+
+### 3.6 Routing depth beyond basic VRP [D]
+
+For any future planner, the relevant surface at `v26.10.01` is deeper than “cost matrix + capacities”:
+
+- **Heterogeneous fleet:** one cost and one transit-time matrix (or waypoint graph) per vehicle type, distinct start and end locations, per-vehicle fixed costs, maximum cost/time limits, minimum-vehicle constraints, and dropping first/last depot trips when shifts start at home.
+- **Work rules:** vehicle time windows, uniform and non-uniform breaks, and distance-based breaks (hard cumulative maximum, soft target with an objective penalty) — the shape of driver-rest rules, in whatever units the caller supplies consistently.
+- **Demand flexibility:** several named capacity dimensions, order↔vehicle matching, pickup-and-delivery pairs on the same vehicle with precedence, and prizes that let the solver drop low-value stops instead of failing entirely.
+- **Search control:** the solver evolves a population of routes until the time limit and returns the best; `add_initial_solutions` accepts previous/uploaded routes as a warm start, and `BatchSolve` runs many independent instances in parallel in one call.
+- **Sparse road graphs:** `cuopt.distance_engine.WaypointMatrix` and cost/time waypoint graphs represent the network as a sparse graph instead of a dense `N×N` matrix (the intra-factory AMR example uses CSR waypoints). That removes one scaling wall — but building and validating that graph in Nexara is our work, fed by GraphHopper, not a free by-product.
+- **Re-routing helper:** `construct_rerouting_model` rebuilds a model from a time of day, finished/partially-finished orders and new orders — under strong assumptions (fleet unchanged, a vehicle en route finishes its current stop, pickup-and-delivery only, one capacity dimension). It is a concept for dynamic cold-chain re-planning (§7.2), not a general real-time optimizer; initial solutions are the more general mechanism.
+- **Statuses stay external:** `Assignment`, `SolutionStatus`, `ErrorStatus` and objective weights describe the result; they do not discharge Nexara's duty to validate it (§6).
+
+### 3.7 Server mode, EARLI and agent skills [D]
+
+- **Self-hosted server:** the container runs `cuopt_grpc_server` with a REST proxy; Python/C/CLI clients can forward LP/MIP/QP solves by setting `CUOPT_REMOTE_HOST/PORT` with no code change, and explicit gRPC clients submit/wait/cancel and stream logs and improving incumbents. For Nexara this matters architecturally — a Go `gps` binary could call a REST/gRPC adapter without embedding Python — but it creates a GPU service to operate and secure inside Algeria (the README requires building security layers around it), so it is a deployment decision, not a library import.
+- **EARLI / AI-accelerated routing:** an RL agent trained offline proposes a population of routes that initializes cuOpt's genetic search (vendor example: 100 customers, 1 s budget, trained on São Paulo, shown on Rio). Potential quality gain at short budgets; cost is training data, generalization evidence and model governance. Research track, not a product dependency.
+- **Agent skills and the agent example:** the repository ships skills for the cuOpt API entry point and gotchas, cuOpt internals development, autonomous MIP algorithm discovery, and multi-objective exploration; `cuopt-examples/cuopt-agent` is a NeMo Agent Toolkit + LangChain application for a supply-chain LP scenario (Docker, GPU, NVIDIA API key). The multi-objective skill adds no solver features — it orchestrates repeated solves into a Pareto frontier (payoff table, normalization, weighted-sum limits, ε-constraint sweeps) so a human chooses the trade-off instead of silently inheriting one weighting. Skills are development aids evaluated by NVIDIA on the unreleased 26.12 line; at any spike, re-read them at the pinned release tag.
 
 ## 4. The Google Colab CLI, verified
 
@@ -111,11 +142,30 @@ Honest limits: n=8 proves only that the *pattern* works today without GPU, accou
 
 **Answer to the owner's question:** no — installing this combination now would not make Nexara better software or measurably raise its quality; it would trade away determinism, gateability and hosting compliance for solver horsepower aimed at a scope that does not exist yet. The quality-raising move available today is the opposite order: keep the gate pure, and when/if planning enters scope, treat every solver as an untrusted adapter whose output a small, tested, stdlib validator must prove acceptable.
 
+### 7.2 Future Nexara services this could unlock — option register, not a roadmap
+
+If the owner ever expands Nexara beyond telemetry, cuOpt's families map to concrete future services. **None of these is approved scope.** Each row needs its own owner decision (a new P-question or decision), its own data model before any solver, and the §9 spike. “Horizon” is only the earliest phase where the underlying operations could exist.
+
+| Future service | cuOpt family | What must exist first | Horizon / trigger |
+|---|---|---|---|
+| **Installer and field-service scheduling** — plan days of sensor registration, installation, correction and repair visits, matching technician skills to jobs | Routing: vehicle (=technician) windows, service times, skill matching via order↔vehicle match, breaks | Jobs model (who, where, skill, due date), technician roster and availability; Nexara today has the *installer persona* but no jobs | Pilot-adjacent internal operations; trigger: field work becomes a manual bottleneck with sizes attached |
+| **Preventive maintenance and calibration scheduling** — decide *when* each asset is due (battery ageing, calibration dates, usage) and group visits efficiently | LP/MILP over a horizon + routing per day | Due-date/service history per sensor and asset (calibration records are already anticipated by DL-17); visit capacity | Pilot/Sellable; trigger: pharmacy-grade calibration duties at scale |
+| **Refrigerated delivery route planning** — the originally asked use: assign orders to compartment-compatible vehicles, honour windows and capacities, minimize cost | Routing: heterogeneous fleet, capacity dimensions, order↔vehicle match, prizes, pickup-and-delivery | Orders model, vehicle/compartment model, shifts, road matrices, dispatch flow — none exists today | Sellable; trigger: a paying customer names planning as a requirement (P-12) |
+| **Dynamic cold-chain re-planning** — on a temperature excursion, traffic or a breakdown, re-optimize the *remaining* stops and prioritize at-risk cargo, always behind human confirmation | Routing: initial solutions, re-routing model (with its §3.6 assumptions), prizes for at-risk loads; telemetry supplies state, never solver input directly | Live planning (§ above) plus order state, ETAs and safety rules; alerts stay rules-engine notices (DL-27) | Sellable; trigger: measured incident value, not enthusiasm |
+| **Multi-objective plan choice** — present cost vs vehicles vs lateness vs emissions/fairness as a frontier and let the fleet manager pick the point | Repeated solves (any family) orchestrated as payoff table + ε-constraint sweeps, per the multi-objective skill pattern | Agreed objectives in explicit units; a UI that shows trade-offs instead of one opaque answer | Cross-cutting, once any planner exists |
+| **Device/sensor inventory distribution** — how many units to pre-position per region/installer, safety stock and transfers between depots | LP/MILP in the “fleet sizing and transfers” pattern of the car-rental example | Stock locations, demand/lead-time assumptions; internal operations data | Scale-up operations; trigger: stock-outs or transfer costs become measurable |
+| **Batch planning as a platform service** — plan many organizations/depots in parallel | BatchSolve + self-hosted server with async jobs | Multi-tenant planning design under RLS/CC-4, quotas, GPU capacity inside Algeria (DL-16/DL-26) | Only if planning itself is sold to many customers |
+| **Coverage analysis** — where a depot/technician base should be to serve demand within time | MIP facility-location pattern (beta) / capacitated allocation examples | Candidate sites and demand points; explicit beta caveat in any answer given | Internal expansion decision, occasionally |
+
+Deliberately **not** turned into services: the telemetry core (ingestion ACK, decoder, RLS isolation, freshness and alert rules are deterministic and already the product's trust base); QP/QCQP/SOCP as customer-facing promises while beta/research; portfolio/diet-style examples, which prove generality but map to no Nexara problem; and any natural-language-to-model dispatch (§6, CC-4).
+
+Even before any row is approved, two development-only gains are real but small: NVIDIA's examples, gotchas and skills teach correct solver modeling for a future spike, and the multi-objective discipline (show the frontier, don't hide the weighting) is worth adopting as a Nexara design rule for *any* future planner, CPU or GPU. Neither justifies a dependency today.
+
 ## 8. Decision (DL-49, Recommended — pending owner confirmation)
 
 1. **No cuOpt and no Colab CLI in the product, the build or CI.** No dependency is added to `mise.toml`, `go.mod` or any PEP 723 script for this.
 2. **Colab (web or CLI) is a fictitious-data experimentation surface only** (DL-45 tier-2 pattern). No customer, position, order or credential data ever reaches it (DL-16).
-3. **When route planning is approved as scope (P-12),** the solver sits behind a port (`RoutePlanner`, in the style of `ports.go`), with the matrix builder fed by the self-hosted GraphHopper of DL-45, an independent validator in the core boundary, and a CPU solver (OR-Tools class) as the default candidate. cuOpt enters only as a spike candidate, and production only as the self-hosted server in Algeria.
+3. **When a decision service from §7.2 is approved as scope (P-12 for planning; a successor question per service),** the solver sits behind a port (`RoutePlanner`/solver port, in the style of `ports.go`), with the matrix builder fed by the self-hosted GraphHopper of DL-45, an independent validator in the core boundary, and a CPU solver (OR-Tools class) as the default candidate. cuOpt enters only as a spike candidate, and production only as the self-hosted server in Algeria. The §7.2 catalog is an option register: listing a service there approves nothing.
 4. **No natural-language agent in the trusted path.** An agent may draft models outside it under the mandatory-ambiguity rule; validation and dispatch stay deterministic and human-owned (CC-4).
 5. **Writing our own VRP solver stays discarded** — for the same reason Traccar stays out of the data path (CC-1): buy the commodity, own the contracts.
 
@@ -166,7 +216,10 @@ Telemetry (Teltonika/EYE) feeds *state* into this picture (vehicle position, com
 |---|---|---|
 | NVIDIA cuOpt | release `v26.10.01` (12-11-2026); `main` = 26.12 dev | github.com/NVIDIA/cuopt @ tag |
 | cuOpt wheels | `cuopt-cu12`/`cuopt-cu13` 26.10.1, Apache-2.0 | PyPI metadata |
-| cuOpt examples | `last_mile_delivery/cvrp_daily_deliveries.ipynb`, `colab_setup/`, `routing_optimization_over_server/` | github.com/NVIDIA/cuopt-examples |
+| cuOpt examples | `last_mile_delivery/cvrp_daily_deliveries.ipynb`, `colab_setup/`, `routing_optimization_over_server/`, `workforce_optimization/`, `car_rental_optimization/`, `supplier_selection/`, `intra-factory_transport/`, `AI-accelerated-routing/` (EARLI), `cuopt-agent/` | github.com/NVIDIA/cuopt-examples |
+| cuOpt docs (full surface) | `introduction.rst`, `convex-features.rst`, `milp-features.rst`, `routing-features.rst`, `cuopt-server/`, `cuopt-grpc/` at `v26.10.01`; `skills/` on `main` (26.12 dev — recheck at the release tag used) | github.com/NVIDIA/cuopt @ tag/main |
 | Google Colab CLI | `google-colab-cli` 0.8.1 (05-12-2026), created 17-04-2026 | github.com/googlecolab/google-colab-cli + PyPI |
 | OR-Tools (baseline) | 9.15.6755 (14-01-2026), Apache-2.0 | PyPI + `evidencias/2026-12-28/` |
+| Nexara base | `28ea771` (main) | this repository |
+ols (baseline) | 9.15.6755 (14-01-2026), Apache-2.0 | PyPI + `evidencias/2026-12-28/` |
 | Nexara base | `28ea771` (main) | this repository |
