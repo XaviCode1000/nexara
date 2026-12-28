@@ -157,7 +157,7 @@ The ACK erases the datum from the GPS. If the only disk breaks afterwards, that 
 - The second does not take over by itself: a person decides. Two active servers at once is worse than a few minutes of downtime, because the GPS keeps storing in the meantime.
 - The replica **does not replace the backup**: an accidental deletion is replicated too. Separate daily backup, and a restore rehearsed every month.
 
-**The IMEI is not a password.** It is printed on the label, and merely knowing it allows storing a false position [P]. **Still to be built** (H1-07): connection limit per IP and per IMEI, and a notice if the same IMEI appears in two places. The strong solution is TLS or a private carrier network [H].
+**The IMEI is not a password.** It is printed on the label, and merely knowing it allows storing a false position [P]. **Limits (H1-07):** 1,000 live connections total, 100 per IP by default (`GPS_MAX_PER_IP` raises the per-IP cap for carrier IPs), and at most 100 new unknown-IMEI rows per IP and hour. The strong solution is TLS or a private carrier network [H].
 
 ---
 
@@ -328,7 +328,7 @@ Reference case: [TanStack, 2026](https://tanstack.com/blog/npm-supply-chain-comp
 | On save | Format and `go vet` | 0.2 s |
 | Every change, **blocks** | Packages, hashes, core and texts | < 5 s |
 | | Acceptance with real PostgreSQL | 30–40 s |
-| Every night, notifies | `govulncheck`, OSV, 41 deliberate breakages, races | about 2 min |
+| Every night, notifies | `govulncheck`, OSV, 45 deliberate breakages, races | about 2 min |
 | Once a week | **A single** grouped update proposal | — |
 
 - **Urgent patch:** while there is a single person, the 7-day wait is not bypassed and `exceptions.txt` stays empty. An exception requires a second person's approval (P-9), re-evaluated before the pilot.

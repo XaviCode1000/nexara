@@ -57,6 +57,13 @@ func runGPS(t *testing.T, bin string, env []string, args ...string) (int, string
 // that never comes back fails the test instead of hanging the package.
 func startIngest(t *testing.T, bin string, env []string) (stop func()) {
 	t.Helper()
+	_, stop = startIngestAddr(t, bin, env)
+	return stop
+}
+
+// startIngestAddr is startIngest plus the address the server is listening on.
+func startIngestAddr(t *testing.T, bin string, env []string) (string, func()) {
+	t.Helper()
 	pr, pw, err := os.Pipe()
 	if err != nil {
 		t.Fatal(err)
@@ -89,7 +96,8 @@ func startIngest(t *testing.T, bin string, env []string) (stop func()) {
 			}
 			seen = append(seen, line)
 			if strings.Contains(line, "ingest listening on") {
-				return func() {
+				addr := strings.TrimSpace(strings.SplitN(line, "ingest listening on ", 2)[1])
+				stop := func() {
 					if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
 						t.Fatalf("signal ingest: %v", err)
 					}
@@ -105,6 +113,7 @@ func startIngest(t *testing.T, bin string, env []string) (stop func()) {
 						t.Error("ingest did not stop within the timeout after SIGTERM")
 					}
 				}
+				return addr, stop
 			}
 		case <-deadline:
 			_ = cmd.Process.Kill()

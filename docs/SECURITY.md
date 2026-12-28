@@ -7,7 +7,7 @@
 - **Pending:** does not exist yet. The task that builds it is listed.
 - **Requires:** a real GPS, a third party or a decision by you.
 
-**Conclusion:** the database is well defended and tested. TCP ingest, the API and operations **are not yet**. Nothing should be exposed to the internet before closing H1-07, H1-12 and H1-15.
+**Conclusion:** the database is well defended and tested. TCP ingest, the API and operations **are not yet**. Nothing should be exposed to the internet before closing H1-12 and H1-15.
 
 The `Test…` tests are in [contracts/go](../contracts/go/) and are run with `./test.sh`. "Permissions" is [test_permissions.py](../contracts/sql/test_permissions.py).
 
@@ -20,7 +20,7 @@ The `Test…` tests are in [contracts/go](../contracts/go/) and are run with `./
 | 1 | A customer tries to see another's data | Loss of trust | RLS in the database | **Tested** |
 | 2 | A mistake of ours in the API opens someone else's data | Same | The database decides, not the API | **Tested** in the database; H1-15 in the API |
 | 3 | **Someone who knows an IMEI sends false positions** | False history | Operator's private network or TLS | **Open.** Confirmed to work |
-| 4 | **Thousands of connections or invented IMEIs** | No service | Per-IP caps | **Open.** H1-07 |
+| 4 | **Thousands of connections or invented IMEIs** | No service | Total and per-IP cap, unknown-IMEI row cap | **Tested.** H1-07 |
 | 5 | Stolen session | Reading one company; **all** of them if it is support | Revocable, second factor for exporting | Partial. [Pending decision](QUESTIONS.md) |
 | 6 | Malicious npm/pnpm package | Control of the website or the computer | 7-day wait, no scripts | **Tested** |
 | 7 | The disk breaks | Data already deleted from the GPS | Second server and backups | **Pending**, pilot |
@@ -38,8 +38,8 @@ The `Test…` tests are in [contracts/go](../contracts/go/) and are run with `./
 | The decoder does not crash on garbage | Tested | `FuzzDecode`: 1.9 million inputs in 90 s, 0 crashes |
 | `0xFF` pings allowed and capped | Tested | `TestPingDoesNotBreakFrame` |
 | Absurd time → quarantine | Tested | `TestAbsurdDateDoesNotBlockQueue` |
-| Connection cap, total and per IP | **Pending** | H1-07. Today it accepts 5,000 silent connections from one IP |
-| Cap on unknown IMEIs | **Pending** | H1-07. Today 2,000 invented ones create 2,000 rows |
+| Connection cap, total and per IP | Tested | `TestLimits`: 1,000 total, 100 per IP by default; `GPS_MAX_PER_IP` configures the per-IP cap (carrier IP) |
+| Cap on unknown IMEIs | Tested | `TestLimits`: at most 100 new `security.unknown_imei` rows per IP and hour, with IMEI, IP, time and counter only |
 | Same IMEI in two places | **Pending** | H1-06; the alert, in the pilot |
 | Authenticate the GPS (private APN or TLS) | **Requires third party** | Operator. Encryption needs prior authorisation (tender, art. 10) |
 | The GPS waits for our ACK | **Requires hardware** | Parameter 1004 = 1 in every installation |
@@ -82,7 +82,7 @@ The `Test…` tests are in [contracts/go](../contracts/go/) and are run with `./
 | Isolation over HTTP | **Pending** | H1-15 |
 | A permission does not show measurements before its `valid_from`, by measurement time | **Pending** | H1-04 (DL-42). Today it does show them |
 
-**The tests bite:** `mutants.sh` breaks 41 things on purpose and all 41 are detected.
+**The tests bite:** `mutants.sh` breaks 45 things on purpose and all 45 are detected.
 
 **What RLS does not cover:** a superuser, foreign key checks and any cache added in front. If there is ever a cache, its key carries organization, user and permission.
 
@@ -145,7 +145,7 @@ Read in the official text on 24-12-2026. **This is not legal advice:** an Algeri
 
 ## 8. Before opening a port to the internet
 
-- [ ] H1-03, H1-04, H1-07, H1-12 and H1-15 closed
+- [ ] H1-03, H1-04, H1-12 and H1-15 closed
 - [ ] The database only listens locally or on the private network, with a password
 - [ ] `pg_hba.conf` uses `scram-sha-256` for every network connection, no `trust`
 - [ ] Backup and restore rehearsed

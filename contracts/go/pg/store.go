@@ -19,13 +19,45 @@ type Store struct{ Pool *pgxpool.Pool }
 
 func (s Store) Lookup(ctx context.Context, imei string) (id int64, err error) {
 	err = s.Pool.QueryRow(ctx, `select id from security.device where imei = $1`, imei).Scan(&id)
-	if !errors.Is(err, pgx.ErrNoRows) {
-		return id, err
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, contracts.ErrUnknownDevice
 	}
-	// Attempt only; no telemetry. If this fails the response does not change.
-	_, _ = s.Pool.Exec(ctx, `insert into security.unknown_imei (imei) values ($1)
-		on conflict (imei) do update set attempts = security.unknown_imei.attempts + 1, last_seen = now()`, imei)
-	return 0, contracts.ErrUnknownDevice
+	return id, err
+}
+
+const unknownImeiPerIPHour = 100
+
+// RecordUnknown stores one attempt for an unknown IMEI: IMEI, IP, time and
+// counter only. At most unknownImeiPerIPHour new rows are created per IP and
+// hour; repeating an IMEI still counts its attempts.
+func (s Store) RecordUnknown(ctx context.Context, imei, ip string, at time.Time) error {
+	at = at.UTC()
+	hour := at.Truncate(time.Hour)
+	tx, err := s.Pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, `select pg_advisory_xact_lock(hashtextextended($1, 0))`, "unknown_imei:"+ip+":"+hour.Format(time.RFC3339)); err != nil {
+		return err
+	}
+	updated, err := tx.Exec(ctx, `update security.unknown_imei set attempts = attempts + 1, last_seen = greatest(last_seen, $2) where imei = $1`, imei, at)
+	if err != nil {
+		return err
+	}
+	if updated.RowsAffected() == 0 {
+		var rows int
+		if err := tx.QueryRow(ctx, `select count(*) from security.unknown_imei where ip = $1::inet and first_seen >= $2 and first_seen < $3`, ip, hour, hour.Add(time.Hour)).Scan(&rows); err != nil {
+			return err
+		}
+		if rows < unknownImeiPerIPHour {
+			if _, err := tx.Exec(ctx, `insert into security.unknown_imei (imei, attempts, first_seen, last_seen, ip) values ($1, 1, $2, $2, $3::inet)
+				on conflict (imei) do update set attempts = security.unknown_imei.attempts + 1, last_seen = greatest(security.unknown_imei.last_seen, excluded.last_seen)`, imei, at, ip); err != nil {
+				return err
+			}
+		}
+	}
+	return tx.Commit(ctx)
 }
 
 // SavePacket returns nil only after COMMIT. Requires fsync and synchronous_commit enabled.

@@ -25,6 +25,42 @@ type clock struct{}
 
 func (clock) Now() time.Time { return time.Now().UTC() }
 
+type unknownRegistry struct {
+	called bool
+	gotErr error
+}
+
+func (unknownRegistry) Lookup(context.Context, string) (int64, error) {
+	return 0, ErrUnknownDevice
+}
+
+func (r *unknownRegistry) RecordUnknown(ctx context.Context, _, _ string, _ time.Time) error {
+	r.called = true
+	r.gotErr = ctx.Err()
+	return ctx.Err()
+}
+
+// H1-07: an unknown-IMEI attempt is still recorded when the caller context
+// was canceled before the handshake outcome (lookup timeout, drain window).
+func TestUnknownAttemptRecordedWithCanceledContext(t *testing.T) {
+	reg := &unknownRegistry{}
+	srv, peer := net.Pipe()
+	defer func() { _ = peer.Close() }()
+	go func() { _, _ = peer.Read(make([]byte, 4)) }()
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	ing := Ingest{Devices: reg, Raw: &rawStore{}, Clock: clock{}, SaveFor: time.Second}
+	if dev, ok := ing.lookupDevice(ctx, srv, "356307042449999"); ok || dev != 0 {
+		t.Fatalf("unknown device accepted: dev=%d ok=%v", dev, ok)
+	}
+	if !reg.called {
+		t.Fatal("unknown attempt was not recorded")
+	}
+	if reg.gotErr != nil {
+		t.Fatalf("record context was already canceled: %v", reg.gotErr)
+	}
+}
+
 // A GPS with «Network ping» sends 0xFF between frames. It is not a frame and must not cost the connection.
 func TestPingDoesNotBreakFrame(t *testing.T) {
 	for _, c := range []struct {

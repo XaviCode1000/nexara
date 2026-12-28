@@ -33,6 +33,12 @@ type DeviceRegistry interface {
 	Lookup(ctx context.Context, imei string) (deviceID int64, err error)
 }
 
+// UnknownImeiRecorder stores one attempt for an unknown IMEI: IMEI, IP, time
+// and counter only, never telemetry.
+type UnknownImeiRecorder interface {
+	RecordUnknown(ctx context.Context, imei, ip string, at time.Time) error
+}
+
 // ---------- Decoding ----------
 
 // Decoder is a pure function: same bytes, same result, no network, clock or database.

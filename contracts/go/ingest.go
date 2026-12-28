@@ -14,13 +14,14 @@ var ErrUnknownDevice = errors.New("unknown imei")
 const maxPings = 64 // between two frames
 
 type Ingest struct {
-	Devices  DeviceRegistry
-	Raw      RawStore
-	Clock    Clock
-	MaxFrame int           // memory limit per frame
-	SaveFor  time.Duration // time allowed to save before going silent and closing
+	Devices     DeviceRegistry
+	Raw         RawStore
+	Clock       Clock
+	MaxFrame    int           // memory limit per frame
+	SaveFor     time.Duration // time allowed to save before going silent and closing
 	Idle        time.Duration
-	ImeiTimeout time.Duration // handshake deadline; 0 falls back to Idle (production: 10s, DL-35)
+	ImeiTimeout time.Duration             // handshake deadline; 0 falls back to Idle (production: 10s, DL-35)
+	Limits      *ConnectionLimits         // accept-time connection caps; nil means no cap
 	OnEvent     func(kind, detail string) // metrics; never blocks
 }
 
@@ -91,6 +92,7 @@ func (s Ingest) lookupDevice(ctx context.Context, c net.Conn, imei string) (int6
 	stop()
 	if errors.Is(err, ErrUnknownDevice) {
 		s.event("unknown_imei", imei)
+		s.recordUnknown(ctx, c, imei)
 		_, _ = c.Write([]byte{0x00})
 		return 0, false
 	}
@@ -100,6 +102,20 @@ func (s Ingest) lookupDevice(ctx context.Context, c net.Conn, imei string) (int6
 	}
 	_, _ = c.Write([]byte{0x01})
 	return dev, true
+}
+
+// recordUnknown stores the attempt (IMEI, IP, time, counter; no telemetry)
+// when the registry supports it. A failure does not change the response. The
+// caller context may already be canceled (lookup timeout, drain window): the
+// attempt is still recorded, bounded by SaveFor.
+func (s Ingest) recordUnknown(ctx context.Context, c net.Conn, imei string) {
+	rec, ok := s.Devices.(UnknownImeiRecorder)
+	if !ok {
+		return
+	}
+	rctx, stop := context.WithTimeout(context.WithoutCancel(ctx), s.SaveFor)
+	defer stop()
+	_ = rec.RecordUnknown(rctx, imei, RemoteIP(c.RemoteAddr()), s.Clock.Now())
 }
 
 func (s Ingest) serveFrames(ctx context.Context, c net.Conn, dev int64, imei string) {
