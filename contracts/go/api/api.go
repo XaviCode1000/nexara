@@ -62,10 +62,24 @@ func (s *Server) guard(w http.ResponseWriter, r *http.Request) bool {
 	return true
 }
 
+// clientIP is the address to throttle: the TCP peer, or when that peer is a
+// local reverse proxy, the last address the proxy appended to X-Forwarded-For.
+// A direct client cannot choose its address.
 func clientIP(r *http.Request) string {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
-		return r.RemoteAddr
+		host = r.RemoteAddr
+	}
+	if ip := net.ParseIP(host); ip != nil && ip.IsLoopback() {
+		last := ""
+		for _, part := range strings.Split(r.Header.Get("X-Forwarded-For"), ",") {
+			if forwarded := net.ParseIP(strings.TrimSpace(part)); forwarded != nil {
+				last = forwarded.String()
+			}
+		}
+		if last != "" {
+			return last
+		}
 	}
 	return host
 }

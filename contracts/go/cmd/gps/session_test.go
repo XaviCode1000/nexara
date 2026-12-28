@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -118,7 +119,7 @@ func stopAPI(t *testing.T, p *apiProc) {
 }
 
 type apiCall struct {
-	method, path, body, origin, contentType, cookie string
+	method, path, body, origin, contentType, cookie, xff string
 }
 
 func callAPI(t *testing.T, p *apiProc, c apiCall) (*http.Response, string) {
@@ -151,6 +152,9 @@ func callAPI(t *testing.T, p *apiProc, c apiCall) (*http.Response, string) {
 	}
 	if c.cookie != "" {
 		req.Header.Set("Cookie", c.cookie)
+	}
+	if c.xff != "" {
+		req.Header.Set("X-Forwarded-For", c.xff)
 	}
 	client := &http.Client{Timeout: 10 * time.Second}
 	resp, err := client.Do(req)
@@ -296,6 +300,26 @@ func TestSession(t *testing.T) {
 		resp, _ = callAPI(t, p, apiCall{path: "/api/v1/session", body: signInBody("four@example.com", "wrong password!!")})
 		if resp.StatusCode != http.StatusTooManyRequests || resp.Header.Get("Retry-After") == "" {
 			t.Fatalf("per-IP limit: status = %d, Retry-After = %q, want 429", resp.StatusCode, resp.Header.Get("Retry-After"))
+		}
+		stopAPI(t, p)
+	})
+
+	t.Run("a local proxy's forwarded client address gets its own IP limit", func(t *testing.T) {
+		dsn := newSessionDB(t, bin, base)
+		p := startAPIProcess(t, bin, dsn)
+		for i := 0; i < 20; i++ {
+			resp, _ := callAPI(t, p, apiCall{path: "/api/v1/session", body: signInBody(fmt.Sprintf("user%d@example.com", i%4), "wrong password!!"), xff: "203.0.113.7"})
+			if resp.StatusCode != http.StatusUnauthorized {
+				t.Fatalf("attempt %d from the proxy client: status = %d, want 401", i+1, resp.StatusCode)
+			}
+		}
+		resp, _ := callAPI(t, p, apiCall{path: "/api/v1/session", body: signInBody("other@example.com", "wrong password!!"), xff: "203.0.113.7"})
+		if resp.StatusCode != http.StatusTooManyRequests {
+			t.Fatalf("the proxy client was not limited: status = %d, want 429", resp.StatusCode)
+		}
+		resp, _ = callAPI(t, p, apiCall{path: "/api/v1/session", body: signInBody("other@example.com", "wrong password!!"), xff: "203.0.113.99"})
+		if resp.StatusCode != http.StatusUnauthorized {
+			t.Fatalf("another client behind the same proxy was blocked: status = %d, want 401", resp.StatusCode)
 		}
 		stopAPI(t, p)
 	})
