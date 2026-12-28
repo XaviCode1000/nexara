@@ -32,6 +32,7 @@
 | **P-9** | Who maintains this if you cannot? | A second person with access and the manual. The tender requires 24/7 service (annex D, art. 21.3) |
 | **P-10** | How long is data kept for those who do not pay? | 60 days and notice. Today: no limit |
 | **P-11** | Does a distributor see its customers without their permission? | No: each customer authorises it. Needed before turning on the hierarchy |
+| **P-12** | **Route planning — orders, stops, optimized routes — in scope at all?** ([CUOPT_COLAB.md](CUOPT_COLAB.md), DL-49) | **Not now.** Telemetry sells first; if planning enters scope, spike CPU vs GPU solvers on fictitious data behind a port, outside the gate | Today there is no orders model to optimize, and Colab can never hold customer data (DL-16) |
 
 ---
 

@@ -288,4 +288,4 @@ Non-blocking advisory findings from native review `review-d2910b43c58917b2` (app
 8. Second server, daily backup, rehearsed restore and external monitoring.
 
 **Sellable**
-Trips, geofences (evaluated outside SQL), PDF and Excel reports, export for ARPCE, pharmacy profile and calibrations.
+Trips, geofences (evaluated outside SQL), PDF and Excel reports, export for ARPCE, pharmacy profile and calibrations. Route-planning solver spike (CPU baseline vs NVIDIA cuOpt on fictitious instances, outside the CI gate per DL-45) only after P-12 approves the scope; any production solver self-hosted in Algeria behind a port (DL-49, [CUOPT_COLAB.md](CUOPT_COLAB.md)).

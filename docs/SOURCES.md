@@ -77,6 +77,18 @@ Researched 2026-12-27; full comparison (35 rows: protocol, realism, license, mat
 | [dnoe/gpslint](https://github.com/dnoe/gpslint) `v0.3.9` (MIT, 0-dependency Go CLI) | Phase 4 capture QA (R13): per-packet frame/CRC-16/IBM/IMEI-Luhn checks and CRC-preserving redaction before any capture reaches `evidencias/`. Pinned release binary, SHA-256 verified against the same-release `checksums.txt` by `tools/devsim/setup.sh` (transport integrity, not provenance). Single maintainer, young project: a development aid only (DL-45), never a merge gate |
 | Eclipse SUMO `1.29.0` via [PyPI `eclipse-sumo==1.29.0.1`](https://pypi.org/project/eclipse-sumo/) (EPL-2.0) | Phase 4 optional traffic scenarios (R06): offline deterministic simulation exported as FCD and converted to Codec 8E by `tools/devsim/fcd_to_codec8e.py`. Installed by `tools/devsim/setup-sumo.sh` into the git-ignored devsim venv |
 
+## Route optimization — cuOpt, Colab CLI and CPU baseline (2026-12-28)
+
+Researched 2026-12-28; full analysis and decision in [CUOPT_COLAB.md](CUOPT_COLAB.md) (DL-49). Versions move fast (cuOpt `main` is the unreleased 26.12; the Colab CLI is 0.x): re-check the exact tag and release date before any spike.
+
+| Source | Used for |
+|---|---|
+| [NVIDIA cuOpt `v26.10.01`](https://github.com/NVIDIA/cuopt/tree/v26.10.01) (Apache-2.0, latest stable release 12-11-2026; `main` is 26.12 dev): README, `docs/cuopt/source/system-requirements.rst`, `routing-features.rst`, `python/cuopt/cuopt/routing/vehicle_routing.py` and `validation.py` at the tag | Routing API surface (capacity dimensions, breaks, order–vehicle matching), system minima (16 GB RAM, 100 GB disk, Volta+), time-limited heuristic with no seed in Python `SolverSettings`, install channels, self-hosted server form |
+| [PyPI `cuopt-cu12` / `cuopt-cu13` 26.10.1](https://pypi.org/project/cuopt-cu13/) (12-11-2026) | The wheels are the `cu12`/`cu13` pair — there is no `cuopt` project on PyPI (404). License expression Apache-2.0; RAPIDS closure pinned `26.10.*` |
+| [cuopt-examples: `last_mile_delivery/cvrp_daily_deliveries.ipynb`](https://github.com/NVIDIA/cuopt-examples/blob/main/last_mile_delivery/cvrp_daily_deliveries.ipynb) + `colab_setup/` + `routing_optimization_over_server/` (Apache-2.0) | Instance reused by the CPU baseline (8 locations, demands `[0,4,4,2,2,1,2,1]`, capacities `[8,8,4]`); Colab install cell (choose `cu12`/`cu13` by CUDA version, uninstall conflicting cuda packages); self-hosted server notebooks |
+| [google-colab-cli](https://github.com/googlecolab/google-colab-cli) README + `docs/05_run_command.md` (Apache-2.0); [PyPI `google-colab-cli` 0.8.1](https://pypi.org/project/google-colab-cli/) (05-12-2026, `requires-python >=3.12`) | Official CLI, repository created 2026-04-17. `colab run` fresh-VM lifecycle and teardown, 30 s idle timeout by default, OAuth2/ADC authentication, compute-unit entitlements; breaking timeout changes recorded in its own design-doc logs, Sep–Dec 2026 |
+| [OR-Tools 9.15.6755 on PyPI](https://pypi.org/project/ortools/) (14-01-2026, Apache-2.0) + [baseline evidence](../evidencias/2026-12-28/cpu_vrp_baseline.log) | CPU adapter candidate: matched brute-force optima (26.2 plain CVRP; 28.9 compatibility variant) in both runs on 2 CPU cores with no GPU, installed ephemerally via `uv` with an exact pin |
+
 ## Not found or not opened
 
 | What | Effect |
