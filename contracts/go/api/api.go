@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -44,6 +45,7 @@ func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /api/v1/session", s.signIn)
 	mux.HandleFunc("DELETE /api/v1/session", s.signOut)
+	mux.HandleFunc("GET /api/v1/assets", s.assets)
 	return mux
 }
 
@@ -87,6 +89,7 @@ func clientIP(r *http.Request) string {
 type signInBody struct {
 	Email    string `json:"email"`
 	Password string `json:"password"`
+	OrgID    *int64 `json:"org_id"`
 }
 
 type signInResponse struct {
@@ -104,24 +107,24 @@ type orgJSON struct {
 	Role string `json:"role"`
 }
 
-func parseSignIn(w http.ResponseWriter, r *http.Request) (email, password string, ok bool) {
+func parseSignIn(w http.ResponseWriter, r *http.Request) (email, password string, orgID *int64, ok bool) {
 	if ct, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || ct != "application/json" {
 		writeErr(w, http.StatusUnsupportedMediaType, "json required")
-		return "", "", false
+		return "", "", nil, false
 	}
 	var body signInBody
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body); err != nil {
 		writeErr(w, http.StatusBadRequest, "invalid body")
-		return "", "", false
+		return "", "", nil, false
 	}
-	return strings.ToLower(strings.TrimSpace(body.Email)), body.Password, true
+	return strings.ToLower(strings.TrimSpace(body.Email)), body.Password, body.OrgID, true
 }
 
 func (s *Server) signIn(w http.ResponseWriter, r *http.Request) {
 	if !s.guard(w, r) {
 		return
 	}
-	email, password, ok := parseSignIn(w, r)
+	email, password, orgID, ok := parseSignIn(w, r)
 	if !ok {
 		return
 	}
@@ -153,8 +156,17 @@ func (s *Server) signIn(w http.ResponseWriter, r *http.Request) {
 	if device == "" {
 		device = "unknown"
 	}
-	if _, err := s.Pool.Exec(r.Context(), `select security.open_session($1, $2, $3)`, userID, sum[:], device); err != nil {
+	var orgArg any
+	if orgID != nil {
+		orgArg = *orgID
+	}
+	if _, err := s.Pool.Exec(r.Context(), `select security.open_session($1, $2, $3, $4::bigint)`, userID, sum[:], device, orgArg); err != nil {
 		s.Log("signin_error", err.Error())
+		var pe *pgconn.PgError
+		if errors.As(err, &pe) && pe.Code == "42501" {
+			writeErr(w, http.StatusForbidden, "organization not allowed")
+			return
+		}
 		writeErr(w, http.StatusInternalServerError, "could not sign in")
 		return
 	}

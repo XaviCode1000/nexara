@@ -14,8 +14,8 @@ import (
 // later migration is marked incompatible. Bump both constants when a new
 // migration is added to sql/migrations.
 const (
-	minSchemaVersion   = 6
-	knownSchemaVersion = 6
+	minSchemaVersion   = 7
+	knownSchemaVersion = 7
 )
 
 // checkStartupSchema runs the DL-41 schema check for commands that use the database.

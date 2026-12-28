@@ -52,6 +52,10 @@ mut "sign-in accepts any origin" api/api.go "if r.Header.Get(\"Origin\") != s.Or
 mut "sign-out leaves the session alive" api/api.go "select security.close_session(\$1)" "select false" ./cmd/gps TestSession
 mut "the session cookie is not HttpOnly" api/api.go "Name: CookieName, Value: raw, Path: \"/\", HttpOnly: true, Secure: true" "Name: CookieName, Value: raw, Path: \"/\", HttpOnly: false, Secure: true" ./cmd/gps TestSession
 mut "five failures do not slow the account" api/limit.go "if len(times) < limit {" "if true {" ./cmd/gps TestSession
+mut "org_id accepted from the client" api/assets.go "if offending {" "if false && offending {" ./cmd/gps TestAssets
+mut "position always hidden" api/assets.go "if !e.canSeePos {" "if true {" ./cmd/gps TestAssets
+mut "cursor does not continue the request" api/assets.go "if cursor != \"\" {" "if false {" ./cmd/gps TestAssets
+mut "sensor error loses its cause" api/assets.go "if quality != string(contracts.Valid) {" "if false {" ./cmd/gps TestAssets
 # Same with SQL. It goes last because it recreates the database used by the ones above.
 mutsql(){ rm -rf $M; cp -r "$A/sql" $M; python3 - "$M/migrations/$2" "$3" "$4" <<'PY'
 import sys; p,a,b=sys.argv[1:]; s=open(p).read(); assert a in s,a; open(p,'w').write(s.replace(a,b,1))
