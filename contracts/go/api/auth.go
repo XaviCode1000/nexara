@@ -57,6 +57,9 @@ func VerifyPassword(encoded, password string) bool {
 		case "t":
 			passes = n
 		case "p":
+			if n > 255 {
+				return false
+			}
 			threads = uint8(n)
 		}
 	}
