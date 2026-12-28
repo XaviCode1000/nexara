@@ -324,6 +324,40 @@ func TestSession(t *testing.T) {
 		}
 	})
 
+	t.Run("concurrent attempts cannot exceed the account limit", func(t *testing.T) {
+		dsn := newSessionDB(t, bin, base)
+		createSessionUser(t, bin, dsn, "ana@example.com", "Clinica", "operator", sessionPassword)
+		p := startAPIProcess(t, bin, dsn)
+		codes := make(chan int, 12)
+		for i := 0; i < 12; i++ {
+			go func() {
+				req, _ := http.NewRequest(http.MethodPost, p.addr+"/api/v1/session", strings.NewReader(signInBody("ana@example.com", "wrong password!!")))
+				req.Header.Set("Origin", sessionOrigin)
+				req.Header.Set("Content-Type", "application/json")
+				if resp, err := http.DefaultClient.Do(req); err == nil {
+					_ = resp.Body.Close()
+					codes <- resp.StatusCode
+				} else {
+					codes <- 0
+				}
+			}()
+		}
+		unauthorized := 0
+		for i := 0; i < 12; i++ {
+			switch code := <-codes; code {
+			case http.StatusUnauthorized:
+				unauthorized++
+			case http.StatusTooManyRequests:
+			default:
+				t.Fatalf("unexpected status %d", code)
+			}
+		}
+		stopAPI(t, p)
+		if unauthorized > 5 {
+			t.Fatalf("12 concurrent attempts checked %d passwords, want at most 5", unauthorized)
+		}
+	})
+
 	t.Run("the user command refuses weak passwords", func(t *testing.T) {
 		dsn := newSessionDB(t, bin, base)
 		cmd := exec.Command(bin, "user", "create", "--email", "x@example.com", "--org", "Clinica", "--role", "reader")

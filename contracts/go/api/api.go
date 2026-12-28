@@ -90,37 +90,44 @@ type orgJSON struct {
 	Role string `json:"role"`
 }
 
-func (s *Server) signIn(w http.ResponseWriter, r *http.Request) {
-	if !s.guard(w, r) {
-		return
-	}
+func parseSignIn(w http.ResponseWriter, r *http.Request) (email, password string, ok bool) {
 	if ct, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || ct != "application/json" {
 		writeErr(w, http.StatusUnsupportedMediaType, "json required")
-		return
+		return "", "", false
 	}
 	var body signInBody
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body); err != nil {
 		writeErr(w, http.StatusBadRequest, "invalid body")
+		return "", "", false
+	}
+	return strings.ToLower(strings.TrimSpace(body.Email)), body.Password, true
+}
+
+func (s *Server) signIn(w http.ResponseWriter, r *http.Request) {
+	if !s.guard(w, r) {
 		return
 	}
-	email := strings.ToLower(strings.TrimSpace(body.Email))
-	ip := clientIP(r)
-	if blocked, wait := s.Limiter.Blocked(email, ip); blocked {
-		secs := int(math.Ceil(wait.Seconds()))
-		if secs < 1 {
-			secs = 1
-		}
-		w.Header().Set("Retry-After", strconv.Itoa(secs))
-		writeErr(w, http.StatusTooManyRequests, "too many attempts")
-		return
-	}
-	userID, name, ok := s.checkPassword(r, email, body.Password)
+	email, password, ok := parseSignIn(w, r)
 	if !ok {
-		s.Limiter.Fail(email, ip)
+		return
+	}
+	ip := clientIP(r)
+	if allowed, wait := s.Limiter.TryFail(email, ip); !allowed {
+		tooMany(w, wait)
+		return
+	}
+	userID, name, ok, err := s.checkPassword(r, email, password)
+	if err != nil {
+		s.Limiter.Abort(email, ip)
+		s.Log("signin_error", "login_account: "+err.Error())
+		writeErr(w, http.StatusServiceUnavailable, "could not sign in")
+		return
+	}
+	if !ok {
 		writeErr(w, http.StatusUnauthorized, "invalid credentials")
 		return
 	}
-	s.Limiter.Reset(email)
+	s.Limiter.Succeed(email, ip)
 	token := make([]byte, 32)
 	if _, err := rand.Read(token); err != nil {
 		writeErr(w, http.StatusInternalServerError, "could not sign in")
@@ -133,13 +140,13 @@ func (s *Server) signIn(w http.ResponseWriter, r *http.Request) {
 		device = "unknown"
 	}
 	if _, err := s.Pool.Exec(r.Context(), `select security.open_session($1, $2, $3)`, userID, sum[:], device); err != nil {
-		s.Log("signin_error", "open_session: "+err.Error())
+		s.Log("signin_error", err.Error())
 		writeErr(w, http.StatusInternalServerError, "could not sign in")
 		return
 	}
 	orgs, err := s.orgs(r, sum[:])
 	if err != nil {
-		s.Log("signin_error", "session_orgs: "+err.Error())
+		s.Log("signin_error", err.Error())
 		writeErr(w, http.StatusInternalServerError, "could not sign in")
 		return
 	}
@@ -151,24 +158,33 @@ func (s *Server) signIn(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(out)
 }
 
+func tooMany(w http.ResponseWriter, wait time.Duration) {
+	secs := int(math.Ceil(wait.Seconds()))
+	if secs < 1 {
+		secs = 1
+	}
+	w.Header().Set("Retry-After", strconv.Itoa(secs))
+	writeErr(w, http.StatusTooManyRequests, "too many attempts")
+}
+
 // checkPassword verifies the password doing the same Argon2id work whether the
 // account exists or not, so the answer time does not reveal valid emails.
-func (s *Server) checkPassword(r *http.Request, email, password string) (id int64, name string, ok bool) {
+func (s *Server) checkPassword(r *http.Request, email, password string) (id int64, name string, ok bool, err error) {
 	var active bool
 	var hash string
-	err := s.Pool.QueryRow(r.Context(), `select user_id, name, active, pass_hash from security.login_account($1)`, email).
+	err = s.Pool.QueryRow(r.Context(), `select user_id, name, active, pass_hash from security.login_account($1)`, email).
 		Scan(&id, &name, &active, &hash)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return 0, "", false, err
+	}
 	if err != nil || hash == "" {
-		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-			s.Log("signin_error", "login_account: "+err.Error())
-		}
 		VerifyPassword(dummyHash, password)
-		return 0, "", false
+		return 0, "", false, nil
 	}
 	if !VerifyPassword(hash, password) || !active {
-		return 0, "", false
+		return 0, "", false, nil
 	}
-	return id, name, true
+	return id, name, true, nil
 }
 
 func (s *Server) orgs(r *http.Request, tokenHash []byte) ([]orgJSON, error) {

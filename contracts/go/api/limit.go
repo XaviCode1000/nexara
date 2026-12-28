@@ -5,81 +5,97 @@ import (
 	"time"
 )
 
-// Throttling of sign-in failures (H1-12): 5 failures in 15 minutes slow further
-// attempts down for that account, and 20 failures in 15 minutes from one IP slow
-// the IP down across accounts. State is per process and uses the injected clock.
+// Sign-in throttling (H1-12): TryFail reserves the failure before hashing so
+// concurrent requests cannot slip under the account and IP limits.
 const (
 	failWindow   = 15 * time.Minute
 	accountLimit = 5
 	ipLimit      = 20
+	maxTracked   = 10000
 )
 
 // Limiter keeps the recent sign-in failures of accounts and IPs.
 type Limiter struct {
 	mu        sync.Mutex
 	now       func() time.Time
+	swept     time.Time
 	byAccount map[string][]time.Time
 	byIP      map[string][]time.Time
 }
 
 func NewLimiter(now func() time.Time) *Limiter {
-	return &Limiter{now: now, byAccount: map[string][]time.Time{}, byIP: map[string][]time.Time{}}
+	return &Limiter{now: now, byAccount: map[string][]time.Time{}, byIP: map[string][]time.Time{}, swept: now()}
 }
 
-func prune(times []time.Time, cutoff time.Time) []time.Time {
+func trim(m map[string][]time.Time, key string, now time.Time) []time.Time {
+	times := m[key]
 	i := 0
-	for i < len(times) && !times[i].After(cutoff) {
+	for i < len(times) && !times[i].After(now.Add(-failWindow)) {
 		i++
 	}
-	return times[i:]
+	if times = times[i:]; len(times) == 0 {
+		delete(m, key)
+	} else {
+		m[key] = times
+	}
+	return times
 }
 
-func blocked(times []time.Time, cutoff time.Time, limit int, now time.Time) (bool, time.Duration) {
-	times = prune(times, cutoff)
+func blocked(times []time.Time, limit int, now time.Time) (bool, time.Duration) {
 	if len(times) < limit {
 		return false, 0
 	}
 	return true, times[len(times)-limit].Add(failWindow).Sub(now)
 }
 
-// Blocked reports whether the account or the IP must wait, and for how long.
-func (l *Limiter) Blocked(account, ip string) (bool, time.Duration) {
+func (l *Limiter) TryFail(account, ip string) (bool, time.Duration) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	now := l.now()
-	cutoff := now.Add(-failWindow)
-	a := prune(l.byAccount[account], cutoff)
-	l.byAccount[account] = a
-	i := prune(l.byIP[ip], cutoff)
-	l.byIP[ip] = i
-	waitAccount, waitIP := time.Duration(0), time.Duration(0)
-	badAccount, _ := blocked(a, cutoff, accountLimit, now)
-	if badAccount {
-		waitAccount = a[len(a)-accountLimit].Add(failWindow).Sub(now)
+	if now.Sub(l.swept) >= time.Minute {
+		l.swept = now
+		for key := range l.byAccount {
+			trim(l.byAccount, key, now)
+		}
+		for key := range l.byIP {
+			trim(l.byIP, key, now)
+		}
 	}
-	badIP, _ := blocked(i, cutoff, ipLimit, now)
-	if badIP {
-		waitIP = i[len(i)-ipLimit].Add(failWindow).Sub(now)
+	a := trim(l.byAccount, account, now)
+	if bad, wait := blocked(a, accountLimit, now); bad {
+		return false, wait
 	}
-	if waitIP > waitAccount {
-		waitAccount = waitIP
+	i := trim(l.byIP, ip, now)
+	if bad, wait := blocked(i, ipLimit, now); bad {
+		return false, wait
 	}
-	return badAccount || badIP, waitAccount
+	if _, seen := l.byAccount[account]; !seen && len(l.byAccount) >= maxTracked {
+		return false, failWindow
+	}
+	if _, seen := l.byIP[ip]; !seen && len(l.byIP) >= maxTracked {
+		return false, failWindow
+	}
+	l.byAccount[account] = append(a, now)
+	l.byIP[ip] = append(i, now)
+	return true, 0
 }
-
-// Fail records one failed sign-in for the account and the IP.
-func (l *Limiter) Fail(account, ip string) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	now := l.now()
-	cutoff := now.Add(-failWindow)
-	l.byAccount[account] = append(prune(l.byAccount[account], cutoff), now)
-	l.byIP[ip] = append(prune(l.byIP[ip], cutoff), now)
+func dropNewest(m map[string][]time.Time, key string) {
+	if times := m[key]; len(times) > 1 {
+		m[key] = times[:len(times)-1]
+	} else {
+		delete(m, key)
+	}
 }
-
-// Reset forgets an account's failures after a successful sign-in.
-func (l *Limiter) Reset(account string) {
+func (l *Limiter) Succeed(account, ip string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	delete(l.byAccount, account)
+	dropNewest(l.byIP, ip)
+}
+
+func (l *Limiter) Abort(account, ip string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	dropNewest(l.byAccount, account)
+	dropNewest(l.byIP, ip)
 }
