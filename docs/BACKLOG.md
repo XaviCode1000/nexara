@@ -141,6 +141,8 @@ cd go && go test -run TestLimits ./cmd/gps
 cd go && go test -run TestTasks ./cmd/gps
 ```
 
+**Implemented** (2026-12-28): migration `0003_tasks.sql` creates the login role `app_tasks` (CONNECT on the project database, USAGE on `security`, EXECUTE on `security.ensure_partitions` and `security.retire_raw` only, both made `security definer` owned by `app_owner`), and grants SELECT on `schema_migration` to the four application roles so every command can run the DL-41 startup check. `gps tasks` runs one pass at startup and every 24 h: alarms with `event kind=tasks_short_partitions` when fewer than 40 days of partitions remain, runs `ensure_partitions`, then `retire_raw` and logs `event kind=tasks_retire_blocked` for every expired month that still has pending or errored packets. Tests: `TestTasks` (real binary and scratch databases: `app_tasks` denied on telemetry, sessions, assets and the log; two runs change nothing; short horizon alarm; blocked and retired months; clock 40 days ahead with ingestion still saving and ACKed), `test_permissions.py` `app_tasks` checks, 5 new breakages (50 total). Schema version 3/3.
+
 ### H1-09 · `gps decode`
 **Do:** the loop that calls `Store.ProcessNext`.
 **Acceptance**

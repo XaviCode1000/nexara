@@ -109,8 +109,8 @@ check("write reads no telemetry", visible("A", action="write") == set() and visi
 check("write sees the assets of its own organization only", visible("A", "asset", action="write") == {O["A"]})
 check("write records I'm on it in its own organization", fails("update asset set name=%s where id=%s", ("act-A", assets["A"]), as_user="A", action="write")[0] == 1)
 su.execute("do $$ begin if not exists (select 1 from pg_roles where rolname = 'probe_app') then create role probe_app login; end if; end $$")
-check("only the application roles connect to the project database", not su.execute("select has_database_privilege('probe_app', current_database(), 'CONNECT')").fetchone()[0] and su.execute("select has_database_privilege('app_api', current_database(), 'CONNECT')").fetchone()[0])
-check("the maintenance database refuses the application roles", all("permission denied" in connect_error(u) for u in ("app_api", "app_ingest", "app_audit")))
+check("only the application roles connect to the project database", not su.execute("select has_database_privilege('probe_app', current_database(), 'CONNECT')").fetchone()[0] and su.execute("select has_database_privilege('app_api', current_database(), 'CONNECT')").fetchone()[0] and su.execute("select has_database_privilege('app_tasks', current_database(), 'CONNECT')").fetchone()[0])
+check("the maintenance database refuses the application roles", all("permission denied" in connect_error(u) for u in ("app_api", "app_ingest", "app_audit", "app_tasks")))
 
 print("\n# Session: 30 days without use, 90 days from sign-in, second factor for support, administration and export")
 H = "where token_hash = sha256(%s)"
@@ -206,6 +206,17 @@ su.execute("set role app_owner; create function security.new_function() returns 
 check("a new function is not open to the API by default", "permission denied" in str(fails("select security.new_function()")[1])); su.execute("drop function security.new_function()")
 ing = psycopg.connect(db.replace("user=postgres", "user=app_ingest"))
 check("ingestion does not read sessions, users, permissions or the access log, and does not delete telemetry", all("permission denied" in str(fails(q, conn=ing)[1]) for q in ("select * from security.session", "select * from security.app_user", "select * from asset_permission", "select * from security.access_log", "delete from reading", "delete from security.raw_packet", "select * from reading_2026_12")))
+tsk = psycopg.connect(db.replace("user=postgres", "user=app_tasks"))
+check("app_tasks cannot read telemetry, sessions or the log", all("permission denied" in str(fails(q, conn=tsk)[1]) or "must be owner" in str(fails(q, conn=tsk)[1]) for q in ("select * from security.session", "select * from security.app_user", "select * from security.access_log", "select * from security.raw_packet", "select * from security.record", "select * from public.position", "select * from public.reading", "delete from security.raw_packet")))
+def tsk_one(q):
+    try:
+        return tsk.execute(q).fetchone()[0], ""
+    except psycopg.Error as e:
+        return None, str(e).splitlines()[0]
+created, e1 = tsk_one("select security.ensure_partitions('2030-01-15')")
+retired, e2 = tsk_one("select count(*) from security.retire_raw('2030-01-15')")
+check("app_tasks creates partitions and retires raw data", bool(created) and created > 0 and retired is not None, e1 + e2)
+tsk.rollback()
 
 print("\n# Partitions: without them there is no ACK")
 with psycopg.connect(db) as c:

@@ -96,7 +96,7 @@ func TestStartupRequiresMinimumSchemaVersion(t *testing.T) {
 	if code != 1 {
 		t.Fatalf("ingest on an empty schema: exit = %d, want 1; output: %s", code, out)
 	}
-	if !strings.Contains(out, "older than the required minimum 2") || !strings.Contains(out, "run gps migrate") {
+	if !strings.Contains(out, "older than the required minimum 3") || !strings.Contains(out, "run gps migrate") {
 		t.Errorf("output does not name the required minimum schema version: %s", out)
 	}
 	// A database whose version table exists but has no applied migrations is refused too.
@@ -110,12 +110,12 @@ func TestStartupRequiresMinimumSchemaVersion(t *testing.T) {
 	if code != 1 {
 		t.Fatalf("ingest on version 0: exit = %d, want 1; output: %s", code, out)
 	}
-	if !strings.Contains(out, "older than the required minimum 2") {
+	if !strings.Contains(out, "older than the required minimum 3") {
 		t.Errorf("output does not name the required minimum on version 0: %s", out)
 	}
 	// A database with the required migration starts: ingest passes the schema
 	// check, listens, and stops cleanly on SIGTERM (H1-06).
-	work := migrationsFixture(t, map[string]string{"0001_ok.sql": "create table one (id int);\n", "0002_ok.sql": "create table two (id int);\n"})
+	work := migrationsFixture(t, map[string]string{"0001_ok.sql": "create table one (id int);\n", "0002_ok.sql": "create table two (id int);\n", "0003_ok.sql": "create table three (id int);\n"})
 	if code, out := runMigrate(t, bin, work, dsn); code != 0 {
 		t.Fatalf("migrate: exit = %d, output: %s", code, out)
 	}
@@ -134,7 +134,8 @@ func TestStartupToleratesLaterCompatibleMigration(t *testing.T) {
 	work := migrationsFixture(t, map[string]string{
 		"0001_one.sql":   "create table one (id int);\n",
 		"0002_two.sql":   "create table two (id int);\n",
-		"0003_later.sql": "-- compatibility: compatible\ncreate table three (id int);\n",
+		"0003_three.sql": "create table three (id int);\n",
+		"0004_later.sql": "-- compatibility: compatible\ncreate table four (id int);\n",
 	})
 	if code, out := runMigrate(t, bin, work, dsn); code != 0 {
 		t.Fatalf("migrate: exit = %d, output: %s", code, out)
@@ -156,7 +157,8 @@ func TestStartupRefusesLaterIncompatibleMigration(t *testing.T) {
 	work := migrationsFixture(t, map[string]string{
 		"0001_one.sql":      "create table one (id int);\n",
 		"0002_two.sql":      "create table two (id int);\n",
-		"0003_contract.sql": "-- compatibility: incompatible\ncreate table three (id int);\n",
+		"0003_three.sql":    "create table three (id int);\n",
+		"0004_contract.sql": "-- compatibility: incompatible\ncreate table four (id int);\n",
 	})
 	if code, out := runMigrate(t, bin, work, dsn); code != 0 {
 		t.Fatalf("migrate: exit = %d, output: %s", code, out)
@@ -165,7 +167,7 @@ func TestStartupRefusesLaterIncompatibleMigration(t *testing.T) {
 	if code != 1 {
 		t.Fatalf("ingest after an incompatible migration: exit = %d, want 1; output: %s", code, out)
 	}
-	for _, want := range []string{"incompatible migration", "0003_contract.sql", "refusing to start"} {
+	for _, want := range []string{"incompatible migration", "0004_contract.sql", "refusing to start"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output does not mention %q: %s", want, out)
 		}
@@ -188,12 +190,13 @@ func TestMigrateToleratesLaterCompatibleMigration(t *testing.T) {
 	newer := migrationsFixture(t, map[string]string{
 		"0001_one.sql":   "create table one (id int);\n",
 		"0002_two.sql":   "create table two (id int);\n",
-		"0003_later.sql": "-- compatibility: compatible\ncreate table three (id int);\n",
+		"0003_three.sql": "create table three (id int);\n",
+		"0004_later.sql": "-- compatibility: compatible\ncreate table four (id int);\n",
 	})
 	if code, out := runMigrate(t, bin, newer, dsn); code != 0 {
 		t.Fatalf("newer migrate: exit = %d, output: %s", code, out)
 	}
-	older := migrationsFixture(t, map[string]string{"0001_one.sql": "create table one (id int);\n", "0002_two.sql": "create table two (id int);\n"})
+	older := migrationsFixture(t, map[string]string{"0001_one.sql": "create table one (id int);\n", "0002_two.sql": "create table two (id int);\n", "0003_three.sql": "create table three (id int);\n"})
 	code, out := runMigrate(t, bin, older, dsn)
 	if code != 0 {
 		t.Fatalf("older migrate refused a later compatible migration: exit = %d, output: %s", code, out)
@@ -215,17 +218,18 @@ func TestMigrateRefusesLaterIncompatibleMigration(t *testing.T) {
 	newer := migrationsFixture(t, map[string]string{
 		"0001_one.sql":      "create table one (id int);\n",
 		"0002_two.sql":      "create table two (id int);\n",
-		"0003_contract.sql": "-- compatibility: incompatible\ncreate table three (id int);\n",
+		"0003_three.sql":    "create table three (id int);\n",
+		"0004_contract.sql": "-- compatibility: incompatible\ncreate table four (id int);\n",
 	})
 	if code, out := runMigrate(t, bin, newer, dsn); code != 0 {
 		t.Fatalf("newer migrate: exit = %d, output: %s", code, out)
 	}
-	older := migrationsFixture(t, map[string]string{"0001_one.sql": "create table one (id int);\n", "0002_two.sql": "create table two (id int);\n"})
+	older := migrationsFixture(t, map[string]string{"0001_one.sql": "create table one (id int);\n", "0002_two.sql": "create table two (id int);\n", "0003_three.sql": "create table three (id int);\n"})
 	code, out := runMigrate(t, bin, older, dsn)
 	if code == 0 {
 		t.Fatalf("older migrate accepted a later incompatible migration; output: %s", out)
 	}
-	for _, want := range []string{"incompatible migration", "0003_contract.sql", "refusing to start"} {
+	for _, want := range []string{"incompatible migration", "0004_contract.sql", "refusing to start"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output does not mention %q: %s", want, out)
 		}

@@ -200,7 +200,7 @@ Reading 1,000 readings goes from 1.5–1.8 ms to 2.5–3.6 ms (p50, three measur
 
 **A consequence worth keeping in mind:** after 90 days it is no longer possible to correct badly decoded data or recover an unregistered sensor. That is why both must warn in days, not months.
 
-**Daily task, essential:** `security.ensure_partitions(today)` creates the current month's partitions and the next 2. **Without a partition nothing is saved, and without saving there is no ACK**: ingestion stops entirely. The previous schema had them written up to December 2026 and would have stopped on 1-1-2027 ([test](VERIFICATION.md)). The process that calls it is missing (H1-08).
+**Daily task, essential:** `security.ensure_partitions(today)` creates the current month's partitions and the next 2. **Without a partition nothing is saved, and without saving there is no ACK**: ingestion stops entirely. The previous schema had them written up to December 2026 and would have stopped on 1-1-2027 ([test](VERIFICATION.md)). `gps tasks` (H1-08) runs it every day together with `security.retire_raw`, as `app_tasks` (DL-38); it logs an error when fewer than 40 days of partitions remain or a month cannot be retired.
 
 ---
 

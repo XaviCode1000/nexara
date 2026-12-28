@@ -64,7 +64,7 @@ The received code passed **its own** tests and still had eight defects. They app
 
 | # | Defect | Effect | Now |
 |---|---|---|---|
-| 1 | **Partitions hand-written up to December 2026** | Reception stopped on 1-1-2027 | `security.ensure_partitions`. Whoever calls it every day is missing: H1-08 |
+| 1 | **Partitions hand-written up to December 2026** | Reception stopped on 1-1-2027 | `security.ensure_partitions`, called daily by `gps tasks` as `app_tasks` (H1-08) |
 | 2 | **The maintenance byte `0xFF` broke the next frame** | Connection cut and data not stored, on every ping | Ignored, with a cap |
 | 3 | An operator without a second factor could undo a revocation | Another company got access back | Revoking is final |
 | 4 | Deactivating or removing someone did not cut what they had open | They kept seeing the map for up to 5 min | Cut immediately |
