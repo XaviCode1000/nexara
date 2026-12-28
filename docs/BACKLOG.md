@@ -165,6 +165,8 @@ cd go && go test -run 'TestDecode|TestMultipleDecoders' ./cmd/gps ./pg
 uv run sql/test_permissions.py "host=127.0.0.1 port=5440 user=postgres"
 ```
 
+**Implemented** (2026-12-28): migration `0004_rules.sql` creates the `rule`, `rule_state`, `incident` and `notice` tables in `public`, all organization-scoped with forced RLS and the `view` policy through `security.visible_orgs(true)`. `notice` has the unique key `(rule_id, asset_id, sensor_id, start, kind)` with `nulls not distinct`. `app_api` reads the four tables, inserts and updates `rule` only as an administrator with a second factor (`security.own_org_admin()`), and acknowledges `notice` with `write` by updating `acked_by` and `acked_at`; it cannot insert `rule_state`, `incident` or `notice`. `app_ingest` reads `rule` and reads, inserts and updates `rule_state`, `incident` and `notice`. Schema version 4/4. Tests: migration fixtures and relation checks, `test_permissions.py` rows for visibility, notice key, rule writes, acknowledgement and ingestion grants (104 OK), 3 new SQL breakages (56 total).
+
 ### H1-11 · `gps rules`
 **Do:** run `Rule.Step` and `Replay` per sensor and in order, saving their state. `Tick` ("no data") belongs to the pilot.
 **Acceptance**

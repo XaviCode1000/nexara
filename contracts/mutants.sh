@@ -64,4 +64,7 @@ mutsql "any role connects to the project database" 0002_db_closure.sql "execute 
 mutsql "the maintenance database accepts the application roles" 0002_db_closure.sql "execute format('revoke connect on database %I from public', d);" "null;"
 mutsql "app_tasks reads the session table" 0003_tasks.sql "grant execute on function security.ensure_partitions(date), security.retire_raw(date, boolean) to app_tasks;" "grant execute on function security.ensure_partitions(date), security.retire_raw(date, boolean) to app_tasks; grant select on security.session to app_tasks;"
 mutsql "tasks functions run as the caller" 0003_tasks.sql "alter function security.ensure_partitions(date) security definer set search_path = pg_catalog, pg_temp;" "alter function security.ensure_partitions(date) set search_path = pg_catalog, pg_temp;"
+mutsql "rules tables without forced RLS" 0004_rules.sql "alter table %I enable row level security; alter table %I force row level security" "alter table %I enable row level security; alter table %I enable row level security"
+mutsql "notice key ignores a missing sensor" 0004_rules.sql "unique nulls not distinct (rule_id, asset_id, sensor_id, start, kind)" "unique (rule_id, asset_id, sensor_id, start, kind)"
+mutsql "rule creation allowed with write alone" 0004_rules.sql "create policy write on rule for insert to app_api with check (org_id = (select security.own_org_admin()));" "create policy write on rule for insert to app_api with check (org_id = (select security.own_org()));"
 rm -rf $M

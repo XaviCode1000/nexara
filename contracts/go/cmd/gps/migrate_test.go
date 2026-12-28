@@ -157,6 +157,7 @@ func TestMigrateEmptyDatabaseAndRepeat(t *testing.T) {
 		"asset", "asset_permission", "reading", "reading_state", "position", "position_state",
 		"security.org", "security.session", "security.app_user", "security.access_log",
 		"security.raw_packet", "security.record", "security.quarantine", "security.device",
+		"rule", "rule_state", "incident", "notice",
 	} {
 		if got := dbValue[bool](t, dsn, "select to_regclass($1) is not null", rel); !got {
 			t.Errorf("after migrate relation %s does not exist", rel)
@@ -207,8 +208,8 @@ func TestMigrateEmptyDatabaseAndRepeat(t *testing.T) {
 	if got := dbValue[int](t, dsn, "select count(*)::int from pg_tables where schemaname in ('public', 'security')"); got != tables {
 		t.Errorf("repeating migrate changed table count from %d to %d", tables, got)
 	}
-	if got := dbValue[int](t, dsn, "select count(*)::int from schema_migration"); got != 3 {
-		t.Errorf("schema_migration rows = %d, want 3", got)
+	if got := dbValue[int](t, dsn, "select count(*)::int from schema_migration"); got != 4 {
+		t.Errorf("schema_migration rows = %d, want 4", got)
 	}
 }
 

@@ -81,8 +81,9 @@ The `Test…` tests are in [contracts/go](../contracts/go/) and are run with `./
 | `app_api` only enters its own database | **Pending** | H1-04. Today it can connect to the `postgres` database |
 | Isolation over HTTP | **Pending** | H1-15 |
 | A permission does not show measurements before its `valid_from`, by measurement time | **Pending** | H1-04 (DL-42). Today it does show them |
+| Rules, rule state, incidents and notices: another company 0 rows on read and 0 on write; the API cannot insert state, incidents or notices; acknowledgement only records who and when | Tested | Permissions (H1-10) |
 
-**The tests bite:** `mutants.sh` breaks 53 things on purpose and all 53 are detected.
+**The tests bite:** `mutants.sh` breaks 56 things on purpose and all 56 are detected.
 
 **What RLS does not cover:** a superuser, foreign key checks and any cache added in front. If there is ever a cache, its key carries organization, user and permission.
 
