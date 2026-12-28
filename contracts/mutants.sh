@@ -41,6 +41,9 @@ mut "unknown IMEI attempt loses its IP" pg/store.go "values (\$1, 1, \$2, \$2, \
 mut "partition horizon alarm removed" cmd/gps/tasks.go "if !ok || days < tasksMinHorizonDays {" "if !ok && days < tasksMinHorizonDays {" ./cmd/gps TestTasks
 mut "retire blocked alarm removed" cmd/gps/tasks.go "if !dropped {" "if false {" ./cmd/gps TestTasks
 mut "tasks creates no partitions" cmd/gps/tasks.go "select security.ensure_partitions(\$1::date)" "select 0" ./cmd/gps TestTasks
+mut "decode reports the age of the oldest packet as zero" cmd/gps/decode.go "int64(age/time.Second))" "int64(age*0))" ./cmd/gps TestDecode
+mut "decode counts decoded packets as pending" cmd/gps/decode.go "from security.raw_packet where decoded_at is null" "from security.raw_packet where decoded_at is not null" ./cmd/gps TestDecode
+mut "decode retries the database without waiting" cmd/gps/decode.go "if !pause(dbWait) {" "if false {" ./cmd/gps TestDecode
 # Same with SQL. It goes last because it recreates the database used by the ones above.
 mutsql(){ rm -rf $M; cp -r "$A/sql" $M; python3 - "$M/migrations/$2" "$3" "$4" <<'PY'
 import sys; p,a,b=sys.argv[1:]; s=open(p).read(); assert a in s,a; open(p,'w').write(s.replace(a,b,1))

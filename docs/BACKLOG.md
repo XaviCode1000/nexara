@@ -153,6 +153,8 @@ cd go && go test -run TestTasks ./cmd/gps
 cd go && go test -run 'TestDecode|TestMultipleDecoders' ./cmd/gps ./pg
 ```
 
+**Implemented** (2026-12-28): `gps decode` runs as `app_ingest` (existing grants, no migration, no new role) and drains `security.raw_packet` in order through `Store.ProcessNext`; each packet is decoded and saved in one transaction, so a kill midway neither loses nor repeats. It waits 2 s while idle and 5 s after a database error instead of polling in a tight loop, and prints the lag on stdout (`decode_lag pending=N oldest_age_s=N`, measured with the database clock) at startup and on every idle turn. Tests: `TestDecode` (real binary and scratch databases: backlog drained with lag exposed and no repeat on a second run; SIGKILL after 75 of 1,500 records then restart yields exactly 1,500 records and readings; PostgreSQL stopped for 2.5 s keeps CPU ≤ 20 ticks and decoding resumes after restart), existing `pg` `TestMultipleDecoders`, 3 new breakages (53 total).
+
 ### H1-10 · Rules and incident tables
 **Do:** migration with `rule`, `rule_state`, `incident` and `notice`, all with RLS.
 **Acceptance**

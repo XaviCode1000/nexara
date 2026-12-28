@@ -202,6 +202,8 @@ Reading 1,000 readings goes from 1.5–1.8 ms to 2.5–3.6 ms (p50, three measur
 
 **Daily task, essential:** `security.ensure_partitions(today)` creates the current month's partitions and the next 2. **Without a partition nothing is saved, and without saving there is no ACK**: ingestion stops entirely. The previous schema had them written up to December 2026 and would have stopped on 1-1-2027 ([test](VERIFICATION.md)). `gps tasks` (H1-08) runs it every day together with `security.retire_raw`, as `app_tasks` (DL-38); it logs an error when fewer than 40 days of partitions remain or a month cannot be retired.
 
+**Decoding (H1-09):** `gps decode` drains pending packets in order through `Store.ProcessNext` as `app_ingest`. Each packet is decoded and saved in one transaction, so killing the process midway neither loses nor repeats records. While the queue is empty it waits 2 s, and 5 s after a database error, so it does not poll in a tight loop. It exposes the lag on stdout (`decode_lag pending=N oldest_age_s=N`, database clock) at startup and on every idle turn.
+
 ---
 
 ## 8. Interface contracts
