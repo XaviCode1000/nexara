@@ -34,6 +34,10 @@ mut "modified migration accepted" cmd/gps/migrate.go "!bytes.Equal(f.hash[:], a.
 mut "two migrators at once" cmd/gps/migrate.go "select pg_advisory_lock(hashtextextended('nexara.migrate', 0))" "select 1" ./cmd/gps TestMigrateConcurrentRunsWait
 mut "minimum schema version not required" cmd/gps/schema.go "if maxVersion < minSchemaVersion {" "if false {" ./cmd/gps TestStartupRequiresMinimumSchemaVersion
 mut "later incompatible migration accepted" cmd/gps/schema.go "if a.version > knownSchemaVersion && !a.compatible {" "if false {" ./cmd/gps TestStartupRefusesLaterIncompatibleMigration
+mut "no per-IP connection cap" limits.go "if l.perIP[ip] >= l.maxPerIP {" "if false {" ./cmd/gps TestLimits
+mut "no total connection cap" limits.go "if l.total >= l.maxTotal {" "if false {" ./cmd/gps TestLimits
+mut "unknown IMEI row cap removed" pg/store.go "if rows < unknownImeiPerIPHour {" "if true {" ./cmd/gps TestLimits
+mut "unknown IMEI attempt loses its IP" pg/store.go "values (\$1, 1, \$2, \$2, \$3::inet)" "values (\$1, 1, \$2, \$2, null)" ./cmd/gps TestLimits
 # Same with SQL. It goes last because it recreates the database used by the ones above.
 mutsql(){ rm -rf $M; cp -r "$A/sql" $M; python3 - "$M/migrations/$2" "$3" "$4" <<'PY'
 import sys; p,a,b=sys.argv[1:]; s=open(p).read(); assert a in s,a; open(p,'w').write(s.replace(a,b,1))

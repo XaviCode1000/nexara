@@ -8,6 +8,7 @@ import (
 	"net"
 	"os"
 	"os/signal"
+	"strconv"
 	"sync"
 	"syscall"
 	"time"
@@ -19,15 +20,32 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// Production ingestion values (DL-35, H1-06): frame cap, save bound before
-// going silent, idle close and IMEI handshake deadline.
+// Production ingestion values (DL-35, H1-06, H1-07): frame cap, save bound
+// before going silent, idle close, IMEI handshake deadline, and connection
+// caps (total and per IP).
 const (
 	ingestMaxFrame    = 1300
 	ingestSaveFor     = 5 * time.Second
 	ingestIdle        = 360 * time.Second
 	ingestImeiTimeout = 10 * time.Second
 	ingestDrain       = 5 * time.Second
+	ingestMaxConns    = 1000
+	ingestMaxPerIP    = 100
 )
+
+const maxPerIPEnv = "GPS_MAX_PER_IP"
+
+func envInt(lookup func(string) (string, bool), name string, def int) (int, error) {
+	v, ok := lookup(name)
+	if !ok || v == "" {
+		return def, nil
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil || n < 1 {
+		return 0, fmt.Errorf("invalid %s: want a positive integer", name)
+	}
+	return n, nil
+}
 
 type realClock struct{}
 
@@ -40,6 +58,10 @@ func (realClock) Now() time.Time { return time.Now().UTC() }
 func ingest(lookup func(string) (string, bool), stdout, stderr io.Writer) error {
 	dsn, _ := lookup("GPS_DB_INGEST")
 	addr, _ := lookup("GPS_TCP_ADDR")
+	maxPerIP, err := envInt(lookup, maxPerIPEnv, ingestMaxPerIP)
+	if err != nil {
+		return err
+	}
 
 	pool, err := openPool(dsn)
 	if err != nil {
@@ -60,6 +82,7 @@ func ingest(lookup func(string) (string, bool), stdout, stderr io.Writer) error 
 	ing := contracts.Ingest{
 		Devices: store, Raw: store, Clock: realClock{},
 		MaxFrame: ingestMaxFrame, SaveFor: ingestSaveFor, Idle: ingestIdle, ImeiTimeout: ingestImeiTimeout,
+		Limits:  contracts.NewConnectionLimits(ingestMaxConns, maxPerIP),
 		OnEvent: logEvent,
 	}
 
@@ -114,13 +137,13 @@ func serveIngest(ctx context.Context, ln net.Listener, ing contracts.Ingest, tr 
 				acceptErr <- err
 				return
 			}
+			ip := contracts.RemoteIP(c.RemoteAddr())
+			if ing.Limits != nil && !ing.Limits.Acquire(ip) {
+				_ = c.Close()
+				continue
+			}
 			wg.Add(1)
-			go func(c net.Conn) {
-				defer wg.Done()
-				// Background on purpose: cancelling ctx must not abort a save
-				// that is already in flight during the drain window.
-				ing.Handle(context.Background(), tr.wrap(c))
-			}(c)
+			go handleAccepted(&wg, ing, tr, c, ip)
 		}
 	}()
 
@@ -150,4 +173,15 @@ func serveIngest(ctx context.Context, ln net.Listener, ing contracts.Ingest, tr 
 		<-drained
 	}
 	return nil
+}
+
+// handleAccepted serves one accepted connection and frees its cap slot.
+// Background on purpose: cancelling ctx must not abort a save that is already
+// in flight during the drain window.
+func handleAccepted(wg *sync.WaitGroup, ing contracts.Ingest, tr *tracker, c net.Conn, ip string) {
+	defer wg.Done()
+	if ing.Limits != nil {
+		defer ing.Limits.Release(ip)
+	}
+	ing.Handle(context.Background(), tr.wrap(c))
 }

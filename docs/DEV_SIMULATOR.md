@@ -79,6 +79,8 @@ docker compose -f tools/devsim/compose.yaml up -d
 #    ($NEXARA_DEVTOOLS/mb_gps_emulator/tools/fake_server.py :5055) still works as a sink.
 mise run db
 GPS_DB_INGEST=… GPS_TCP_ADDR=:5027 gps ingest
+# Optional: raise the per-IP connection cap (default 100) for a carrier NAT
+# GPS_DB_INGEST=… GPS_TCP_ADDR=:5027 GPS_MAX_PER_IP=150 gps ingest
 
 # 4. Emulator web UI (http://127.0.0.1:5057) - no authentication: localhost only
 cd $NEXARA_DEVTOOLS/mb_gps_emulator

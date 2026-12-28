@@ -128,6 +128,8 @@ cd go && go test -run TestIngest ./cmd/gps
 cd go && go test -run TestLimits ./cmd/gps
 ```
 
+**Implemented** (2026-12-28): `gps ingest` caps live connections at 1,000 total and 100 per IP by default; `GPS_MAX_PER_IP` changes the per-IP cap for carrier IPs (a positive integer, startup fails otherwise). Unknown IMEI attempts store IMEI, IP, time and counter only, at most 100 new rows per IP and hour (enforced in `pg.Store.RecordUnknown` with the existing `security.unknown_imei` table, no migration). Test `TestLimits` covers 5,000 silent connections from one IP leaving room for a good GPS and its ACK, the total cap and slot release, the configurable per-IP cap with 150 devices behind one IP, the hourly per-IP row cap, and the unknown-IMEI fields with no telemetry.
+
 ### H1-08 · `gps tasks`
 **Do:** every day, `security.ensure_partitions` and `security.retire_raw`, with the new role `app_tasks` (DL-38).
 **Acceptance**
