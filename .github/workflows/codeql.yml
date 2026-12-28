@@ -1,0 +1,74 @@
+# CodeQL advanced setup (DL-48). Replaces default setup so Go can be built
+# manually: only contracts/go is built, so the agent-skill Go templates under
+# .agents/ (stray files outside every module) are never extracted and the
+# "Go files were found but not processed" diagnostic disappears.
+# Pinned by SHA like every other workflow; default setup must stay disabled.
+name: codeql
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "43 4 * * 1"
+  workflow_dispatch:
+
+# Least privilege: analysis only.
+permissions:
+  contents: read
+
+concurrency:
+  group: codeql-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  analyze:
+    name: Analyze (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      actions: read
+      contents: read
+      packages: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - language: actions
+            build-mode: none
+          - language: go
+            build-mode: manual
+          - language: javascript-typescript
+            build-mode: none
+          - language: python
+            build-mode: none
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The stack comes only from mise (pinned Go 1.27.5 from mise.lock).
+      - name: Install mise and the stack
+        if: matrix.language == 'go'
+        uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
+        with:
+          version: "2026.12.15"
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@faf3e3d1797bc5b1e86869552ce4a683cbc8d678 # v4.39.7
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.build-mode }}
+
+      # Manual Go build of the real module only: .agents/ stays out.
+      - name: Build Go module
+        if: matrix.language == 'go' && matrix.build-mode == 'manual'
+        working-directory: contracts/go
+        run: mise exec -- go build ./...
+
+      - name: Analyze
+        uses: github/codeql-action/analyze@faf3e3d1797bc5b1e86869552ce4a683cbc8d678 # v4.39.7
+        with:
+          category: /language:${{ matrix.language }}

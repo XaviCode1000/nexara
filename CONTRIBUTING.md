@@ -58,3 +58,4 @@ Merging these files does **not** change GitHub settings. In the repository setti
 
 1. **Pull requests → Merge button:** allow squash merging only, default to squash, include the PR title as the commit message, and automatically delete head branches.
 2. **Branches → Branch protection rules for `main`:** require a pull request before merging with 0 approvals, require status checks `suite` and `title`, and do not allow bypassing.
+3. **Code security → Code scanning:** keep CodeQL **default setup disabled**; `.github/workflows/codeql.yml` is the advanced setup (DL-48).
