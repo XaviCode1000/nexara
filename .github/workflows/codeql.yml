@@ -63,10 +63,13 @@ jobs:
           build-mode: ${{ matrix.build-mode }}
 
       # Manual Go build of the real module only: .agents/ stays out.
+      # Plain `go`, never `mise exec --`: init replaced the `go` on PATH (the
+      # mise-installed one, installed above) with its tracing wrapper, and
+      # `mise exec` would prepend the real binary again and bypass tracing.
       - name: Build Go module
         if: matrix.language == 'go' && matrix.build-mode == 'manual'
         working-directory: contracts/go
-        run: mise exec -- go build ./...
+        run: go build ./...
 
       - name: Analyze
         uses: github/codeql-action/analyze@faf3e3d1797bc5b1e86869552ce4a683cbc8d678 # v4.39.7
