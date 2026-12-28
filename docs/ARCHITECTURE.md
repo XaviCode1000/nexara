@@ -16,8 +16,8 @@
 |---|---|
 | TCP reception with ACK only after saving | HTTP API |
 | Codec 8 Extended decoder | **Codec 8 decoder** (saved and acknowledged, not interpreted) |
-| Raw, history and current state in PostgreSQL | Process that runs the rules and saves their state |
-| Rules engine, as pure functions | Real delivery of notices |
+| Raw, history and current state in PostgreSQL; `gps rules` runs `Rule.Step` and `Replay` per sensor and saves state, incidents and notices (H1-11) | Real delivery of notices |
+| Rules engine, as pure functions | — |
 | Row-level permissions, session and access log | React interface (there is an HTML mockup) |
 | Texts in FR, AR and EN | Real map, backups, second server, monitoring |
 
@@ -65,7 +65,7 @@ Each piece fulfils a contract ([ports.go](../contracts/go/ports.go), [0001_schem
 | **Raw data** · `security.raw_packet` | PostgreSQL, 90 days, monthly partition | Cheap file archive | Raw > 40 % of the disk |
 | **History** · `TelemetryStore` | PostgreSQL with monthly partitions | Hourly summaries, ClickHouse | > 500 GB in use, or p95 of "24 h of one sensor" > 500 ms |
 | **Current state** · `reading_state`, `position_state` | One row per sensor and per asset | In-memory cache | Map p95 > 300 ms with reviewed indexes |
-| **Rules** · `Rule.Step`, `Tick`, `Replay` | Range and late; "no data", in the pilot. Tables `rule`, `rule_state`, `incident` and `notice` with RLS (H1-10) | Door, geofences, combined | p95 delay > 30 s. **Split by sensor; do not rewrite** |
+| **Rules** · `Rule.Step`, `Tick`, `Replay` | `gps rules` runs Step and Replay per sensor and saves state, incidents and notices (H1-11); "no data", in the pilot. Tables `rule`, `rule_state`, `incident` and `notice` with RLS (H1-10) | Door, geofences, combined | p95 delay > 30 s. **Split by sensor; do not rewrite** |
 | **Notices** · `Notifier` | Notice in the app; email, in the pilot. Queue in PostgreSQL | SMS, WhatsApp, signed webhook | > 1 % undelivered in 10 min |
 | **Queue** · table with `SKIP LOCKED` | The same database | NATS JetStream | More than one ingestion node |
 | **Permissions** · `AssetReader`, RLS | Platform → customer, and between companies | Distributor and subdistributor, **written and switched off** | First signed distributor |
@@ -330,7 +330,7 @@ Reference case: [TanStack, 2026](https://tanstack.com/blog/npm-supply-chain-comp
 | On save | Format and `go vet` | 0.2 s |
 | Every change, **blocks** | Packages, hashes, core and texts | < 5 s |
 | | Acceptance with real PostgreSQL | 30–40 s |
-| Every night, notifies | `govulncheck`, OSV, 56 deliberate breakages, races | about 2 min |
+| Every night, notifies | `govulncheck`, OSV, 60 deliberate breakages, races | about 2 min |
 | Once a week | **A single** grouped update proposal | — |
 
 - **Urgent patch:** while there is a single person, the 7-day wait is not bypassed and `exceptions.txt` stays empty. An exception requires a second person's approval (P-9), re-evaluated before the pilot.

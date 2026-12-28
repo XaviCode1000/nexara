@@ -44,6 +44,10 @@ mut "tasks creates no partitions" cmd/gps/tasks.go "select security.ensure_parti
 mut "decode reports the age of the oldest packet as zero" cmd/gps/decode.go "int64(age/time.Second))" "int64(age*0))" ./cmd/gps TestDecode
 mut "decode counts decoded packets as pending" cmd/gps/decode.go "from security.raw_packet where decoded_at is null" "from security.raw_packet where decoded_at is not null" ./cmd/gps TestDecode
 mut "decode retries the database without waiting" cmd/gps/decode.go "if !pause(dbWait) {" "if false {" ./cmd/gps TestDecode
+mut "detected later saved as a live notice" pg/rules.go "kind = contracts.LaterFind" "kind = contracts.Opened" ./cmd/gps TestRules
+mut "late incident saved with live origin" pg/rules.go "string(e.Origin)).Scan(&id)" "string(contracts.SeenLive)).Scan(&id)" ./cmd/gps TestRules
+mut "closed incident loses its end" pg/rules.go "!hasKind(kinds, contracts.Opened) && !hasKind(kinds, contracts.Closed)" "!hasKind(kinds, contracts.Opened)" ./cmd/gps TestRules
+mut "archive readings go live instead of replay" pg/rules.go "if !rd.sample.At.After(st.LastAt) || rd.received.Sub(rd.sample.At) > rulesLateArrival {" "if false {" ./cmd/gps TestRules
 # Same with SQL. It goes last because it recreates the database used by the ones above.
 mutsql(){ rm -rf $M; cp -r "$A/sql" $M; python3 - "$M/migrations/$2" "$3" "$4" <<'PY'
 import sys; p,a,b=sys.argv[1:]; s=open(p).read(); assert a in s,a; open(p,'w').write(s.replace(a,b,1))

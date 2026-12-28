@@ -70,6 +70,13 @@ func run(args []string, lookup func(string) (string, bool), stdout, stderr io.Wr
 		}
 		return 0
 	}
+	if cmd == "rules" {
+		if err := rules(lookup, stdout, stderr); err != nil {
+			_, _ = fmt.Fprintln(stderr, "rules:", err)
+			return 1
+		}
+		return 0
+	}
 	_, _ = fmt.Fprintf(stderr, "%s: not implemented yet\n", cmd)
 	return 1
 }

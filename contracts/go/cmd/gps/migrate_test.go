@@ -166,6 +166,11 @@ func TestMigrateEmptyDatabaseAndRepeat(t *testing.T) {
 	if got := dbValue[bool](t, dsn, "select to_regprocedure('security.open_request(bytea,bigint,text,bigint,timestamptz,timestamptz,text,inet)') is not null"); !got {
 		t.Errorf("after migrate security.open_request is missing")
 	}
+	for _, col := range []string{"cursor_xid"} {
+		if got := dbValue[bool](t, dsn, "select exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'rule_state' and column_name = $1)", col); !got {
+			t.Errorf("after migrate rule_state.%s is missing", col)
+		}
+	}
 	month := dbValue[string](t, dsn, "select to_char(now() at time zone 'UTC', 'YYYY_MM')")
 	if got := dbValue[bool](t, dsn, "select to_regclass('public.reading_"+month+"') is not null"); !got {
 		t.Errorf("after migrate reading_%s partition is missing", month)
@@ -208,8 +213,8 @@ func TestMigrateEmptyDatabaseAndRepeat(t *testing.T) {
 	if got := dbValue[int](t, dsn, "select count(*)::int from pg_tables where schemaname in ('public', 'security')"); got != tables {
 		t.Errorf("repeating migrate changed table count from %d to %d", tables, got)
 	}
-	if got := dbValue[int](t, dsn, "select count(*)::int from schema_migration"); got != 4 {
-		t.Errorf("schema_migration rows = %d, want 4", got)
+	if got := dbValue[int](t, dsn, "select count(*)::int from schema_migration"); got != 5 {
+		t.Errorf("schema_migration rows = %d, want 5", got)
 	}
 }
 
