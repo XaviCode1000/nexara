@@ -45,7 +45,7 @@ func setup(t *testing.T) *env {
 		t.Fatal(err)
 	}
 	sql := `alter table security.raw_packet drop constraint if exists broken;
-		truncate security.raw_packet, security.record, security.quarantine, security.unlinked_slot, position, reading, reading_state, position_state, security.unknown_imei, security.slot, security.device_installation, security.sensor_installation;
+		truncate security.raw_packet, security.record, security.quarantine, security.unlinked_slot, position, reading, reading_state, position_state, security.unknown_imei, security.slot, security.device_installation, security.sensor_installation, notice, incident, rule_state, rule;
 		delete from security.sensor; delete from security.device;
 		insert into security.device(imei) select '35630704244' || lpad(g::text, 4, '0') from generate_series(1, 200) g;
 		insert into security.sensor(mac, org_id) select m, (select id from security.org where name = 'Y') from unnest(array['7CD9F4000001', '7CD9F4000002']) m;

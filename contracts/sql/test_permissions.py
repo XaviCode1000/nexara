@@ -104,6 +104,8 @@ check("support without a reason, rejected", "reason" in str(visible("platform"))
 print("\n# Closed actions: alert.read only reads alerts, write only writes (DL-42)")
 check("an action outside the closed list, rejected", all("unknown action" in str(visible("A", action=a)) for a in ("asset.export", "admin.matrix", "read")))
 check("alert.read opens but sees no telemetry, asset or permission rows", visible("A", action="alert.read") == set() and visible("A", "position", action="alert.read") == set() and visible("A", "asset", action="alert.read") == set() and visible("A", "asset_permission", action="alert.read") == set())
+before = su.execute("select count(*) from security.access_log").fetchone()[0]; visible("A", action="alert.read"); after = su.execute("select count(*) from security.access_log").fetchone()[0]
+check("reading alerts is recorded in the access log", after - before == 1)
 check("alert.read cannot write", fails("update asset set name='alert' where id=%s", (assets["A"],), as_user="A", action="alert.read")[0] == 0)
 check("write reads no telemetry", visible("A", action="write") == set() and visible("A", "position", action="write") == set())
 check("write sees the assets of its own organization only", visible("A", "asset", action="write") == {O["A"]})
@@ -184,12 +186,58 @@ def alive_after(sql, undo):
 check("disabled user: 0 rows live", alive_after("update security.app_user set active=false where id=(select user_id from security.session where token_hash=sha256(%s))", "update security.app_user set active=true") == 0)
 check("membership removed: 0 rows live", alive_after("delete from security.membership p using security.session s where s.user_id=p.user_id and s.token_hash=sha256(%s)", f"insert into security.membership select user_id,{O['B']},'admin' from security.session where token_hash=sha256('tok-B-admin')") == 0 and visible("B") == {O["B"]})
 
+print("\n# Rules, rule state, incidents and notices (H1-10)")
+rule_sensors, rule_ids, incident_ids, notice_ids, user_ids = {}, {}, {}, {}, {}
+for o in ("A", "B"):
+    rule_sensors[o] = su.execute("insert into security.sensor(mac,org_id) values (%s,%s) returning id", ("7CD9F4000011" if o == "A" else "7CD9F4000012", O[o])).fetchone()[0]
+    rule_ids[o] = su.execute("insert into rule(org_id,name,channel,min) values (%s,%s,'temperature',2) returning id", (O[o], "rule-" + o)).fetchone()[0]
+    su.execute("insert into rule_state(org_id,rule_id,sensor_id,cond) values (%s,%s,%s,'normal')", (O[o], rule_ids[o], rule_sensors[o]))
+    incident_ids[o] = su.execute("insert into incident(org_id,rule_id,asset_id,sensor_id,start,origin) values (%s,%s,%s,%s,'2026-12-20 08:00','live') returning id", (O[o], rule_ids[o], assets[o], rule_sensors[o])).fetchone()[0]
+    notice_ids[o] = su.execute("insert into notice(org_id,rule_id,asset_id,sensor_id,incident_id,start,kind) values (%s,%s,%s,%s,%s,'2026-12-20 08:00','opened') returning id", (O[o], rule_ids[o], assets[o], rule_sensors[o], incident_ids[o])).fetchone()[0]
+    user_ids[o] = su.execute("select user_id from security.session where token_hash=sha256(%s)", (tok[o],)).fetchone()[0]
+extra_sensor = su.execute("insert into security.sensor(mac,org_id) values ('7CD9F4000013',%s) returning id", (O["A"],)).fetchone()[0]
+for t in ("rule", "rule_state", "incident", "notice"):
+    check(f"{t}: A sees its rows, B sees none of A's", visible("A", t) == {O["A"]} and rows(f"select count(*) from {t} where org_id=%s", "B", (O["A"],)) == 0)
+NOTICE_INS = "insert into notice(org_id,rule_id,asset_id,sensor_id,start,kind) values (%s,%s,%s,%s,%s,%s)"
+rule_db = psycopg.connect(db)
+def notice_key_rejected(args):
+    try:
+        with rule_db.transaction():
+            rule_db.execute(NOTICE_INS, args); rule_db.execute(NOTICE_INS, args)
+        return False
+    except psycopg.Error as e:
+        return "unique" in str(e).splitlines()[0]
+def notice_insert(args):
+    try:
+        with rule_db.transaction(): rule_db.execute(NOTICE_INS, args)
+        return True, ""
+    except psycopg.Error as e:
+        return False, str(e).splitlines()[0]
+check("a notice repeats its key: rejected", notice_key_rejected((O["A"], rule_ids["A"], assets["A"], rule_sensors["A"], "2026-12-20 08:00", "opened")))
+check("a notice key treats a missing sensor as equal", notice_key_rejected((O["A"], rule_ids["A"], assets["A"], None, "2026-12-20 09:00", "opened")))
+kind_ok, kind_err = notice_insert((O["A"], rule_ids["A"], assets["A"], rule_sensors["A"], "2026-12-20 08:00", "closed"))
+check("the kind is part of the notice key", kind_ok, kind_err)
+RULE_INS = "insert into rule(org_id,name,channel,min) values (%s,%s,'temperature',2)"
+check("B cannot insert a rule in A", "row-level security" in str(fails(RULE_INS, (O["A"], "stolen-rule"), as_user="B", action="admin.permission")[1]) and su.execute("select count(*) from rule where name='stolen-rule'").fetchone()[0] == 0)
+check("a rule cannot be created with write alone", "row-level security" in str(fails(RULE_INS, (O["B"], "write-rule"), as_user="B", action="write")[1]) and su.execute("select count(*) from rule where name='write-rule'").fetchone()[0] == 0)
+check("A admin with a second factor creates a rule", fails(RULE_INS, (O["A"], "rule-new"), as_user="A", action="admin.permission")[0] == 1)
+check("B cannot update A's rule", fails("update rule set name='stolen' where id=%s", (rule_ids["A"],), as_user="B", action="admin.permission")[0] == 0 and su.execute("select name from rule where id=%s", (rule_ids["A"],)).fetchone()[0] == "rule-A")
+check("A admin updates its rule", fails("update rule set enabled=false where id=%s", (rule_ids["A"],), as_user="A", action="admin.permission")[0] == 1 and su.execute("select enabled from rule where id=%s", (rule_ids["A"],)).fetchone()[0] is False)
+denied = [
+    fails("insert into rule_state(org_id,rule_id,sensor_id,cond) values (%s,%s,%s,'pending')", (O["A"], rule_ids["A"], extra_sensor), as_user="A", action="admin.permission")[1],
+    fails("insert into incident(org_id,rule_id,asset_id,start,origin) values (%s,%s,%s,now(),'live')", (O["A"], rule_ids["A"], assets["A"]), as_user="A", action="admin.permission")[1],
+    fails(NOTICE_INS, (O["A"], rule_ids["A"], assets["A"], None, "2026-12-20 10:00", "opened"), as_user="A", action="admin.permission")[1],
+]
+check("the API cannot insert rule state, incidents or notices", all("permission denied" in str(e) for e in denied), denied)
+check("B cannot acknowledge A's notice", fails("update notice set acked_by=%s, acked_at=now() where id=%s", (user_ids["B"], notice_ids["A"]), as_user="B", action="write")[0] == 0 and su.execute("select acked_at from notice where id=%s", (notice_ids["A"],)).fetchone()[0] is None)
+check("A acknowledges its notice with write", fails("update notice set acked_by=%s, acked_at=now() where id=%s", (user_ids["A"], notice_ids["A"]), as_user="A", action="write")[0] == 1 and su.execute("select acked_by, acked_at is not null from notice where id=%s", (notice_ids["A"],)).fetchone() == (user_ids["A"], True))
+
 print("\n# Matrix: every table and every partition, with a request from A")
 rel = su.execute("""select c.oid::regclass::text, c.relispartition, c.relrowsecurity and c.relforcerowsecurity, n.nspname,
     exists (select 1 from pg_attribute a where a.attrelid=c.oid and a.attname='org_id' and not attisdropped),
     array(select p from unnest(array['SELECT','INSERT','UPDATE','DELETE','TRUNCATE','REFERENCES','TRIGGER']) p where has_table_privilege('app_api',c.oid,p) or p in ('SELECT','INSERT','UPDATE') and has_any_column_privilege('app_api',c.oid,p))
   from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname in ('public','security') and c.relkind in ('r','p','v','m','f') order by 1""").fetchall()
-ALLOWED = {"asset": ["SELECT", "INSERT", "UPDATE"], "asset_permission": ["SELECT", "INSERT", "UPDATE"], '"position"': ["SELECT"], "reading": ["SELECT"], "reading_state": ["SELECT"], "position_state": ["SELECT"]}
+ALLOWED = {"asset": ["SELECT", "INSERT", "UPDATE"], "asset_permission": ["SELECT", "INSERT", "UPDATE"], '"position"': ["SELECT"], "reading": ["SELECT"], "reading_state": ["SELECT"], "position_state": ["SELECT"], "rule": ["SELECT", "INSERT", "UPDATE"], "rule_state": ["SELECT"], "incident": ["SELECT"], "notice": ["SELECT", "UPDATE"]}
 odd = {r[0]: r[5] for r in rel if r[5] and r[5] != ALLOWED.get(r[0])}
 check(f"{len(rel)} tables and partitions: the API only has the permissions written here", not odd and set(ALLOWED) <= {r[0] for r in rel}, odd or "")
 missing = [r[0] for r in rel if (r[5] or r[3] == "public") and not r[2]]; check("every customer table, partitions included, has forced RLS", not missing, missing or "")
@@ -206,6 +254,20 @@ su.execute("set role app_owner; create function security.new_function() returns 
 check("a new function is not open to the API by default", "permission denied" in str(fails("select security.new_function()")[1])); su.execute("drop function security.new_function()")
 ing = psycopg.connect(db.replace("user=postgres", "user=app_ingest"))
 check("ingestion does not read sessions, users, permissions or the access log, and does not delete telemetry", all("permission denied" in str(fails(q, conn=ing)[1]) for q in ("select * from security.session", "select * from security.app_user", "select * from asset_permission", "select * from security.access_log", "delete from reading", "delete from security.raw_packet", "select * from reading_2026_12")))
+ing_priv = {(t, p): su.execute("select has_table_privilege('app_ingest', %s, %s)", (t, p)).fetchone()[0] for t in ("rule", "rule_state", "incident", "notice") for p in ("SELECT", "INSERT", "UPDATE", "DELETE")}
+check("ingestion reads rules and writes rule state, incidents and notices", ing_priv[("rule", "SELECT")] and not ing_priv[("rule", "INSERT")] and not ing_priv[("rule", "UPDATE")] and all(ing_priv[(t, p)] for t in ("rule_state", "incident", "notice") for p in ("SELECT", "INSERT", "UPDATE")) and not any(ing_priv[(t, "DELETE")] for t in ("rule", "rule_state", "incident", "notice")))
+ing_ok, ing_err = False, ""
+try:
+    ing.execute("select count(*) from rule").fetchone()
+    ing.execute("insert into rule_state(org_id,rule_id,sensor_id,cond) values (%s,%s,%s,'pending')", (O["A"], rule_ids["A"], extra_sensor))
+    ing.execute("update rule_state set cond='active' where rule_id=%s and sensor_id=%s", (rule_ids["A"], rule_sensors["A"]))
+    ing.execute("insert into incident(org_id,rule_id,asset_id,start,origin) values (%s,%s,%s,now(),'live')", (O["A"], rule_ids["A"], assets["A"]))
+    ing.execute(NOTICE_INS, (O["A"], rule_ids["A"], assets["A"], None, "2026-12-20 11:00", "opened"))
+    ing_ok = True
+except psycopg.Error as e:
+    ing_err = str(e).splitlines()[0]
+ing.rollback()
+check("ingestion writes rule state, incidents and notices", ing_ok, "" if ing_ok else ing_err)
 tsk = psycopg.connect(db.replace("user=postgres", "user=app_tasks"))
 check("app_tasks cannot read telemetry, sessions or the log", all("permission denied" in str(fails(q, conn=tsk)[1]) or "must be owner" in str(fails(q, conn=tsk)[1]) for q in ("select * from security.session", "select * from security.app_user", "select * from security.access_log", "select * from security.raw_packet", "select * from security.record", "select * from public.position", "select * from public.reading", "delete from security.raw_packet")))
 def tsk_one(q):

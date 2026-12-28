@@ -65,7 +65,7 @@ Each piece fulfils a contract ([ports.go](../contracts/go/ports.go), [0001_schem
 | **Raw data** · `security.raw_packet` | PostgreSQL, 90 days, monthly partition | Cheap file archive | Raw > 40 % of the disk |
 | **History** · `TelemetryStore` | PostgreSQL with monthly partitions | Hourly summaries, ClickHouse | > 500 GB in use, or p95 of "24 h of one sensor" > 500 ms |
 | **Current state** · `reading_state`, `position_state` | One row per sensor and per asset | In-memory cache | Map p95 > 300 ms with reviewed indexes |
-| **Rules** · `Rule.Step`, `Tick`, `Replay` | Range and late; "no data", in the pilot | Door, geofences, combined | p95 delay > 30 s. **Split by sensor; do not rewrite** |
+| **Rules** · `Rule.Step`, `Tick`, `Replay` | Range and late; "no data", in the pilot. Tables `rule`, `rule_state`, `incident` and `notice` with RLS (H1-10) | Door, geofences, combined | p95 delay > 30 s. **Split by sensor; do not rewrite** |
 | **Notices** · `Notifier` | Notice in the app; email, in the pilot. Queue in PostgreSQL | SMS, WhatsApp, signed webhook | > 1 % undelivered in 10 min |
 | **Queue** · table with `SKIP LOCKED` | The same database | NATS JetStream | More than one ingestion node |
 | **Permissions** · `AssetReader`, RLS | Platform → customer, and between companies | Distributor and subdistributor, **written and switched off** | First signed distributor |
@@ -163,7 +163,7 @@ The ACK erases the datum from the GPS. If the only disk breaks afterwards, that 
 
 ## 6. Permissions, session and log
 
-Everything is enforced by the database, so a bug in the API cannot bypass it. **84 of 84 tests** ([test](../contracts/sql/test_permissions.py)).
+Everything is enforced by the database, so a bug in the API cannot bypass it. **104 of 104 tests** ([test](../contracts/sql/test_permissions.py)).
 
 | Rule | Detail |
 |---|---|
@@ -330,7 +330,7 @@ Reference case: [TanStack, 2026](https://tanstack.com/blog/npm-supply-chain-comp
 | On save | Format and `go vet` | 0.2 s |
 | Every change, **blocks** | Packages, hashes, core and texts | < 5 s |
 | | Acceptance with real PostgreSQL | 30–40 s |
-| Every night, notifies | `govulncheck`, OSV, 45 deliberate breakages, races | about 2 min |
+| Every night, notifies | `govulncheck`, OSV, 56 deliberate breakages, races | about 2 min |
 | Once a week | **A single** grouped update proposal | — |
 
 - **Urgent patch:** while there is a single person, the 7-day wait is not bypassed and `exceptions.txt` stays empty. An exception requires a second person's approval (P-9), re-evaluated before the pilot.
