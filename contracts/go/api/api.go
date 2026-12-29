@@ -46,6 +46,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/v1/session", s.signIn)
 	mux.HandleFunc("DELETE /api/v1/session", s.signOut)
 	mux.HandleFunc("GET /api/v1/assets", s.assets)
+	mux.HandleFunc("GET /api/v1/assets/{id}/readings", s.readings)
+	mux.HandleFunc("GET /api/v1/alerts", s.alerts)
+	mux.HandleFunc("POST /api/v1/alerts/{id}/acknowledge", s.acknowledge)
 	return mux
 }
 

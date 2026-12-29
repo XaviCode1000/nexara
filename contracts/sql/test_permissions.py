@@ -356,6 +356,31 @@ with psycopg.connect(db) as c:   # everything is rolled back at the end
     c.rollback()
 
 if os.environ.get("NO_COST"): print(f"\n{ok} OK, {bad} failures"); sys.exit(bad > 0)
+print("\n# History and alerts (H1-14)")
+h14_id = su.execute("insert into security.app_user(name,email,pass_hash) values ('h14','h14@example.com','h') returning id").fetchone()[0]
+su.execute("insert into security.membership values (%s,%s,'operator')", (h14_id, O["A"]))
+h14_tok = hashlib.sha256(b"h14-token").digest()
+api.execute("select security.open_session(%s,%s,'test',%s)", (h14_id, h14_tok, O["A"])); api.commit()
+check("session_user returns the signed-in account", api.execute("select security.session_user(%s)", (h14_tok,)).fetchone()[0] == h14_id)
+api.commit()
+with api.transaction():
+    api.execute("select security.open_request(%s,%s,'alert.read')", (b"h14-token", O["A"]))
+    org = api.execute("select security.alert_org()").fetchone()[0]
+    seen = api.execute("select count(*) from notice where id=%s", (notice_ids["A"],)).fetchone()[0]
+    hidden = api.execute("select count(*) from notice where id=%s", (notice_ids["B"],)).fetchone()[0]
+    assets_seen = api.execute("select count(*) from asset").fetchone()[0]
+check("alert.read opens alerts for its organization only", org == O["A"] and seen == 1 and hidden == 0 and assets_seen == 0, (org, seen, hidden, assets_seen))
+with api.transaction():
+    api.execute("select security.open_request(%s,%s,'write')", (b"h14-token", O["A"]))
+    write_org = api.execute("select security.alert_org()").fetchone()[0]
+check("alert.read is the only action that opens alerts", write_org is None, str(write_org))
+api.execute("select security.close_session(%s)", (h14_tok,)); api.commit()
+check("session_user returns nothing for a revoked session", api.execute("select security.session_user(%s)", (h14_tok,)).fetchone()[0] is None)
+api.commit()
+aud2 = psycopg.connect(db.replace("user=postgres", "user=app_audit"))
+check("a log-only role cannot call the session helpers", "permission denied" in str(fails("select security.session_user(%s)", (h14_tok,), conn=aud2)[1]) and "permission denied" in str(fails("select security.alert_org()", conn=aud2)[1]))
+aud2.close()
+
 print("\n# Cost (2 CPU, local disk; indicative)")
 su.execute("insert into security.org(parent_id,kind,name) select %s,'customer','c'||g from generate_series(1,2000) g", (O["platform"],))
 su.execute("insert into reading select %s,%s,%s+1000+g%%50,'temperature','2026-12-01'::timestamptz + g*interval '2 s',false,now(),4.5,'valid',null,2 from generate_series(0,999999) g", (O["B"], assets["B"], assets["B"]))
