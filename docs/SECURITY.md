@@ -57,11 +57,12 @@ The `Test…` tests are in [contracts/go](../contracts/go/) and are run with `./
 | Support requires a reason and only reads | Tested | Permissions |
 | Password with Argon2id, 19 MiB, 2 passes ([OWASP](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html)) | **Pending** | H1-12 |
 | Attempt limit and uniform response | **Pending** | H1-12 |
-| Cookie `__Host-`, `Secure`, `HttpOnly`, and `Origin` check | **Pending** | H1-12 |
+| Cookie `__Host-`, `Secure`, `HttpOnly`, and `Origin` check | **Tested** | `TestSession` (H1-12) |
 | Closed list of actions | **Pending** | H1-04 |
 | Record rejected accesses in the log | **Pending** | H1-12. Today rejection rolls back the transaction and no row is left |
 | Absolute session cap: 90 days from sign-in (30 days without use kept) | **Pending** | H1-04 (DL-42) |
 | Second factor always for support, including reads (12 h) | **Pending** | H1-04 (DL-42) |
+| `Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; object-src 'none'` (no `unsafe-inline`/`unsafe-eval`) | **Tested** | `TestWeb` (H1-17) |
 
 ---
 
@@ -92,7 +93,9 @@ The `Test…` tests are in [contracts/go](../contracts/go/) and are run with `./
 
 **Live assets (H1-13):** `GET /api/v1/assets` opens one transaction per request with `security.open_request` (or `security.continue_request` for a `cursor`), and every read runs inside it with `app.request` set; the organization always comes from the session (`security.session_org`), chosen at sign-in via `security.open_session` (single-organization accounts may omit `org_id`; multiple organizations must choose; unknown membership is rejected with no session row). A client-supplied `org_id` in the query, JSON body or any `Organization`/`X-Org-Id`/`X-Organization-Id` header is rejected with 400 before any database work. Without position permission the response has `position: null` and `position_why: "no_permission"`, never coordinates; shared assets are visible only through an active sensor or position grant (`asset_permission`).
 
-**The tests bite:** `mutants.sh` breaks 75 things on purpose and all 75 are detected.
+**Web app (H1-17):** `gps api` serves the built `contracts/web/dist` at `/` and unknown non-API GET paths with the CSP above; hashed `/assets/*` are served with their content type and `Cache-Control: public, max-age=31536000, immutable`, a missing asset returns 404 and `/api/v1/*` is untouched. The built `index.html` has no inline `<script>`, no inline `<style>` and no `style=` attribute. Static files come from a runtime directory found from the working directory or executable (`web/dist` or `contracts/web/dist`), without a new required environment variable, so a clean checkout builds and tests Go without running pnpm. Freshness in the browser uses `server_now` plus a monotonic clock, never the phone clock, and keeps advancing offline from the last fetched response.
+
+**The tests bite:** `mutants.sh` breaks 78 things on purpose and all 78 are detected.
 
 **What RLS does not cover:** a superuser, foreign key checks and any cache added in front. If there is ever a cache, its key carries organization, user and permission.
 
@@ -118,7 +121,7 @@ The `Test…` tests are in [contracts/go](../contracts/go/) and are run with `./
 
 | Control | Status | Test or task |
 |---|---|---|
-| Exact version, lockfile and hash | Tested in pnpm and Go | `verify.py`: 107 packages. Python: PEP 723 and `UV_EXCLUDE_NEWER`; no hashes yet |
+| Exact version, lockfile and hash | Tested in pnpm and Go | `verify.py`: 107 packages in `supply/lock` and `web`, 2 in `ui`, 19 in Go. Python: PEP 723 and `UV_EXCLUDE_NEWER`; no hashes yet |
 | 7-day wait, no scripts, official registry only | Tested | `verify.py`, `pnpm-workspace.yaml` and `UV_EXCLUDE_NEWER` in `mise.toml` |
 | Known vulnerabilities | Tested: 0 | `govulncheck` 1.11.0 and `pnpm audit` |
 | Go with patches | Tested | `toolchain go1.27.5` in `go.mod`. Without that line, an old Go downloaded 1.27.0, with 21 advisories |

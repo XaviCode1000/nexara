@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 
@@ -37,7 +38,7 @@ func api(lookup func(string) (string, bool), stdout, stderr io.Writer) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	server := &http.Server{
-		Handler:           authapi.New(pool, origin, realClock{}.Now, log).Handler(),
+		Handler:           authapi.New(pool, origin, realClock{}.Now, log, webDistDir()).Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		WriteTimeout:      30 * time.Second,
@@ -57,4 +58,35 @@ func api(lookup func(string) (string, bool), stdout, stderr io.Writer) error {
 	shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	return server.Shutdown(shutdown)
+}
+
+// webDistDir finds the built web app without a new required environment variable:
+// it looks for web/dist or contracts/web/dist from the working directory or the
+// executable, walking up a few parents. Without a build it returns "", so the
+// API still starts and only the static pages are unavailable.
+func webDistDir() string {
+	var roots []string
+	if wd, err := os.Getwd(); err == nil {
+		roots = append(roots, wd)
+	}
+	if exe, err := os.Executable(); err == nil {
+		roots = append(roots, filepath.Dir(exe))
+	}
+	for _, root := range roots {
+		dir := root
+		for i := 0; i < 7; i++ {
+			for _, rel := range []string{"web/dist", "contracts/web/dist"} {
+				candidate := filepath.Join(dir, rel)
+				if info, err := os.Stat(filepath.Join(candidate, "index.html")); err == nil && !info.IsDir() {
+					return candidate
+				}
+			}
+			parent := filepath.Dir(dir)
+			if parent == dir {
+				break
+			}
+			dir = parent
+		}
+	}
+	return ""
 }

@@ -20,13 +20,14 @@ Prerequisites come from `mise install`: Go 1.27.5, Node 26, pnpm, uv, golangci-l
 |---|---|---:|
 | JSON contract | 12 checks; 8 are errors it must reject | 1 s |
 | FR/AR/EN texts | 583 checks: plurals, numbers, times and isolation | 1 s |
-| Packages | Age, hash and origin of 107 packages | 4 s; the first time, 26 s |
+| Packages | Age, hash and origin of 107 packages in `supply/lock` and `web`, 2 in `ui` and 19 in Go | 4 s; the first time, 26 s |
+| Web dependencies, build and tests | `contracts/web`: frozen install, Vite build and `node --test` (freshness, bidi, i18n, CSP, 150 KB budget) | ~5 s |
 | Go lint | `golangci-lint` with `contracts/go/.golangci.yml`: 0 issues | 2–5 s |
 | Quality limits | File size (500 lines) and suppression comments | < 1 s |
 | Permissions | 126 tests of isolation, session, sign-in, session organization, history and alerts, log, raw retirement and rules | 9–12 s |
 | Core and ingestion | ACK, cuts, duplicates, rules engine, `gps rules` and live assets, with real PostgreSQL | 1–2 min |
 | Data races (`--todo`) | The above, with Go's detector | 40 s |
-| 75 breakages (`--todo`) | Tests fail when they should | 60 s |
+| 78 breakages (`--todo`) | Tests fail when they should | 60 s |
 
 It uses a disposable database on port 5544. **Everything runs in series:** two at once give false failures.
 
@@ -65,6 +66,7 @@ From `contracts/`, with the database from section 2. If the shell is not activat
 | Go vulnerabilities | `cd go && go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...` |
 | Package vulnerabilities | `cd supply/lock && pnpm audit` |
 | Texts | `node ui/verify_texts.mjs` |
+| Web app | `cd web && pnpm install --frozen-lockfile --ignore-scripts && pnpm run build && pnpm test` |
 
 With `NO_COST=1`, the permissions test skips timing measurements.
 
@@ -88,6 +90,7 @@ With `NO_COST=1`, the permissions test skips timing measurements.
 | Decoder | Official frame, truncated frame, error value and `FuzzDecode` |
 | Rule | Gap, restart mid-way, late data and oscillation at the boundary |
 | Text | The three languages and the six Arabic plurals |
+| Web app | Freshness thresholds from `server_now` + monotonic clock, expired `—` plus last valid time, `lang`/`dir` together, FR/AR/EN, no inline script/style and 150 KB gzip -9 budget |
 | Periodic task | Twice in a row and with the clock ahead |
 
 ---
@@ -108,3 +111,22 @@ Checks that nothing expires. Done on 24-12-2026 with [futuro.sh](../evidencias/2
 ## 7. With the real GPS
 
 The nine tests and their order are in [QUESTIONS.md](QUESTIONS.md#3-what-still-needs-testing). Each capture is stored as a permanent case, **changing the IMEI, the MAC and the coordinates first**, and recalculating the CRC.
+
+---
+
+## 8. Web app
+
+The React app lives in `contracts/web` with the versions pinned in `contracts/supply/lock/package.json` (React 19.3.1, Vite 8.4.4, TypeScript 7.0.2 and the TanStack/MapLibre set for later tasks). `pnpm test` runs `node --test *_test.mjs`; there is no browser test runner and no added test dependency. It checks freshness thresholds from `server_now` plus the monotonic clock, the expired `—` with last valid time, `lang`/`dir` together, FR/AR/EN lookup, no Unicode bidi controls in DOM text, the API sign-in errors, the built `index.html` without inline script/style/`style=`, and the 150 KB compressed budget with gzip -9.
+
+```bash
+cd contracts/web
+pnpm install --frozen-lockfile
+pnpm run build
+pnpm test
+```
+
+`contracts/test.sh` runs the same frozen install, build and tests before the Go tests, so `TestWeb` sees the built `contracts/web/dist`. `mise run quick` stays free of pnpm. The full check for the Go side is:
+
+```bash
+cd contracts/go && go test -count=1 -v -run TestWeb ./cmd/gps
+```

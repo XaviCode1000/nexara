@@ -232,5 +232,55 @@
   "fr": "Carte schématique, sans échelle",
   "ar": "خريطة تخطيطية بلا مقياس",
   "en": "Schematic map, not to scale"
+ },
+ "ui.sign_in": {
+  "fr": "Se connecter",
+  "ar": "تسجيل الدخول",
+  "en": "Sign in"
+ },
+ "ui.email": {
+  "fr": "Adresse e-mail",
+  "ar": "البريد الإلكتروني",
+  "en": "Email"
+ },
+ "ui.password": {
+  "fr": "Mot de passe",
+  "ar": "كلمة المرور",
+  "en": "Password"
+ },
+ "ui.assets": {
+  "fr": "Équipements",
+  "ar": "المعدات",
+  "en": "Assets"
+ },
+ "ui.loading": {
+  "fr": "Chargement…",
+  "ar": "جارٍ التحميل…",
+  "en": "Loading…"
+ },
+ "ui.no_assets": {
+  "fr": "Aucun équipement",
+  "ar": "لا توجد معدات",
+  "en": "No assets"
+ },
+ "ui.language": {
+  "fr": "Langue",
+  "ar": "اللغة",
+  "en": "Language"
+ },
+ "lang.fr": {
+  "fr": "Français",
+  "ar": "Français",
+  "en": "Français"
+ },
+ "lang.ar": {
+  "fr": "العربية",
+  "ar": "العربية",
+  "en": "العربية"
+ },
+ "lang.en": {
+  "fr": "English",
+  "ar": "English",
+  "en": "English"
  }
 }
