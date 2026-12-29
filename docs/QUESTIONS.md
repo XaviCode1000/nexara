@@ -67,7 +67,7 @@ Factory values matter: *Open link timeout* 300 s, *Response timeout* 30 s, *ACK 
 
 | What | When it is tested |
 |---|---|
-| `<bdi>` in Chrome, Firefox and Safari | H1-16 |
+| `<bdi>` in stock Firefox and Safari (Chrome 159 and Gecko verified in H1-16) | Before the pilot: real Firefox and a Mac or an iPhone |
 | MapLibre Arabic labels | H1-19 |
 | Everything about the API, processes and React interface | Its task |
 | Frames with four sensors: how much the rate drops | H1-09 |

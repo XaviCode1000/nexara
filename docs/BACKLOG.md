@@ -236,6 +236,8 @@ cd go && go test -race -run TestAttacks ./cmd/gps
 xdg-open ui/mockup.html      # visual check; in Safari a Mac or an iPhone is needed
 ```
 
+**Implemented** (2026-12-28): captured the Arabic mockup in default `<bdi>` mode (no `ctl=1`) for 6 views (`map`, `detail2`, `detail7`, `detailb`, `alerts`, `offline`) at 1280×720 in Google Chrome 159.0.8154.112 and in Gecko via Zen 1.28b (Firefox-based), stored in `evidencias/2026-12-28/h1-16/` with `captures.log`. `2–8 °C`, `-18.4 °C` (Arabic locale `-18,4 °C`), 24-hour times and plates render correctly with `<bdi>` in both. Result recorded in `docs/DECISIONS.md` DL-50. Not tested: stock Firefox and Safari (not available on this Linux host; Safari needs a Mac or an iPhone, and WebKitGTK/Epiphany automation crashes); both stay in `docs/QUESTIONS.md` for a check before the pilot.
+
 ### H1-17 · React: sign in and list
 **Do:** `contracts/web`, with the exact versions from [supply/lock](../contracts/supply/lock/package.json). `gps api` serves the files.
 **Acceptance**
