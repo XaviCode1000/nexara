@@ -204,6 +204,8 @@ Reading 1,000 readings goes from 1.5–1.8 ms to 2.5–3.6 ms (p50, three measur
 
 **Decoding (H1-09):** `gps decode` drains pending packets in order through `Store.ProcessNext` as `app_ingest`. Each packet is decoded and saved in one transaction, so killing the process midway neither loses nor repeats records. While the queue is empty it waits 2 s, and 5 s after a database error, so it does not poll in a tight loop. It exposes the lag on stdout (`decode_lag pending=N oldest_age_s=N`, database clock) at startup and on every idle turn.
 
+**Route inventory (H1-15):** `Server.routes()` is the single list of registered routes; `Handler()` serves it and `Routes()` exposes it so `TestAttacks` covers every route and a new one without a case fails.
+
 **History and alerts (H1-14):** `GET /api/v1/assets/{id}/readings?from=&to=` accepts at most 24 h, logs `asset.history` with the asset and interval, and marks gaps longer than two 30 s cadences (including interval edges). `GET /api/v1/alerts` logs `alert.read`, which by DL-42 sees notices and incidents of its organization but no telemetry, assets or state. `POST /api/v1/alerts/{id}/acknowledge` logs `write` (admin/operator only), stores `acked_by` from `security.session_user` and `acked_at`, and never closes the incident.
 
 **Interface and sessions (H1-12):** `gps api` serves `POST /api/v1/session` and `DELETE /api/v1/session` on `GPS_HTTP_ADDR`. Passwords are Argon2id (19 MiB, 2 passes, 1 thread); sign-in and sign-out go through `security definer` functions granted to `app_api` (`login_account`, `open_session`, `session_orgs`, `close_session`). The cookie is `__Host-session` (`Path=/`, `HttpOnly`, `Secure`, `SameSite=Lax`) and the database holds only its SHA-256. Unsafe requests must come from `GPS_ORIGIN`. Failed sign-ins are throttled: 5 in 15 minutes per account and 20 per IP. `gps user create` makes test accounts with the password read from stdin.
@@ -336,7 +338,7 @@ Reference case: [TanStack, 2026](https://tanstack.com/blog/npm-supply-chain-comp
 | On save | Format and `go vet` | 0.2 s |
 | Every change, **blocks** | Packages, hashes, core and texts | < 5 s |
 | | Acceptance with real PostgreSQL | 30–40 s |
-| Every night, notifies | `govulncheck`, OSV, 72 deliberate breakages, races | about 2 min |
+| Every night, notifies | `govulncheck`, OSV, 75 deliberate breakages, races | about 2 min |
 | Once a week | **A single** grouped update proposal | — |
 
 - **Urgent patch:** while there is a single person, the 7-day wait is not bypassed and `exceptions.txt` stays empty. An exception requires a second person's approval (P-9), re-evaluated before the pilot.

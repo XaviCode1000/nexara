@@ -56,6 +56,10 @@ mut "org_id accepted from the client" api/assets.go "if offending {" "if false &
 mut "position always hidden" api/assets.go "if !e.canSeePos {" "if true {" ./cmd/gps TestAssets
 mut "cursor does not continue the request" api/assets.go "if cursor != \"\" {" "if false {" ./cmd/gps TestAssets
 mut "sensor error loses its cause" api/assets.go "if quality != string(contracts.Valid) {" "if false {" ./cmd/gps TestAssets
+mut "routes are not listed for the attack suite" api/api.go "return out" "return nil" ./cmd/gps TestAttacks
+mut "acknowledge accepts another company's alert" api/history.go "where id = \$2 and acked_by is null returning id, acked_by, acked_at" "where \$2 > 0 and acked_by is null returning id, acked_by, acked_at" ./cmd/gps TestAttacks
+mut "unknown asset returns 200 instead of 404" api/history.go "if !visible {" "if false && !visible {" ./cmd/gps TestAttacks
+
 # Same with SQL. It goes last because it recreates the database used by the ones above.
 mutsql(){ rm -rf $M; cp -r "$A/sql" $M; python3 - "$M/migrations/$2" "$3" "$4" <<'PY'
 import sys; p,a,b=sys.argv[1:]; s=open(p).read(); assert a in s,a; open(p,'w').write(s.replace(a,b,1))

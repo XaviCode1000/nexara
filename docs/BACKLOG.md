@@ -229,6 +229,8 @@ cd go && go test -run 'TestHistory|TestAlerts' ./cmd/gps
 cd go && go test -race -run TestAttacks ./cmd/gps
 ```
 
+**Implemented** (2026-12-29): the API now builds its mux from one `s.routes()` list exposed as `Server.Routes()`, so `TestAttacks` walks every registered route instead of a hand-written list. `TestAttacks` asserts that the case table `attacksRoutes` matches the routes registered in `contracts/go/api/api.go` (a new route without a case turns the test red, and any route added outside `s.routes()` also fails), that a company-B session gets the same 404 body and status for a company-A id and a nonexistent id on readings and acknowledge (and no mutation), that revoked, expired, disabled-user and removed-membership sessions get 401 on the next request on every authenticated route, and that 200 concurrent requests from two companies return only the caller's own data under `-race`. Tests: `TestAttacks` (three subtests) and `TestAttacksCaseTableMatchesSource`, 3 new Go breakages (75 total).
+
 ### H1-16 · Mockup in real browsers
 **Do:** open [mockup.html](../contracts/ui/mockup.html) in Arabic in Chrome, Firefox and Safari. **It is the first thing in the interface:** it decides whether `<bdi>` or Unicode controls are used.
 **Acceptance**
