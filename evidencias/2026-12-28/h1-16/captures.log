@@ -1,0 +1,45 @@
+H1-16 — Mockup in real browsers (Arabic, <bdi> default mode)
+Date: 2026-12-28
+Worktree: /home/xavi/Proyectos/nexara-wt/docs/h1-16-mockup-browsers (base f015fad)
+
+Engines used
+- Google Chrome 159.0.8154.112 (/usr/bin/google-chrome -> ~/.local/share/chrome-cft/chrome-linux64/chrome)
+- Mozilla Zen 1.28b (~/.local/bin/zen), Firefox-based Gecko browser (proxy for Firefox, not stock Firefox)
+
+Engines NOT available on this Linux host
+- stock Firefox (firefox / firefox-esr): not installed; /opt/firefox and /usr/lib/firefox absent
+- Safari: macOS or iOS only (docs/BACKLOG.md H1-16)
+- Playwright, Puppeteer, Obscura: not installed; no ms-playwright or puppeteer cache
+- WebKitGTK: WebKitWebDriver present but /usr/libexec/webkitgtk-6.0/MiniBrowser missing;
+  Epiphany 51.3 in --automation-mode crashed on session start
+  (ephy_embed_container_get_active_child assertion failed). WebKit engine is not Safari anyway.
+
+Method
+- Page: contracts/ui/mockup.html, Arabic (#lang=ar), default <bdi> isolation (NO #ctl=1)
+- Size: 1280x720, scale 1, six views:
+  map, detail2 (view=map&asset=2), detail7 (view=map&asset=7),
+  detailb (view=map&asset=b), alerts, offline (view=map&scene=offline)
+
+Chrome command (one per view)
+  google-chrome --headless=new --disable-gpu --hide-scrollbars --no-first-run \
+    --user-data-dir=/tmp/chrome-h116 --window-size=1280,720 \
+    --screenshot=<out> "file://.../contracts/ui/mockup.html#lang=ar&<view>"
+
+Zen command (one per view)
+  ~/.local/bin/zen --headless --no-remote --profile /tmp/zen-h116 \
+    --window-size 1280,720 --screenshot <out> \
+    "file://.../contracts/ui/mockup.html#lang=ar&<view>"
+
+Files
+- chrome_ar_wide_{map,detail2,detail7,detailb,alerts,offline}.png
+- zen_ar_wide_{map,detail2,detail7,detailb,alerts,offline}.png
+
+Result (checked visually in both engines)
+- "2–8 °C" (map list, detail2 alert and range line, alerts page) reads correctly.
+- "-18,4 °C" (list row and detailb sensor value; Arabic locale decimal comma) reads correctly.
+- 24-hour times (11:30, 11:05, 10:20, 08:55, ...) and plates (00871-119-09, 01234-116-16,
+  04410-121-31) read correctly; Arabic names (شاحنة 7, مبرّد (B)) keep their order.
+- <bdi> isolation works in the default mockup mode; no broken reversal observed.
+
+Not tested
+- Stock Firefox and Safari (see engines NOT available).

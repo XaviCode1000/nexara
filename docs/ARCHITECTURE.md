@@ -307,7 +307,7 @@ Without isolation, **7 of 8 test texts get out of order** in Arabic: "2–8 °C"
 **About rule 11.** Morocco moved to permanent UTC+0 on 20-9-2026 ([IANA](https://data.iana.org/time-zones/tzdb/NEWS)). A Node with the old time database still adds an hour. In a temperature history, that is a false datum.
 
 **Not checked**
-- `<bdi>` in Chrome, Safari and Firefox. Obscura ignores it, so the screenshots use Unicode controls.
+- `<bdi>` in stock Firefox and Safari. Obscura ignores it, so the mockup screenshots use Unicode controls; the Arabic mockup was verified with `<bdi>` in Chrome 159 and Gecko (Zen 1.28b) in H1-16 (`evidencias/2026-12-28/h1-16/`).
 - I wrote the Arabic myself: it needs native review.
 - Screen reader, keyboard and contrast. No real user has seen the mockup.
 
