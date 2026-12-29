@@ -225,11 +225,12 @@ func TestAssets(t *testing.T) {
 			name, path, body string
 			headers          map[string]string
 		}{
-			{"query", "/api/v1/assets?org_id=1", "", nil},
-			{"body", "/api/v1/assets", `{"org_id":1}`, nil},
-			{"header X-Org-Id", "/api/v1/assets", "", map[string]string{"X-Org-Id": "1"}},
-			{"header X-Organization-Id", "/api/v1/assets", "", map[string]string{"X-Organization-Id": "1"}},
+			{"query", "/api/v1/assets?org_id=1", "", nil}, {"body", "/api/v1/assets", `{"org_id":1}`, nil},
+			{"header X-Org-Id", "/api/v1/assets", "", map[string]string{"X-Org-Id": "1"}}, {"header X-Organization-Id", "/api/v1/assets", "", map[string]string{"X-Organization-Id": "1"}},
 			{"header Organization", "/api/v1/assets", "", map[string]string{"Organization": "1"}},
+			{"query organization_id", "/api/v1/assets?organization_id=1", "", nil}, {"body organization_id", "/api/v1/assets", `{"organization_id":1}`, nil},
+			{"header Organization-Id", "/api/v1/assets", "", map[string]string{"Organization-Id": "1"}},
+			{"header X-Org", "/api/v1/assets", "", map[string]string{"X-Org": "1"}},
 		}
 		before := dbValue[int](t, dsn, `select count(*)::int from security.access_log`)
 		for _, tc := range cases {

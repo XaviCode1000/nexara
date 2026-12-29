@@ -126,12 +126,15 @@ func (s *Server) assets(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "invalid cursor")
 		return
 	}
-	raw, tokenHash, ok := sessionToken(r)
+	token, tokenHash, ok := sessionToken(r)
 	if !ok {
 		writeErr(w, http.StatusUnauthorized, "no session")
 		return
 	}
-	resp, status, err := s.liveAssets(r.Context(), raw, tokenHash, cursor)
+	// token is the cookie value: open_request and continue_request hash it
+	// themselves to match security.session.token_hash, while session_org takes
+	// the hash (the sha256 of the same cookie value).
+	resp, status, err := s.liveAssets(r.Context(), token, tokenHash, cursor)
 	if err != nil {
 		s.Log("assets_error", err.Error())
 		writeErr(w, http.StatusInternalServerError, "could not load assets")
@@ -171,12 +174,12 @@ func normalizeKey(s string) string {
 
 func isOrgKey(k string) bool {
 	n := normalizeKey(k)
-	return n == "orgid" || n == "organization" || n == "org"
+	return n == "org" || strings.HasPrefix(n, "orgid") || strings.HasPrefix(n, "organization")
 }
 
 func isOrgHeader(h string) bool {
 	n := normalizeKey(h)
-	return isOrgKey(h) || strings.Contains(n, "orgid") || strings.HasPrefix(n, "xorgan")
+	return n != "origin" && (isOrgKey(h) || strings.Contains(n, "org"))
 }
 
 func containsOrgField(v any) bool {
@@ -225,7 +228,7 @@ func clientSuppliesOrgID(w http.ResponseWriter, r *http.Request) (bool, error) {
 	return containsOrgField(parsed), nil
 }
 
-func (s *Server) liveAssets(ctx context.Context, rawToken, tokenHash []byte, cursor string) (liveResponse, int, error) {
+func (s *Server) liveAssets(ctx context.Context, token, tokenHash []byte, cursor string) (liveResponse, int, error) {
 	tx, err := s.Pool.Begin(ctx)
 	if err != nil {
 		return liveResponse{}, 0, err
@@ -240,7 +243,7 @@ func (s *Server) liveAssets(ctx context.Context, rawToken, tokenHash []byte, cur
 	if err != nil {
 		return liveResponse{}, 0, err
 	}
-	requestID, status, err := openLiveRequest(ctx, tx, rawToken, *orgID, cursor)
+	requestID, status, err := openLiveRequest(ctx, tx, token, *orgID, cursor)
 	if err != nil || status != 0 {
 		return liveResponse{}, status, err
 	}
@@ -266,10 +269,10 @@ func (s *Server) liveAssets(ctx context.Context, rawToken, tokenHash []byte, cur
 	}, 0, nil
 }
 
-func openLiveRequest(ctx context.Context, tx pgx.Tx, rawToken []byte, orgID int64, cursor string) (string, int, error) {
+func openLiveRequest(ctx context.Context, tx pgx.Tx, token []byte, orgID int64, cursor string) (string, int, error) {
 	if cursor != "" {
 		var continued bool
-		if err := tx.QueryRow(ctx, `select security.continue_request($1::bytea, $2::uuid)`, rawToken, cursor).Scan(&continued); err != nil {
+		if err := tx.QueryRow(ctx, `select security.continue_request($1::bytea, $2::uuid)`, token, cursor).Scan(&continued); err != nil {
 			return "", 0, err
 		}
 		if !continued {
@@ -278,7 +281,7 @@ func openLiveRequest(ctx context.Context, tx pgx.Tx, rawToken []byte, orgID int6
 		return cursor, 0, nil
 	}
 	var requestID string
-	err := tx.QueryRow(ctx, `select security.open_request($1::bytea, $2::bigint, 'asset.live')::text`, rawToken, orgID).Scan(&requestID)
+	err := tx.QueryRow(ctx, `select security.open_request($1::bytea, $2::bigint, 'asset.live')::text`, token, orgID).Scan(&requestID)
 	if err != nil {
 		var pe *pgconn.PgError
 		if errors.As(err, &pe) && pe.Code == "28000" {

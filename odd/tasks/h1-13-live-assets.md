@@ -1,6 +1,6 @@
 # H1-13 · Live assets
 
-Worktree: `/home/xavi/Proyectos/nexara-wt/feat/h1-13-live-assets`, branch `feat/h1-13-live-assets`, base `f015fad`.
+Branch `feat/h1-13-live-assets` in its own worktree, base `f015fad`.
 
 ## Specs
 
