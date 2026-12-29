@@ -14,11 +14,11 @@
 
 | Exists and is tested | Does not exist yet |
 |---|---|
-| TCP reception with ACK only after saving | HTTP API |
+| TCP reception with ACK only after saving | History and alert routes, HTTP attack checks |
 | Codec 8 Extended decoder | **Codec 8 decoder** (saved and acknowledged, not interpreted) |
 | Raw, history and current state in PostgreSQL; `gps rules` runs `Rule.Step` and `Replay` per sensor and saves state, incidents and notices (H1-11) | Real delivery of notices |
 | Rules engine, as pure functions | — |
-| Row-level permissions, session and access log | React interface (there is an HTML mockup) |
+| Row-level permissions, session, live assets API and access log | React interface (there is an HTML mockup) |
 | Texts in FR, AR and EN | Real map, backups, second server, monitoring |
 
 **The GPS is simulated.** The code is contracts with tests, not a product: [contracts/](../contracts/README.md). One command repeats everything in about 2 minutes.
@@ -163,7 +163,7 @@ The ACK erases the datum from the GPS. If the only disk breaks afterwards, that 
 
 ## 6. Permissions, session and log
 
-Everything is enforced by the database, so a bug in the API cannot bypass it. **115 of 115 tests** ([test](../contracts/sql/test_permissions.py)).
+Everything is enforced by the database, so a bug in the API cannot bypass it. **121 of 121 tests** ([test](../contracts/sql/test_permissions.py)).
 
 | Rule | Detail |
 |---|---|
@@ -205,6 +205,8 @@ Reading 1,000 readings goes from 1.5–1.8 ms to 2.5–3.6 ms (p50, three measur
 **Decoding (H1-09):** `gps decode` drains pending packets in order through `Store.ProcessNext` as `app_ingest`. Each packet is decoded and saved in one transaction, so killing the process midway neither loses nor repeats records. While the queue is empty it waits 2 s, and 5 s after a database error, so it does not poll in a tight loop. It exposes the lag on stdout (`decode_lag pending=N oldest_age_s=N`, database clock) at startup and on every idle turn.
 
 **Interface and sessions (H1-12):** `gps api` serves `POST /api/v1/session` and `DELETE /api/v1/session` on `GPS_HTTP_ADDR`. Passwords are Argon2id (19 MiB, 2 passes, 1 thread); sign-in and sign-out go through `security definer` functions granted to `app_api` (`login_account`, `open_session`, `session_orgs`, `close_session`). The cookie is `__Host-session` (`Path=/`, `HttpOnly`, `Secure`, `SameSite=Lax`) and the database holds only its SHA-256. Unsafe requests must come from `GPS_ORIGIN`. Failed sign-ins are throttled: 5 in 15 minutes per account and 20 per IP. `gps user create` makes test accounts with the password read from stdin.
+
+**Live assets (H1-13):** `gps api` also serves `GET /api/v1/assets` with the shape of [live.example.json](../contracts/ui/live.example.json). Each request is one transaction opened with `security.open_request(token, session_org, 'asset.live')`, or `security.continue_request` when `cursor=` carries a previous `next_cursor`; every query runs inside it with `app.request` set. Migration `0007_session_org.sql` adds the nullable `security.session.org_id` chosen at sign-in (single-organization accounts may omit the choice; multiple organizations must choose it), the `security.session_org` function, and a shared view policy on `asset` for sensor or position grants. A client `org_id` in the query, body or header is rejected with 400 before the database; without a position permission the asset has `position: null` and `position_why: "no_permission"`. Freshness uses the default 30 s cadence (`contracts.NewFreshness`); sensor values come from `reading_state`, positions from `position_state` with coordinates converted from 1e7 degrees; 100 assets answer under 300 ms at p95 in `TestAssets`.
 
 ---
 
@@ -332,7 +334,7 @@ Reference case: [TanStack, 2026](https://tanstack.com/blog/npm-supply-chain-comp
 | On save | Format and `go vet` | 0.2 s |
 | Every change, **blocks** | Packages, hashes, core and texts | < 5 s |
 | | Acceptance with real PostgreSQL | 30–40 s |
-| Every night, notifies | `govulncheck`, OSV, 64 deliberate breakages, races | about 2 min |
+| Every night, notifies | `govulncheck`, OSV, 68 deliberate breakages, races | about 2 min |
 | Once a week | **A single** grouped update proposal | — |
 
 - **Urgent patch:** while there is a single person, the 7-day wait is not bypassed and `exceptions.txt` stays empty. An exception requires a second person's approval (P-9), re-evaluated before the pilot.

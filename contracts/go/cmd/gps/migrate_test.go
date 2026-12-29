@@ -148,7 +148,6 @@ func TestMigrateEmptyDatabaseAndRepeat(t *testing.T) {
 	bin := buildGPS(t)
 	work := contractsRoot(t)
 	dsn := scratchDatabase(t, base)
-
 	code, out := runMigrate(t, bin, work, dsn)
 	if code != 0 {
 		t.Fatalf("migrate on empty database: exit = %d, want 0; output: %s", code, out)
@@ -176,8 +175,10 @@ func TestMigrateEmptyDatabaseAndRepeat(t *testing.T) {
 			t.Errorf("after migrate security.app_user.%s is missing", col)
 		}
 	}
-	if got := dbValue[bool](t, dsn, "select to_regprocedure('security.login_account(text)') is not null"); !got {
-		t.Errorf("after migrate security.login_account is missing")
+	for _, fn := range []string{"security.login_account(text)", "security.open_session(bigint,bytea,text,bigint)", "security.session_org(bytea)"} {
+		if got := dbValue[bool](t, dsn, "select to_regprocedure($1) is not null", fn); !got {
+			t.Errorf("after migrate %s is missing", fn)
+		}
 	}
 	month := dbValue[string](t, dsn, "select to_char(now() at time zone 'UTC', 'YYYY_MM')")
 	if got := dbValue[bool](t, dsn, "select to_regclass('public.reading_"+month+"') is not null"); !got {
@@ -209,7 +210,6 @@ func TestMigrateEmptyDatabaseAndRepeat(t *testing.T) {
 			t.Errorf("role %s: login = %v, super = %v, password null = %v; want login, not super, no password", role, login, super, passwordNull)
 		}
 	}
-
 	tables := dbValue[int](t, dsn, "select count(*)::int from pg_tables where schemaname in ('public', 'security')")
 	code, out = runMigrate(t, bin, work, dsn)
 	if code != 0 {
@@ -221,8 +221,8 @@ func TestMigrateEmptyDatabaseAndRepeat(t *testing.T) {
 	if got := dbValue[int](t, dsn, "select count(*)::int from pg_tables where schemaname in ('public', 'security')"); got != tables {
 		t.Errorf("repeating migrate changed table count from %d to %d", tables, got)
 	}
-	if got := dbValue[int](t, dsn, "select count(*)::int from schema_migration"); got != 6 {
-		t.Errorf("schema_migration rows = %d, want 6", got)
+	if got := dbValue[int](t, dsn, "select count(*)::int from schema_migration"); got != 7 {
+		t.Errorf("schema_migration rows = %d, want 7", got)
 	}
 }
 

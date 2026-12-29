@@ -41,15 +41,15 @@ func TestCheckApplied(t *testing.T) {
 			name: "later compatible migration is tolerated",
 			applied: []appliedMigration{
 				{version: 1, name: file.name, hash: file.hash[:], compatible: true},
-				{version: 7, name: "0007_later.sql", hash: file.hash[:], compatible: true},
+				{version: 8, name: "0008_later.sql", hash: file.hash[:], compatible: true},
 			},
 			files: []migration{file},
 		},
 		{
 			name:    "later incompatible migration is refused",
-			applied: []appliedMigration{{version: 7, name: "0007_contract.sql", hash: file.hash[:], compatible: false}},
+			applied: []appliedMigration{{version: 8, name: "0008_contract.sql", hash: file.hash[:], compatible: false}},
 			files:   []migration{file},
-			wantErr: "database has an incompatible migration 0007_contract.sql (version 7) later than this binary's schema version 6; refusing to start",
+			wantErr: "database has an incompatible migration 0008_contract.sql (version 8) later than this binary's schema version 7; refusing to start",
 		},
 	}
 	for _, tc := range cases {
