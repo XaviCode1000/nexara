@@ -80,3 +80,7 @@ mutsql "rules tables without forced RLS" 0004_rules.sql "alter table %I enable r
 mutsql "notice key ignores a missing sensor" 0004_rules.sql "unique nulls not distinct (rule_id, asset_id, sensor_id, start, kind)" "unique (rule_id, asset_id, sensor_id, start, kind)"
 mutsql "rule creation allowed with write alone" 0004_rules.sql "create policy write on rule for insert to app_api with check (org_id = (select security.own_org_admin()));" "create policy write on rule for insert to app_api with check (org_id = (select security.own_org()));"
 rm -rf $M
+mut "readings accept more than 24 h" api/history.go "to.Sub(from) > readingsMaxRange" "to.Sub(from) > 48*time.Hour" ./cmd/gps TestHistory
+mut "gaps are never marked" api/history.go "limit := 2 * liveSensorCadence" "limit := 1000 * time.Hour" ./cmd/gps TestHistory
+mut "reader can acknowledge" api/history.go 'role != "admin" && role != "operator"' 'role != "nobody"' ./cmd/gps TestAlerts
+mut "acknowledge uses alert.read instead of write" api/history.go "select security.open_request(\$1::bytea, \$2::bigint, 'write')" "select security.open_request(\$1::bytea, \$2::bigint, 'alert.read')" ./cmd/gps TestAlerts
