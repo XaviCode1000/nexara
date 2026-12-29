@@ -39,17 +39,42 @@ func New(pool *pgxpool.Pool, origin string, now func() time.Time, log func(kind,
 	return &Server{Pool: pool, Origin: origin, Limiter: NewLimiter(now), Now: now, Log: log}
 }
 
+type route struct {
+	pattern string
+	handler func(http.ResponseWriter, *http.Request)
+}
+
+// routes is the single list of registered routes: Handler serves it and
+// Routes exposes it, so a new route without an attack case in TestAttacks
+// turns the suite red.
+func (s *Server) routes() []route {
+	return []route{
+		{"POST /api/v1/session", s.signIn},
+		{"DELETE /api/v1/session", s.signOut},
+		{"GET /api/v1/assets", s.assets},
+		{"GET /api/v1/assets/{id}/readings", s.readings},
+		{"GET /api/v1/alerts", s.alerts},
+		{"POST /api/v1/alerts/{id}/acknowledge", s.acknowledge},
+	}
+}
+
 // Handler routes every API route. There is no session middleware: every route
-// will open its own transaction with security.open_request (DL-37).
+// opens its own transaction with security.open_request (DL-37).
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
-	mux.HandleFunc("POST /api/v1/session", s.signIn)
-	mux.HandleFunc("DELETE /api/v1/session", s.signOut)
-	mux.HandleFunc("GET /api/v1/assets", s.assets)
-	mux.HandleFunc("GET /api/v1/assets/{id}/readings", s.readings)
-	mux.HandleFunc("GET /api/v1/alerts", s.alerts)
-	mux.HandleFunc("POST /api/v1/alerts/{id}/acknowledge", s.acknowledge)
+	for _, r := range s.routes() {
+		mux.HandleFunc(r.pattern, r.handler)
+	}
 	return mux
+}
+
+// Routes lists the method and pattern of every registered route (H1-15).
+func (s *Server) Routes() []string {
+	out := make([]string, 0, len(s.routes()))
+	for _, r := range s.routes() {
+		out = append(out, r.pattern)
+	}
+	return out
 }
 
 func writeErr(w http.ResponseWriter, status int, msg string) {
