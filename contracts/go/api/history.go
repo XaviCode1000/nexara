@@ -15,7 +15,6 @@ import (
 
 const (
 	readingsMaxRange = 24 * time.Hour
-	alertsPageLimit  = 200
 	readingsTimeZone = liveTimeZoneName
 )
 
@@ -40,7 +39,7 @@ type readingPoint struct {
 	ObservedAt    string   `json:"observed_at"`
 	ReceivedAt    string   `json:"received_at"`
 	Value         *float64 `json:"value"`
-	Quality       string   `json:"quality"`
+	Quality       *string  `json:"quality"`
 	EstimatedTime bool     `json:"estimated_time"`
 }
 
@@ -202,6 +201,9 @@ func (s *Server) loadReadings(ctx context.Context, token, tokenHash []byte, asse
 	if err != nil {
 		return readingsResponse{}, 0, err
 	}
+	if err := addKnownSensors(ctx, tx, assetID, groups); err != nil {
+		return readingsResponse{}, 0, err
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return readingsResponse{}, 0, err
 	}
@@ -228,7 +230,8 @@ func collectReadings(rows pgx.Rows) (map[string]*sensorReadings, error) {
 	groups := map[string]*sensorReadings{}
 	for rows.Next() {
 		var sensorID int64
-		var channel, quality string
+		var channel string
+		var quality *string
 		var observed, received time.Time
 		var value *float64
 		var estimated bool
@@ -250,6 +253,28 @@ func collectReadings(rows pgx.Rows) (map[string]*sensorReadings, error) {
 		return nil, err
 	}
 	return groups, nil
+}
+
+// addKnownSensors includes sensors that sent nothing inside the interval, so
+// a full outage shows as a whole-interval gap instead of disappearing.
+func addKnownSensors(ctx context.Context, tx pgx.Tx, assetID int64, groups map[string]*sensorReadings) error {
+	rows, err := tx.Query(ctx, `select distinct sensor_id, channel from reading_state where asset_id = $1`, assetID)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var sensorID int64
+		var channel string
+		if err := rows.Scan(&sensorID, &channel); err != nil {
+			return err
+		}
+		key := strconv.FormatInt(sensorID, 10) + "/" + channel
+		if _, ok := groups[key]; !ok {
+			groups[key] = &sensorReadings{SensorID: strconv.FormatInt(sensorID, 10), Channel: channel, Unit: liveUnit(channel), Points: []readingPoint{}, Gaps: []readingGap{}}
+		}
+	}
+	return rows.Err()
 }
 
 // markGaps returns the intervals inside [from, to] longer than two default
@@ -325,7 +350,7 @@ func (s *Server) loadAlerts(ctx context.Context, token, tokenHash []byte) (alert
 	rows, err := tx.Query(ctx, `select n.id, n.asset_id, n.rule_id, n.sensor_id, n.start, n.kind,
 		n.incident_id, coalesce(i.end_at is null, false), i.extreme, n.acked_by, n.acked_at, n.created_at
 		from notice n left join incident i on i.id = n.incident_id
-		order by n.start desc, n.id desc limit $1`, alertsPageLimit)
+		order by n.start desc, n.id desc`)
 	if err != nil {
 		return alertsResponse{}, 0, err
 	}

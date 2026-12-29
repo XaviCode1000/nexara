@@ -87,6 +87,8 @@ func TestHistory(t *testing.T) {
 		seedReading(t, dsn, "OwnerOrg", assetID, 11, from.Add(10*time.Second), 4.1)
 		seedReading(t, dsn, "OwnerOrg", assetID, 11, from.Add(20*time.Second), 4.2)
 		seedReading(t, dsn, "OwnerOrg", assetID, 11, from.Add(320*time.Second), 4.3)
+		execSQL(t, dsn, fmt.Sprintf(`insert into reading_state(org_id, asset_id, sensor_id, channel, value, observed_at, received_at, last_attempt_at, last_quality)
+			values (%d, %d, 12, 'temperature', 5.0, '%s', '%s', '%s', 'sensor_error')`, oid, assetID, ts(now.Add(-48*time.Hour)), ts(now.Add(-48*time.Hour)), ts(now.Add(-48*time.Hour))))
 		to := from.Add(24 * time.Hour)
 		p := startAPIProcess(t, bin, dsn)
 		defer stopAPI(t, p)
@@ -107,7 +109,7 @@ func TestHistory(t *testing.T) {
 				Points   []struct {
 					ObservedAt string   `json:"observed_at"`
 					Value      *float64 `json:"value"`
-					Quality    string   `json:"quality"`
+					Quality    *string  `json:"quality"`
 				} `json:"points"`
 				Gaps []struct {
 					From string `json:"from"`
@@ -121,15 +123,18 @@ func TestHistory(t *testing.T) {
 		if out.AssetID != fmt.Sprint(assetID) || out.From != from.Format(time.RFC3339) || out.To != to.Format(time.RFC3339) {
 			t.Errorf("envelope = %+v", out)
 		}
-		if len(out.Sensors) != 1 || out.Sensors[0].SensorID != "11" || out.Sensors[0].Channel != "temperature" || out.Sensors[0].Unit != "Cel" {
+		if len(out.Sensors) != 2 || out.Sensors[0].SensorID != "11" || out.Sensors[0].Channel != "temperature" || out.Sensors[0].Unit != "Cel" {
 			t.Fatalf("sensors = %+v", out.Sensors)
 		}
 		s := out.Sensors[0]
-		if len(s.Points) != 3 || s.Points[2].Value == nil || math.Abs(*s.Points[2].Value-4.3) > 0.01 || s.Points[0].Quality != "valid" {
+		if len(s.Points) != 3 || s.Points[2].Value == nil || math.Abs(*s.Points[2].Value-4.3) > 0.01 || s.Points[0].Quality == nil || *s.Points[0].Quality != "valid" {
 			t.Errorf("points = %+v", s.Points)
 		}
 		if len(s.Gaps) != 2 || s.Gaps[0].From != from.Add(20*time.Second).Format(time.RFC3339) || s.Gaps[0].To != from.Add(320*time.Second).Format(time.RFC3339) || s.Gaps[1].To != to.Format(time.RFC3339) {
 			t.Errorf("gaps = %+v", s.Gaps)
+		}
+		if out.Sensors[1].SensorID != "12" || out.Sensors[0].SensorID != "11" || len(out.Sensors[1].Points) != 0 || len(out.Sensors[1].Gaps) != 1 || out.Sensors[1].Gaps[0].From != from.Format(time.RFC3339) || out.Sensors[1].Gaps[0].To != to.Format(time.RFC3339) {
+			t.Errorf("offline sensor is not shown as a whole-interval gap: %+v", out.Sensors)
 		}
 		userID := dbValue[int64](t, dsn, `select id from security.app_user where email = 'ana@example.com'`)
 		if got := dbValue[int](t, dsn, `select count(*)::int from security.access_log where action = 'asset.history' and asset_id = $1 and valid_from = $2::timestamptz and valid_to = $3::timestamptz and user_id = $4 and org_id = $5`, assetID, ts(from), ts(to), userID, oid); got != 1 {
