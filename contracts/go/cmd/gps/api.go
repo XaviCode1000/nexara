@@ -69,17 +69,38 @@ func api(lookup func(string) (string, bool), stdout, stderr io.Writer) error {
 // starts and the map answers 404, so the asset list keeps working.
 func mapDataFile(lookup func(string) (string, bool), log func(kind, detail string)) string {
 	if path, ok := lookup("GPS_MAP_FILE"); ok && path != "" {
-		info, err := os.Stat(path)
-		if err != nil {
+		if err := usableMapFile(path); err != nil {
 			log("map_unavailable", err.Error())
-			return ""
-		}
-		if info.IsDir() {
-			log("map_unavailable", "GPS_MAP_FILE is a directory: "+path)
 			return ""
 		}
 		return path
 	}
+	if path, err := findMapFile(); err != nil {
+		log("map_unavailable", err.Error())
+		return ""
+	} else if path != "" {
+		return path
+	}
+	log("map_unavailable", "map/algeria.pmtiles not found; the map tab shows an error and the asset list keeps working")
+	return ""
+}
+
+// usableMapFile reports whether path is a readable regular file.
+func usableMapFile(path string) error {
+	info, err := os.Stat(path)
+	if err != nil {
+		return err
+	}
+	if info.IsDir() {
+		return errors.New("map path is a directory: " + path)
+	}
+	return nil
+}
+
+// findMapFile walks up from the working directory and the executable looking
+// for map/algeria.pmtiles. An absent file is not an error (empty path); any
+// other stat failure is returned so it can be logged.
+func findMapFile() (string, error) {
 	var roots []string
 	if wd, err := os.Getwd(); err == nil {
 		roots = append(roots, wd)
@@ -93,11 +114,10 @@ func mapDataFile(lookup func(string) (string, bool), log func(kind, detail strin
 			candidate := filepath.Join(dir, "map", "algeria.pmtiles")
 			info, err := os.Stat(candidate)
 			if err == nil && !info.IsDir() {
-				return candidate
+				return candidate, nil
 			}
 			if err != nil && !errors.Is(err, fs.ErrNotExist) {
-				log("map_unavailable", err.Error())
-				return ""
+				return "", err
 			}
 			parent := filepath.Dir(dir)
 			if parent == dir {
@@ -106,8 +126,7 @@ func mapDataFile(lookup func(string) (string, bool), log func(kind, detail strin
 			dir = parent
 		}
 	}
-	log("map_unavailable", "map/algeria.pmtiles not found; the map tab shows an error and the asset list keeps working")
-	return ""
+	return "", nil
 }
 
 // webDistDir finds the built web app without a new required environment variable:
