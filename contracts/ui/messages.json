@@ -64,6 +64,36 @@
   "ar": "{asset}: عودة إلى النطاق {range} في {time}",
   "en": "{asset}: back within {range} at {time}"
  },
+ "alert.kind_opened": {
+  "fr": "Ouvert",
+  "ar": "مفتوح",
+  "en": "Opened"
+ },
+ "alert.kind_closed": {
+  "fr": "Fermé",
+  "ar": "مغلق",
+  "en": "Closed"
+ },
+ "alert.kind_reminder": {
+  "fr": "Rappel",
+  "ar": "تذكير",
+  "en": "Reminder"
+ },
+ "alert.kind_data_lost": {
+  "fr": "Données perdues",
+  "ar": "فقدان البيانات",
+  "en": "Data lost"
+ },
+ "alert.kind_data_back": {
+  "fr": "Données revenues",
+  "ar": "عودة البيانات",
+  "en": "Data back"
+ },
+ "alert.kind_detected_later": {
+  "fr": "Détecté après coup",
+  "ar": "رُصد لاحقًا",
+  "en": "Detected later"
+ },
  "alert.detected_later": {
   "fr": "Détecté après coup : {asset}, hors de {range} de {from} à {to}",
   "ar": "رُصد لاحقًا: {asset}، خارج النطاق {range} من {from} إلى {to}",
@@ -157,6 +187,36 @@
   "fr": "Dernière valeur valide : {value} à {time}",
   "ar": "آخر قيمة صالحة: {value} في {time}",
   "en": "Last valid value: {value} at {time}"
+ },
+ "ui.history": {
+  "fr": "Historique 24 h",
+  "ar": "سجل 24 ساعة",
+  "en": "24 h history"
+ },
+ "ui.history_gap": {
+  "fr": "Trou de {from} à {to}",
+  "ar": "فجوة من {from} إلى {to}",
+  "en": "Gap from {from} to {to}"
+ },
+ "ui.history_empty": {
+  "fr": "Aucune donnée sur 24 h",
+  "ar": "لا توجد بيانات خلال 24 ساعة",
+  "en": "No data in 24 h"
+ },
+ "ui.no_alerts": {
+  "fr": "Aucune alerte",
+  "ar": "لا توجد تنبيهات",
+  "en": "No alerts"
+ },
+ "ui.alert_line": {
+  "fr": "{asset} : {kind}, depuis {time}",
+  "ar": "{asset}: {kind}، منذ {time}",
+  "en": "{asset}: {kind}, since {time}"
+ },
+ "ui.acknowledged": {
+  "fr": "Pris en charge à {time}",
+  "ar": "تم التكليف به في {time}",
+  "en": "Acknowledged at {time}"
  },
  "ui.acknowledge": {
   "fr": "Je m'en occupe",

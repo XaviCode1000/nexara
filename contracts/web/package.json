@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "build": "vite build",
-    "test": "node --test *_test.mjs"
+    "test": "node --test *_test.mjs",
+    "e2e": "node e2e.mjs"
   },
   "dependencies": {
     "@tanstack/react-query": "5.108.7",

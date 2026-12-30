@@ -1,6 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
 import messages from '../../ui/messages.json'
-import { signIn } from './api.ts'
+import { acknowledgeAlert, signIn } from './api.ts'
+import {
+  AlertsList,
+  AssetCard,
+  assetHash,
+  parseAssetHash,
+  readingsQuery,
+  type AlertsResponse,
+  type AssetCardProps,
+  type ReadingsResponse,
+} from './card.ts'
 import { createServerAnchor, serverClockNow } from './freshness.ts'
 import { text } from './i18n.ts'
 import { LANGS, setDocumentLanguage, type Lang } from './language.ts'
@@ -30,6 +40,8 @@ interface LiveResponse {
   assets: LiveAssetData[]
 }
 
+type ListView = 'assets' | 'alerts'
+
 export function App() {
   const [lang, setLang] = useState<Lang>('fr')
   const [email, setEmail] = useState('')
@@ -40,11 +52,29 @@ export function App() {
   const [live, setLive] = useState<LiveResponse | null>(null)
   const [anchor, setAnchor] = useState<{ serverMs: number; monotonicMs: number } | null>(null)
   const [, setTick] = useState(0)
+  const [view, setView] = useState<ListView>('assets')
+  const [selectedAssetId, setSelectedAssetId] = useState<string | null>(null)
+  const [selectedAlertId, setSelectedAlertId] = useState<string | null>(null)
+  const [alerts, setAlerts] = useState<AlertsResponse | null>(null)
+  const [readings, setReadings] = useState<ReadingsResponse | null>(null)
+  const [ackPending, setAckPending] = useState<number | null>(null)
+  const [ackError, setAckError] = useState('')
   const pollRef = useRef(15)
 
   useEffect(() => {
     setDocumentLanguage(document, lang)
   }, [lang])
+
+  useEffect(() => {
+    const initial = parseAssetHash(window.location.hash)
+    if (initial !== null) setSelectedAssetId(initial)
+  }, [])
+
+  useEffect(() => {
+    const next = assetHash(selectedAssetId)
+    if (window.location.hash === next) return
+    history.replaceState(null, '', next || `${window.location.pathname}${window.location.search}`)
+  }, [selectedAssetId])
 
   useEffect(() => {
     if (!signedIn) return
@@ -70,6 +100,21 @@ export function App() {
       timer = setTimeout(load, pollRef.current * 1000)
     }
 
+    async function loadAlerts() {
+      try {
+        const response = await fetch('/api/v1/alerts', {
+          credentials: 'same-origin',
+          headers: { Accept: 'application/json' },
+        })
+        if (response.ok) {
+          const data = await response.json() as AlertsResponse
+          if (!stopped) setAlerts(data)
+        }
+      } catch {
+        // Offline: keep the last alerts; the next poll tries again.
+      }
+    }
+
     async function load() {
       clear()
       if (stopped || document.visibilityState === 'hidden') return
@@ -88,6 +133,7 @@ export function App() {
       } catch {
         // Offline: keep the last fetched data; freshness still advances locally.
       }
+      if (!stopped) await loadAlerts()
       schedule()
     }
 
@@ -104,6 +150,32 @@ export function App() {
       document.removeEventListener('visibilitychange', onVisibility)
     }
   }, [signedIn])
+
+  useEffect(() => {
+    setReadings(null)
+    setAckError('')
+  }, [selectedAssetId])
+
+  const liveServerNow = live?.server_now ?? null
+  useEffect(() => {
+    if (!signedIn || !selectedAssetId || !liveServerNow) return
+    let cancelled = false
+    const query = readingsQuery(liveServerNow)
+    const params = new URLSearchParams({ from: query.from, to: query.to })
+    fetch(`/api/v1/assets/${encodeURIComponent(selectedAssetId)}/readings?${params.toString()}`, {
+      credentials: 'same-origin',
+      headers: { Accept: 'application/json' },
+    }).then(async response => {
+      if (!response.ok) return
+      const data = await response.json() as ReadingsResponse
+      if (!cancelled) setReadings(data)
+    }).catch(() => {
+      // Offline: keep the last history already loaded for this asset.
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [signedIn, selectedAssetId, liveServerNow])
 
   async function submit(event: React.FormEvent) {
     event.preventDefault()
@@ -125,7 +197,74 @@ export function App() {
     }
   }
 
+  function openView(next: ListView) {
+    setView(next)
+    setSelectedAssetId(null)
+    setSelectedAlertId(null)
+  }
+
+  function openAsset(assetId: string) {
+    setSelectedAlertId(null)
+    setSelectedAssetId(assetId)
+  }
+
+  function openAlert(alertId: number, assetId: string) {
+    setView('alerts')
+    setSelectedAlertId(String(alertId))
+    setSelectedAssetId(assetId)
+  }
+
+  function closeCard() {
+    setSelectedAssetId(null)
+    setSelectedAlertId(null)
+  }
+
+  async function acknowledge(alertId: number) {
+    if (ackPending !== null) return
+    setAckPending(alertId)
+    setAckError('')
+    try {
+      const result = await acknowledgeAlert(alertId)
+      if (!result.ok) {
+        setAckError(result.message)
+        return
+      }
+      setAlerts(current => {
+        if (!current) return current
+        return {
+          ...current,
+          alerts: current.alerts.map(alert => (
+            alert.id === alertId && result.ackedAt
+              ? { ...alert, acked_at: result.ackedAt }
+              : alert
+          )),
+        }
+      })
+    } catch {
+      setAckError('network error')
+    } finally {
+      setAckPending(null)
+    }
+  }
+
   const nowMs = anchor ? serverClockNow(anchor, performance.now()) : null
+  const selectedAsset = live?.assets.find(asset => asset.asset_id === selectedAssetId) ?? null
+  const cardNowMs = nowMs ?? (live ? Date.parse(live.server_now) : 0)
+  const cardReadings = readings && selectedAsset && readings.asset_id === selectedAsset.asset_id ? readings : null
+  const cardProps: AssetCardProps | null = selectedAsset && live ? {
+    asset: selectedAsset,
+    alerts: alerts?.alerts ?? [],
+    readings: cardReadings,
+    selectedAlertId,
+    nowMs: cardNowMs,
+    timeZone: live.time_zone,
+    lang,
+    messages,
+    onBack: closeCard,
+    onAcknowledge: acknowledge,
+    ackPending,
+    ackError,
+  } : null
 
   return (
     <>
@@ -174,14 +313,44 @@ export function App() {
           </form>
         ) : (
           <section>
-            {live && nowMs !== null ? (
-              <AssetList
-                assets={live.assets}
-                nowMs={nowMs}
-                timeZone={live.time_zone}
-                lang={lang}
-                messages={messages}
-              />
+            <nav className="views" aria-label={text(messages, 'ui.assets', lang)}>
+              <button
+                type="button"
+                aria-current={view === 'assets' && !selectedAsset ? 'true' : undefined}
+                onClick={() => openView('assets')}
+              >
+                {text(messages, 'ui.assets', lang)}
+              </button>
+              <button
+                type="button"
+                aria-current={view === 'alerts' && !selectedAsset ? 'true' : undefined}
+                onClick={() => openView('alerts')}
+              >
+                {text(messages, 'ui.alerts', lang)}
+              </button>
+            </nav>
+            {cardProps ? (
+              <AssetCard {...cardProps} />
+            ) : live && nowMs !== null ? (
+              view === 'alerts' ? (
+                <AlertsList
+                  alerts={alerts?.alerts ?? []}
+                  assets={live.assets}
+                  timeZone={live.time_zone}
+                  lang={lang}
+                  messages={messages}
+                  onOpenAlert={openAlert}
+                />
+              ) : (
+                <AssetList
+                  assets={live.assets}
+                  nowMs={nowMs}
+                  timeZone={live.time_zone}
+                  lang={lang}
+                  messages={messages}
+                  onOpenAsset={openAsset}
+                />
+              )
             ) : (
               <p><RichText messages={messages} msgKey="ui.loading" lang={lang} /></p>
             )}

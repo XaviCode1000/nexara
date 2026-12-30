@@ -18,7 +18,7 @@ test('FR, AR and EN lookup reuse existing and new keys', () => {
 
 test('every key used by the app exists in all three languages', () => {
   const keys = /(?:text|template)\(messages,\s*'([^']+)'|msgKey:\s*'([^']+)'/g
-  const files = ['src/view.ts', 'src/App.tsx']
+  const files = ['src/view.ts', 'src/App.tsx', 'src/card.ts']
   for (const file of files) {
     const src = readFileSync(new URL(`./${file}`, import.meta.url), 'utf8')
     for (const m of src.matchAll(keys)) {
@@ -27,8 +27,24 @@ test('every key used by the app exists in all three languages', () => {
       assert.ok(messages[k], `${file}: missing message key ${k}`)
     }
   }
-  for (const k of ['ui.sign_in', 'ui.email', 'ui.password', 'ui.assets', 'ui.loading', 'ui.no_assets', 'ui.language', 'lang.fr', 'lang.ar', 'lang.en']) {
+  const required = [
+    'ui.sign_in', 'ui.email', 'ui.password', 'ui.assets', 'ui.loading', 'ui.no_assets', 'ui.language', 'lang.fr', 'lang.ar', 'lang.en',
+    'ui.history', 'ui.history_gap', 'ui.history_empty', 'ui.no_alerts', 'ui.alert_line', 'ui.acknowledged',
+    'alert.kind_opened', 'alert.kind_closed', 'alert.kind_reminder', 'alert.kind_data_lost', 'alert.kind_data_back', 'alert.kind_detected_later',
+  ]
+  for (const k of required) {
     for (const lang of LANGS) assert.ok(template(messages, k, lang), `${k}.${lang} is missing`)
+  }
+})
+
+test('new card and alert keys use the same variables in FR, AR and EN', () => {
+  const keys = [
+    'ui.history_gap', 'ui.alert_line', 'ui.acknowledged',
+  ]
+  const vars = value => [...value.matchAll(/\{(\w+)\}/g)].map(m => m[1]).sort().join()
+  for (const key of keys) {
+    assert.equal(vars(messages[key].fr), vars(messages[key].ar), `${key}.ar variables differ`)
+    assert.equal(vars(messages[key].fr), vars(messages[key].en), `${key}.en variables differ`)
   }
 })
 
