@@ -31,6 +31,7 @@ type Server struct {
 	Now     func() time.Time
 	Log     func(kind, detail string)
 	WebDir  string
+	MapFile string
 }
 
 func New(pool *pgxpool.Pool, origin string, now func() time.Time, log func(kind, detail string), webDir string) *Server {
@@ -67,7 +68,7 @@ func (s *Server) Handler() http.Handler {
 	for _, r := range s.routes() {
 		mux.HandleFunc(r.pattern, r.handler)
 	}
-	web := newStaticWeb(s.WebDir)
+	web := newStaticWeb(s.WebDir, s.MapFile)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(r.URL.Path, "/api/") {
 			mux.ServeHTTP(w, r)

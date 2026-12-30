@@ -360,3 +360,37 @@ main {
   padding-block: 10px;
   padding-inline: 12px;
 }
+
+.map-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-block-end: 12px;
+}
+
+.map-canvas-wrap {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--card);
+}
+
+.map-canvas-wrap:focus-visible {
+  outline: 3px solid var(--act);
+  outline-offset: 2px;
+}
+
+.map-canvas {
+  block-size: 320px;
+  inline-size: 100%;
+}
+
+.map-error {
+  border: 1px solid var(--bad);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--bad);
+  padding-block: 10px;
+  padding-inline: 12px;
+  margin-block: 0;
+}

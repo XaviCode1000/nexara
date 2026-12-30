@@ -133,6 +133,11 @@
   "ar": "الخريطة",
   "en": "Map"
  },
+ "ui.map_error": {
+  "fr": "La carte est indisponible. La liste reste utilisable.",
+  "ar": "الخريطة غير متاحة. القائمة ما زالت متاحة.",
+  "en": "The map is unavailable. The list still works."
+ },
  "ui.alerts": {
   "fr": "Alertes",
   "ar": "التنبيهات",

@@ -1,12 +1,14 @@
 package main
 
 import (
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 )
 
 // TestWeb covers H1-17 against the real gps binary: static app, CSP and immutable assets.
@@ -37,8 +39,8 @@ func TestWeb(t *testing.T) {
 			csp := resp.Header.Get("Content-Security-Policy")
 			for _, want := range []string{
 				"default-src 'self'", "script-src 'self'", "style-src 'self'",
-				"img-src 'self' data:", "connect-src 'self'", "base-uri 'none'",
-				"frame-ancestors 'none'", "object-src 'none'",
+				"img-src 'self' data: blob:", "connect-src 'self'", "worker-src 'self' blob:",
+				"base-uri 'none'", "frame-ancestors 'none'", "object-src 'none'",
 			} {
 				if !strings.Contains(csp, want) {
 					t.Errorf("GET %s: CSP %q lacks %q", path, csp, want)
@@ -111,6 +113,61 @@ func TestWeb(t *testing.T) {
 		}
 	})
 
+	t.Run("map file is served with Range support and other map paths are 404", func(t *testing.T) {
+		dir := t.TempDir()
+		mapPath := filepath.Join(dir, "algeria.pmtiles")
+		payload := make([]byte, 4096)
+		for i := range payload {
+			payload[i] = byte(i)
+		}
+		if err := os.WriteFile(mapPath, payload, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		pm := startAPIProcess(t, bin, dsn, "GPS_MAP_FILE="+mapPath)
+		defer stopAPI(t, pm)
+		full := mapGet(t, pm, "/map/algeria.pmtiles", "")
+		if full.StatusCode != http.StatusOK || len(full.Body) != len(payload) {
+			t.Fatalf("GET map: status = %d, bytes = %d, want 200 and %d", full.StatusCode, len(full.Body), len(payload))
+		}
+		if string(full.Body) != string(payload) {
+			t.Fatalf("GET map: body does not match the fixture file")
+		}
+		if ct := full.Header.Get("Content-Type"); ct != "application/octet-stream" {
+			t.Errorf("GET map: Content-Type = %q", ct)
+		}
+		if ar := full.Header.Get("Accept-Ranges"); ar != "bytes" {
+			t.Errorf("GET map: Accept-Ranges = %q, want bytes", ar)
+		}
+		part := mapGet(t, pm, "/map/algeria.pmtiles", "bytes=10-19")
+		if part.StatusCode != http.StatusPartialContent {
+			t.Fatalf("Range map: status = %d, want 206", part.StatusCode)
+		}
+		if cr := part.Header.Get("Content-Range"); cr != "bytes 10-19/4096" {
+			t.Errorf("Range map: Content-Range = %q", cr)
+		}
+		if string(part.Body) != string(payload[10:20]) {
+			t.Errorf("Range map: body = %v, want %v", part.Body, payload[10:20])
+		}
+		for _, path := range []string{"/map/other.pmtiles", "/map/"} {
+			resp := mapGet(t, pm, path, "")
+			if resp.StatusCode != http.StatusNotFound {
+				t.Errorf("GET %s: status = %d, want 404", path, resp.StatusCode)
+			}
+			if strings.Contains(string(resp.Body), `id="root"`) {
+				t.Errorf("GET %s fell back to index.html", path)
+			}
+		}
+		missing := startAPIProcess(t, bin, dsn, "GPS_MAP_FILE="+filepath.Join(dir, "absent.pmtiles"))
+		defer stopAPI(t, missing)
+		resp := mapGet(t, missing, "/map/algeria.pmtiles", "")
+		if resp.StatusCode != http.StatusNotFound {
+			t.Fatalf("GET map without file: status = %d, want 404", resp.StatusCode)
+		}
+		if strings.Contains(string(resp.Body), `id="root"`) {
+			t.Errorf("map without file fell back to index.html")
+		}
+	})
+
 	t.Run("api routes are untouched", func(t *testing.T) {
 		resp, body := fetchAssets(t, p, "/api/v1/assets", "", "", nil)
 		if resp.StatusCode != http.StatusUnauthorized {
@@ -130,4 +187,31 @@ func TestWeb(t *testing.T) {
 			t.Errorf("/api/v1/not-a-route fell back to index.html")
 		}
 	})
+}
+
+type mapResponse struct {
+	StatusCode int
+	Header     http.Header
+	Body       []byte
+}
+
+func mapGet(t *testing.T, p *apiProc, path, rangeHeader string) mapResponse {
+	t.Helper()
+	req, err := http.NewRequest(http.MethodGet, p.addr+path, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rangeHeader != "" {
+		req.Header.Set("Range", rangeHeader)
+	}
+	resp, err := (&http.Client{Timeout: 15 * time.Second}).Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return mapResponse{StatusCode: resp.StatusCode, Header: resp.Header, Body: body}
 }

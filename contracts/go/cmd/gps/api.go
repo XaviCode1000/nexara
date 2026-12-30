@@ -37,8 +37,10 @@ func api(lookup func(string) (string, bool), stdout, stderr io.Writer) error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	apiServer := authapi.New(pool, origin, realClock{}.Now, log, webDistDir())
+	apiServer.MapFile = mapDataFile(lookup)
 	server := &http.Server{
-		Handler:           authapi.New(pool, origin, realClock{}.Now, log, webDistDir()).Handler(),
+		Handler:           apiServer.Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		WriteTimeout:      30 * time.Second,
@@ -58,6 +60,41 @@ func api(lookup func(string) (string, bool), stdout, stderr io.Writer) error {
 	shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	return server.Shutdown(shutdown)
+}
+
+// mapDataFile finds the local PMTiles extract of Algeria (H1-19): GPS_MAP_FILE
+// when set, otherwise map/algeria.pmtiles from the working directory or the
+// executable, walking up a few parents like webDistDir. Without it the API
+// starts and the map answers 404, so the asset list keeps working.
+func mapDataFile(lookup func(string) (string, bool)) string {
+	if path, ok := lookup("GPS_MAP_FILE"); ok && path != "" {
+		if info, err := os.Stat(path); err == nil && !info.IsDir() {
+			return path
+		}
+		return ""
+	}
+	var roots []string
+	if wd, err := os.Getwd(); err == nil {
+		roots = append(roots, wd)
+	}
+	if exe, err := os.Executable(); err == nil {
+		roots = append(roots, filepath.Dir(exe))
+	}
+	for _, root := range roots {
+		dir := root
+		for i := 0; i < 7; i++ {
+			candidate := filepath.Join(dir, "map", "algeria.pmtiles")
+			if info, err := os.Stat(candidate); err == nil && !info.IsDir() {
+				return candidate
+			}
+			parent := filepath.Dir(dir)
+			if parent == dir {
+				break
+			}
+			dir = parent
+		}
+	}
+	return ""
 }
 
 // webDistDir finds the built web app without a new required environment variable:

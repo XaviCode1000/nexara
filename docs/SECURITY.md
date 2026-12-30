@@ -62,7 +62,8 @@ The `Test…` tests are in [contracts/go](../contracts/go/) and are run with `./
 | Record rejected accesses in the log | **Pending** | H1-12. Today rejection rolls back the transaction and no row is left |
 | Absolute session cap: 90 days from sign-in (30 days without use kept) | **Pending** | H1-04 (DL-42) |
 | Second factor always for support, including reads (12 h) | **Pending** | H1-04 (DL-42) |
-| `Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; object-src 'none'` (no `unsafe-inline`/`unsafe-eval`) | **Tested** | `TestWeb` (H1-17) |
+| `Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; worker-src 'self' blob:; base-uri 'none'; frame-ancestors 'none'; object-src 'none'` (no `unsafe-inline`/`unsafe-eval`; `blob:` added for the MapLibre worker and canvas in H1-19) | **Tested** | `TestWeb` (H1-17, H1-19) |
+| Map data served by `gps api` from the same origin: only `map/algeria.pmtiles` under `/map/`, Range requests, 404 otherwise; the web style references no other host | **Tested** | `TestWeb` map subtests, `pnpm run e2e -- map` (H1-19) |
 
 ---
 
@@ -95,7 +96,7 @@ The `Test…` tests are in [contracts/go](../contracts/go/) and are run with `./
 
 **Web app (H1-17):** `gps api` serves the built `contracts/web/dist` at `/` and unknown non-API GET paths with the CSP above; hashed `/assets/*` are served with their content type and `Cache-Control: public, max-age=31536000, immutable`, a missing asset returns 404 and `/api/v1/*` is untouched. The built `index.html` has no inline `<script>`, no inline `<style>` and no `style=` attribute. Static files come from a runtime directory found from the working directory or executable (`web/dist` or `contracts/web/dist`), without a new required environment variable, so a clean checkout builds and tests Go without running pnpm. Freshness in the browser uses `server_now` plus a monotonic clock, never the phone clock, and keeps advancing offline from the last fetched response.
 
-**The tests bite:** `mutants.sh` breaks 78 things on purpose and all 78 are detected.
+**The tests bite:** `mutants.sh` breaks 79 things on purpose and all 79 are detected.
 
 **What RLS does not cover:** a superuser, foreign key checks and any cache added in front. If there is ever a cache, its key carries organization, user and permission.
 

@@ -6,6 +6,13 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+// `pnpm run e2e -- map` runs the H1-19 map scenario (e2e_map.mjs) instead of
+// the H1-18 card scenario below.
+if (process.argv.includes('map')) {
+  await import('./e2e_map.mjs')
+  process.exit(0)
+}
+
 const webDir = fileURLToPath(new URL('.', import.meta.url))
 const contractsDir = resolve(webDir, '..')
 const CHROME = '/usr/bin/google-chrome'

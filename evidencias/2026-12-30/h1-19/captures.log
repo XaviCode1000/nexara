@@ -1,0 +1,5 @@
+2026-12-30 H1-19 map evidence
+browser: /usr/bin/google-chrome 159.0.8154.112 headless=new, SwiftShader WebGL, 900x1000 viewport
+scenario: pnpm run e2e -- map (contracts/web/e2e_map.mjs) against real gps api and PostgreSQL, map file map/algeria.pmtiles z0-14
+result: e2e map ok: same-origin requests only; 2 Arabic place labels (المغرب); attribution; reload kept camera and selection; failed map keeps the list
+screenshot: chrome_map_ar.png — Arabic interface, camera 3.05E 36.75N zoom 7.4, places layer text-field {name:ar}, Arabic labels joined (الجزائر, سطيف, قالمة), OpenStreetMap attribution visible
