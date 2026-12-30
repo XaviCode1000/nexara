@@ -52,12 +52,17 @@ func (s *staticWeb) serveIndex(w http.ResponseWriter) {
 
 func (s *staticWeb) serveAsset(w http.ResponseWriter, r *http.Request) {
 	rel := strings.TrimPrefix(r.URL.Path, "/assets/")
-	if s.dir == "" || rel == "" || !fs.ValidPath(rel) {
+	if s.dir == "" || rel == "" || !fs.ValidPath(rel) || strings.Contains(rel, `\`) {
 		http.NotFound(w, r)
 		return
 	}
-	file := filepath.Join(s.dir, "assets", filepath.FromSlash(rel))
-	body, err := os.ReadFile(file)
+	root, err := os.OpenRoot(filepath.Join(s.dir, "assets"))
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	defer func() { _ = root.Close() }()
+	body, err := fs.ReadFile(root.FS(), rel)
 	if err != nil {
 		http.NotFound(w, r)
 		return

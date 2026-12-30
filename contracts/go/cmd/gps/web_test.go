@@ -101,6 +101,16 @@ func TestWeb(t *testing.T) {
 		}
 	})
 
+	t.Run("denied backslash asset path returns 404", func(t *testing.T) {
+		resp, body := fetchAssets(t, p, "/assets/..%5C..%5Cindex.html", "", "", nil)
+		if resp.StatusCode != http.StatusNotFound {
+			t.Fatalf("backslash asset path: status = %d, want 404", resp.StatusCode)
+		}
+		if body == string(indexHTML) || strings.Contains(body, `id="root"`) {
+			t.Errorf("backslash asset path escaped the assets directory")
+		}
+	})
+
 	t.Run("api routes are untouched", func(t *testing.T) {
 		resp, body := fetchAssets(t, p, "/api/v1/assets", "", "", nil)
 		if resp.StatusCode != http.StatusUnauthorized {
