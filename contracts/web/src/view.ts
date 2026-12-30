@@ -98,13 +98,21 @@ export interface AssetRowProps {
   timeZone: TimeZone
   lang: Lang
   messages: Messages
+  onOpenAsset?: (assetId: string) => void
 }
 
-export function AssetRow({ asset, nowMs, timeZone, lang, messages }: AssetRowProps): ReactElement {
+export function AssetRow({ asset, nowMs, timeZone, lang, messages, onOpenAsset }: AssetRowProps): ReactElement {
+  const name = createElement('bdi', { key: 'name', className: 'name' }, asset.name)
+  const plate = createElement('bdi', { key: 'plate', dir: 'ltr', className: 'plate' }, asset.plate)
   return createElement('li', { className: 'asset', 'data-asset-id': asset.asset_id },
     createElement('div', { className: 'asset-head' },
-      createElement('bdi', { className: 'name' }, asset.name),
-      createElement('bdi', { dir: 'ltr', className: 'plate' }, asset.plate),
+      onOpenAsset
+        ? createElement('button', {
+            type: 'button',
+            className: 'asset-open',
+            onClick: () => onOpenAsset(asset.asset_id),
+          }, name, plate)
+        : [name, plate],
     ),
     createElement('div', { className: 'sensors' },
       ...asset.sensors.map(sensor => createElement(SensorRow, {
@@ -125,9 +133,10 @@ export interface AssetListProps {
   timeZone: TimeZone
   lang: Lang
   messages: Messages
+  onOpenAsset?: (assetId: string) => void
 }
 
-export function AssetList({ assets, nowMs, timeZone, lang, messages }: AssetListProps): ReactElement {
+export function AssetList({ assets, nowMs, timeZone, lang, messages, onOpenAsset }: AssetListProps): ReactElement {
   if (assets.length === 0) {
     return createElement('p', { className: 'empty' }, createElement(RichText, { messages, msgKey: 'ui.no_assets', lang }))
   }
@@ -139,6 +148,7 @@ export function AssetList({ assets, nowMs, timeZone, lang, messages }: AssetList
       timeZone,
       lang,
       messages,
+      onOpenAsset,
     })),
   )
 }
