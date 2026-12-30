@@ -2,8 +2,8 @@
 
 Platform to see where vehicles are and at what temperature the cargo travels. Teltonika GPS and EYE sensors. First market: Algeria.
 
-> **Status, 2026-12-24: tested base, product not started.**
-> Data reception, the decoder, the database schema, rules and texts exist, with their tests. **There is no** runnable program, API, real interface or notification delivery. The GPS is simulated.
+> **Status, 2026-12-30: Milestone 1, not sellable (`v0.1.0`, DL-41).**
+> The whole chain runs with simulated GPS: reception, decoder, rules, database, API, web interface with asset list, card, history, alerts and map. Email notices and the physical GPS are still pending (pilot).
 
 ---
 
@@ -59,6 +59,8 @@ mise tasks:
 | `mise run mockup` | Regenerates `mockup.html` from `mockup.src.html` |
 
 `mise tasks ls` lists them all. The usual commands also work inside `mise exec --` (for example `mise exec -- bash -c 'cd contracts && ./test.sh'`).
+
+**See the whole chain:** from `contracts`, `mise exec -- ./demo.sh` starts a disposable database, the `gps` processes (ingest, decode, rules, tasks, api) and the simulator with 10 GPS devices of 2 companies, checks the four points of [PRD "Done when"](docs/PRD.md#done-when), and leaves the time of each stage under `evidencias/`. It needs `curl` and takes well under a minute.
 
 **View the mockup:** open [contracts/ui/mockup.html](contracts/ui/mockup.html) in the browser. The data is made up and the map is a drawing.
 

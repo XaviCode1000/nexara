@@ -15,6 +15,7 @@ type Config struct {
 	Records  int
 	Interval time.Duration
 	Start    time.Time // device time of the first record; zero = now
+	First    int       // 1-based number of the first device in the fleet; zero = 1
 }
 
 // Result reports what the devices were acknowledged.
@@ -39,6 +40,10 @@ func Run(cfg Config) (Result, error) {
 	if cfg.Start.IsZero() {
 		cfg.Start = time.Now().UTC().Truncate(time.Second)
 	}
+	first := cfg.First
+	if first < 1 {
+		first = 1
+	}
 	res := Result{Devices: cfg.Devices}
 	errc := make(chan error, cfg.Devices)
 	var mu sync.Mutex
@@ -47,7 +52,7 @@ func Run(cfg Config) (Result, error) {
 		wg.Add(1)
 		go func(i int) {
 			defer wg.Done()
-			g := &GPS{Addr: cfg.Addr, IMEI: IMEI(i + 1)}
+			g := &GPS{Addr: cfg.Addr, IMEI: IMEI(first + i)}
 			frames := Program(programs[i], cfg.Seed+int64(i), cfg.Start, cfg.Records, cfg.Interval)
 			err := runDevice(g, frames)
 			g.Close()

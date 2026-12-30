@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"time"
 
 	"contracts/internal/simgps"
 )
@@ -24,6 +25,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 	scenario := fs.String("scenario", "normal", "scenario: normal, no-network, sensor-error, resend, ping, door-open, break or all")
 	records := fs.Int("records", 10, "records per device in the steady part")
 	interval := fs.Duration("interval", simgps.DefaultInterval, "device time between records")
+	start := fs.String("start", "", "device time of the first record, RFC3339 (default now)")
+	first := fs.Int("first", 1, "1-based number of the first device in the fleet")
 	fs.Usage = func() {
 		_, _ = fmt.Fprintln(stderr, "usage: simulator [flags]")
 		fs.PrintDefaults()
@@ -34,7 +37,16 @@ func run(args []string, stdout, stderr io.Writer) int {
 		}
 		return 2
 	}
-	cfg := simgps.Config{Addr: *addr, Devices: *devices, Seed: *seed, Scenario: *scenario, Records: *records, Interval: *interval}
+	var startAt time.Time
+	if *start != "" {
+		parsed, err := time.Parse(time.RFC3339, *start)
+		if err != nil {
+			_, _ = fmt.Fprintln(stderr, "simulator: --start must be RFC3339:", err)
+			return 2
+		}
+		startAt = parsed.UTC()
+	}
+	cfg := simgps.Config{Addr: *addr, Devices: *devices, Seed: *seed, Scenario: *scenario, Records: *records, Interval: *interval, Start: startAt, First: *first}
 	res, err := simgps.Run(cfg)
 	if err != nil {
 		_, _ = fmt.Fprintln(stderr, "simulator:", err)

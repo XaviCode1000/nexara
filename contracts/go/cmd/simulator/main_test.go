@@ -16,7 +16,7 @@ func TestHelpExitsZeroAndDocumentsScenarios(t *testing.T) {
 	if code := run([]string{"--help"}, &out, &errOut); code != 0 {
 		t.Fatalf("--help exit %d: %s", code, errOut.String())
 	}
-	for _, want := range []string{"-devices", "-seed", "-scenario", "door-open", "break"} {
+	for _, want := range []string{"-devices", "-seed", "-scenario", "-start", "-first", "door-open", "break"} {
 		if !strings.Contains(errOut.String(), want) {
 			t.Fatalf("help does not mention %q:\n%s", want, errOut.String())
 		}
@@ -73,5 +73,12 @@ func TestRunPrintsAcknowledgedRecords(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), "acknowledged=6") {
 		t.Fatalf("output %q does not report the acknowledged records", out.String())
+	}
+}
+
+func TestStartRejectsBadTime(t *testing.T) {
+	var out, errOut bytes.Buffer
+	if code := run([]string{"-start", "yesterday"}, &out, &errOut); code == 0 {
+		t.Fatal("a bad --start exited 0")
 	}
 }
