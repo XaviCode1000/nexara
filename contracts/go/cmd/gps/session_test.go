@@ -60,7 +60,7 @@ type apiProc struct {
 	err  string
 }
 
-func startAPIProcess(t *testing.T, bin, dsn string) *apiProc {
+func startAPIProcess(t *testing.T, bin, dsn string, extraEnv ...string) *apiProc {
 	t.Helper()
 	dir := t.TempDir()
 	p := &apiProc{out: filepath.Join(dir, "out"), err: filepath.Join(dir, "err")}
@@ -73,7 +73,7 @@ func startAPIProcess(t *testing.T, bin, dsn string) *apiProc {
 		t.Fatal(err)
 	}
 	p.cmd = exec.Command(bin, "api")
-	p.cmd.Env = []string{"GPS_DB_API=" + apiDSN(dsn), "GPS_HTTP_ADDR=127.0.0.1:0", "GPS_ORIGIN=" + sessionOrigin}
+	p.cmd.Env = append([]string{"GPS_DB_API=" + apiDSN(dsn), "GPS_HTTP_ADDR=127.0.0.1:0", "GPS_ORIGIN=" + sessionOrigin}, extraEnv...)
 	p.cmd.Stdout, p.cmd.Stderr = outF, errF
 	if err := p.cmd.Start(); err != nil {
 		t.Fatal(err)

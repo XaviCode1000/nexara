@@ -1,11 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
+import { Suspense, lazy, useEffect, useRef, useState } from 'react'
 import messages from '../../ui/messages.json'
 import { acknowledgeAlert, signIn } from './api.ts'
 import {
   AlertsList,
   AssetCard,
-  assetHash,
-  parseAssetHash,
   readingsQuery,
   type AlertsResponse,
   type AssetCardProps,
@@ -15,6 +13,7 @@ import { createServerAnchor, serverClockNow } from './freshness.ts'
 import { text } from './i18n.ts'
 import { LANGS, setDocumentLanguage, type Lang } from './language.ts'
 import { AssetList, RichText } from './view.ts'
+import { DEFAULT_ZOOM, formatMapHash, parseMapHash } from './map.ts'
 
 interface LiveSensorData {
   sensor_id: string
@@ -40,7 +39,16 @@ interface LiveResponse {
   assets: LiveAssetData[]
 }
 
-type ListView = 'assets' | 'alerts'
+type ListView = 'assets' | 'alerts' | 'map'
+
+// The map (MapLibre GL) is far larger than the rest of the app, so it loads
+// only when the map view is opened: the initial budget stays at H1-17's 150 KB.
+const MapView = lazy(() => import('./MapView.tsx').then(module => ({ default: module.MapView })))
+
+interface MapCamera {
+  center: [number, number]
+  zoom: number
+}
 
 export function App() {
   const [lang, setLang] = useState<Lang>('fr')
@@ -59,6 +67,7 @@ export function App() {
   const [readings, setReadings] = useState<ReadingsResponse | null>(null)
   const [ackPending, setAckPending] = useState<number | null>(null)
   const [ackError, setAckError] = useState('')
+  const [mapCamera, setMapCamera] = useState<MapCamera | null>(null)
   const pollRef = useRef(15)
 
   useEffect(() => {
@@ -66,15 +75,24 @@ export function App() {
   }, [lang])
 
   useEffect(() => {
-    const initial = parseAssetHash(window.location.hash)
-    if (initial !== null) setSelectedAssetId(initial)
+    const initial = parseMapHash(window.location.hash)
+    if (initial.asset !== null) setSelectedAssetId(initial.asset)
+    if (initial.map) {
+      setView('map')
+      if (initial.center && initial.zoom !== null) setMapCamera({ center: initial.center, zoom: initial.zoom })
+    }
   }, [])
 
   useEffect(() => {
-    const next = assetHash(selectedAssetId)
+    const next = formatMapHash({
+      map: view === 'map',
+      center: mapCamera?.center ?? null,
+      zoom: mapCamera?.zoom ?? null,
+      asset: selectedAssetId,
+    })
     if (window.location.hash === next) return
     history.replaceState(null, '', next || `${window.location.pathname}${window.location.search}`)
-  }, [selectedAssetId])
+  }, [view, mapCamera, selectedAssetId])
 
   useEffect(() => {
     if (!signedIn) return
@@ -203,6 +221,13 @@ export function App() {
     setSelectedAlertId(null)
   }
 
+  function setCamera(center: [number, number], zoom: number) {
+    setMapCamera(current => {
+      if (current && current.zoom === zoom && current.center[0] === center[0] && current.center[1] === center[1]) return current
+      return { center, zoom }
+    })
+  }
+
   function openAsset(assetId: string) {
     setSelectedAlertId(null)
     setSelectedAssetId(assetId)
@@ -328,8 +353,41 @@ export function App() {
               >
                 {text(messages, 'ui.alerts', lang)}
               </button>
+              <button
+                type="button"
+                aria-current={view === 'map' ? 'true' : undefined}
+                onClick={() => openView('map')}
+              >
+                {text(messages, 'ui.map', lang)}
+              </button>
             </nav>
-            {cardProps ? (
+            {view === 'map' ? (
+              <>
+                <Suspense fallback={<p><RichText messages={messages} msgKey="ui.loading" lang={lang} /></p>}>
+                  <MapView
+                    lang={lang}
+                    messages={messages}
+                    center={mapCamera?.center ?? null}
+                    zoom={mapCamera?.zoom ?? DEFAULT_ZOOM}
+                    onCamera={setCamera}
+                  />
+                </Suspense>
+                {cardProps ? (
+                  <AssetCard {...cardProps} />
+                ) : live && nowMs !== null ? (
+                  <AssetList
+                    assets={live.assets}
+                    nowMs={nowMs}
+                    timeZone={live.time_zone}
+                    lang={lang}
+                    messages={messages}
+                    onOpenAsset={openAsset}
+                  />
+                ) : (
+                  <p><RichText messages={messages} msgKey="ui.loading" lang={lang} /></p>
+                )}
+              </>
+            ) : cardProps ? (
               <AssetCard {...cardProps} />
             ) : live && nowMs !== null ? (
               view === 'alerts' ? (

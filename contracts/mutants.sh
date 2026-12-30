@@ -63,6 +63,7 @@ mut "unknown asset returns 200 instead of 404" api/history.go "if !visible {" "i
 mut "CSP allows inline scripts" api/web.go "script-src 'self'" "script-src 'self' 'unsafe-inline'" ./cmd/gps TestWeb
 mut "hashed assets lose immutable cache" api/web.go "public, max-age=31536000, immutable" "public, max-age=60" ./cmd/gps TestWeb
 mut "missing asset falls back to index" api/web.go 'if strings.HasPrefix(r.URL.Path, "/assets/") {' 'if false {' ./cmd/gps TestWeb
+mut "map path falls back to the SPA" api/web.go 'if strings.HasPrefix(r.URL.Path, "/map/") {' 'if false {' ./cmd/gps TestWeb
 # Same with SQL. It goes last because it recreates the database used by the ones above.
 mutsql(){ rm -rf $M; cp -r "$A/sql" $M; python3 - "$M/migrations/$2" "$3" "$4" <<'PY'
 import sys; p,a,b=sys.argv[1:]; s=open(p).read(); assert a in s,a; open(p,'w').write(s.replace(a,b,1))
