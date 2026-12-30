@@ -26,6 +26,7 @@ Before implementing, updating, refactoring, fixing or reviewing code, docs, conf
 | Any mise task, version, env or config question | `mise` |
 | `contracts/go/**/*.go` | `modern-go-architect` |
 | Go tests (`*_test.go`) | `go-testing` |
+| Web UI: HTML, CSS and client-side JS (`contracts/ui/**`) | `modern-web-guidance` |
 | YAML, JSON, TOML or CSV data/config (`contracts/json`, `contracts/ui/*.json`, `mise.toml`, `contracts/ui/pnpm-workspace.yaml`) | `yq-jaq` |
 | Docs and guides (`**/*.md`) | `cognitive-doc-design` |
 | `.github/workflows/*.yml` | `cicd-github-actions-architect` |
