@@ -166,6 +166,46 @@ func TestWeb(t *testing.T) {
 		if strings.Contains(string(resp.Body), `id="root"`) {
 			t.Errorf("map without file fell back to index.html")
 		}
+		// A file that exists but cannot be read is an operational fault, not a
+		// silent 404: the answer is a 500 and the API log names the reason.
+		if os.Geteuid() != 0 {
+			unreadable := filepath.Join(dir, "unreadable.pmtiles")
+			if err := os.WriteFile(unreadable, []byte("x"), 0o000); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = os.Chmod(unreadable, 0o600) })
+			blocked := startAPIProcess(t, bin, dsn, "GPS_MAP_FILE="+unreadable)
+			defer stopAPI(t, blocked)
+			resp = mapGet(t, blocked, "/map/algeria.pmtiles", "")
+			if resp.StatusCode != http.StatusInternalServerError {
+				t.Errorf("GET unreadable map: status = %d, want 500", resp.StatusCode)
+			}
+			logBytes, err := os.ReadFile(blocked.err)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(string(logBytes), "map_unreadable") {
+				t.Errorf("unreadable map file was not logged: %q", string(logBytes))
+			}
+		}
+		// A directory named as the map file is not a map: startup says so.
+		dirPath := filepath.Join(dir, "dir.pmtiles")
+		if err := os.Mkdir(dirPath, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		blocked := startAPIProcess(t, bin, dsn, "GPS_MAP_FILE="+dirPath)
+		defer stopAPI(t, blocked)
+		resp = mapGet(t, blocked, "/map/algeria.pmtiles", "")
+		if resp.StatusCode != http.StatusNotFound {
+			t.Errorf("GET map directory: status = %d, want 404", resp.StatusCode)
+		}
+		logBytes, err := os.ReadFile(blocked.err)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(logBytes), "map_unavailable") {
+			t.Errorf("unusable GPS_MAP_FILE was not logged: %q", string(logBytes))
+		}
 	})
 
 	t.Run("api routes are untouched", func(t *testing.T) {

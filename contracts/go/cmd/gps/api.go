@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net"
 	"net/http"
 	"os"
@@ -38,7 +39,7 @@ func api(lookup func(string) (string, bool), stdout, stderr io.Writer) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	apiServer := authapi.New(pool, origin, realClock{}.Now, log, webDistDir())
-	apiServer.MapFile = mapDataFile(lookup)
+	apiServer.MapFile = mapDataFile(lookup, log)
 	server := &http.Server{
 		Handler:           apiServer.Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
@@ -66,12 +67,18 @@ func api(lookup func(string) (string, bool), stdout, stderr io.Writer) error {
 // when set, otherwise map/algeria.pmtiles from the working directory or the
 // executable, walking up a few parents like webDistDir. Without it the API
 // starts and the map answers 404, so the asset list keeps working.
-func mapDataFile(lookup func(string) (string, bool)) string {
+func mapDataFile(lookup func(string) (string, bool), log func(kind, detail string)) string {
 	if path, ok := lookup("GPS_MAP_FILE"); ok && path != "" {
-		if info, err := os.Stat(path); err == nil && !info.IsDir() {
-			return path
+		info, err := os.Stat(path)
+		if err != nil {
+			log("map_unavailable", err.Error())
+			return ""
 		}
-		return ""
+		if info.IsDir() {
+			log("map_unavailable", "GPS_MAP_FILE is a directory: "+path)
+			return ""
+		}
+		return path
 	}
 	var roots []string
 	if wd, err := os.Getwd(); err == nil {
@@ -84,8 +91,13 @@ func mapDataFile(lookup func(string) (string, bool)) string {
 		dir := root
 		for i := 0; i < 7; i++ {
 			candidate := filepath.Join(dir, "map", "algeria.pmtiles")
-			if info, err := os.Stat(candidate); err == nil && !info.IsDir() {
+			info, err := os.Stat(candidate)
+			if err == nil && !info.IsDir() {
 				return candidate
+			}
+			if err != nil && !errors.Is(err, fs.ErrNotExist) {
+				log("map_unavailable", err.Error())
+				return ""
 			}
 			parent := filepath.Dir(dir)
 			if parent == dir {
@@ -94,6 +106,7 @@ func mapDataFile(lookup func(string) (string, bool)) string {
 			dir = parent
 		}
 	}
+	log("map_unavailable", "map/algeria.pmtiles not found; the map tab shows an error and the asset list keeps working")
 	return ""
 }
 

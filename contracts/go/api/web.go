@@ -1,6 +1,7 @@
 package api
 
 import (
+	"errors"
 	"io/fs"
 	"mime"
 	"net/http"
@@ -18,10 +19,14 @@ const assetCacheControl = "public, max-age=31536000, immutable"
 type staticWeb struct {
 	dir     string
 	mapFile string
+	log     func(kind, detail string)
 }
 
-func newStaticWeb(dir, mapFile string) http.Handler {
-	return &staticWeb{dir: dir, mapFile: mapFile}
+func newStaticWeb(dir, mapFile string, log func(kind, detail string)) http.Handler {
+	if log == nil {
+		log = func(string, string) {}
+	}
+	return &staticWeb{dir: dir, mapFile: mapFile, log: log}
 }
 
 func (s *staticWeb) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -87,12 +92,24 @@ func (s *staticWeb) serveMap(w http.ResponseWriter, r *http.Request) {
 	}
 	f, err := os.Open(s.mapFile)
 	if err != nil {
-		http.NotFound(w, r)
+		// Only a genuinely absent file is an ordinary 404; a file that exists
+		// but cannot be read is an operational fault and must be visible.
+		if errors.Is(err, fs.ErrNotExist) {
+			http.NotFound(w, r)
+			return
+		}
+		s.log("map_unreadable", err.Error())
+		http.Error(w, "map unavailable", http.StatusInternalServerError)
 		return
 	}
 	defer func() { _ = f.Close() }()
 	info, err := f.Stat()
-	if err != nil || info.IsDir() {
+	if err != nil {
+		s.log("map_unreadable", err.Error())
+		http.Error(w, "map unavailable", http.StatusInternalServerError)
+		return
+	}
+	if info.IsDir() {
 		http.NotFound(w, r)
 		return
 	}
