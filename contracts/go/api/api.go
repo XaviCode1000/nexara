@@ -30,13 +30,14 @@ type Server struct {
 	Limiter *Limiter
 	Now     func() time.Time
 	Log     func(kind, detail string)
+	WebDir  string
 }
 
-func New(pool *pgxpool.Pool, origin string, now func() time.Time, log func(kind, detail string)) *Server {
+func New(pool *pgxpool.Pool, origin string, now func() time.Time, log func(kind, detail string), webDir string) *Server {
 	if log == nil {
 		log = func(string, string) {}
 	}
-	return &Server{Pool: pool, Origin: origin, Limiter: NewLimiter(now), Now: now, Log: log}
+	return &Server{Pool: pool, Origin: origin, Limiter: NewLimiter(now), Now: now, Log: log, WebDir: webDir}
 }
 
 type route struct {
@@ -58,14 +59,22 @@ func (s *Server) routes() []route {
 	}
 }
 
-// Handler routes every API route. There is no session middleware: every route
-// opens its own transaction with security.open_request (DL-37).
+// Handler routes every API route and serves the built web app for everything
+// outside /api/. There is no session middleware: every route opens its own
+// transaction with security.open_request (DL-37).
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	for _, r := range s.routes() {
 		mux.HandleFunc(r.pattern, r.handler)
 	}
-	return mux
+	web := newStaticWeb(s.WebDir)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/api/") {
+			mux.ServeHTTP(w, r)
+			return
+		}
+		web.ServeHTTP(w, r)
+	})
 }
 
 // Routes lists the method and pattern of every registered route (H1-15).

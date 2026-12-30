@@ -2,7 +2,7 @@
 # Runs all contract tests, IN SERIES: they share the database and running them together gives false failures.
 # Creates a disposable PostgreSQL on port 5544 and deletes it when finished.
 #   ./test.sh          what blocks a change (1–2 min)
-#   ./test.sh --todo   adds data races and the 75 intentional breakages (2–4 min)
+#   ./test.sh --todo   adds data races and the 78 intentional breakages (2–4 min)
 # Needs Go 1.27.5, Node 26, pnpm, uv, golangci-lint, python3 and PostgreSQL 18.7 or 17.12 (or later in those branches) with btree_gist. PG_BIN = initdb and pg_ctl folder.
 cd "$(dirname "$0")" || exit 2
 PG_BIN=${PG_BIN:-$(pg_config --bindir 2>/dev/null)}
@@ -27,8 +27,11 @@ $PG_CTL start >/dev/null || { cat "$T/pg.log"; exit 2; }
 
 step "JSON contract"              uv run -q json/validate_contract.py
 step "interface dependencies"     sh -c 'cd ui && pnpm install --frozen-lockfile --ignore-scripts'
+step "web dependencies"           sh -c 'cd web && pnpm install --frozen-lockfile --ignore-scripts'
+step "web build"                  sh -c 'cd web && pnpm run build'
+step "web tests"                  sh -c 'cd web && pnpm test'
 step "FR/AR/EN texts"             node ui/verify_texts.mjs
-step "package age and hash"       uv run -q supply/verify.py go ui supply/lock
+step "package age and hash"       uv run -q supply/verify.py go ui web supply/lock
 step "go mod verify"              sh -c 'cd go && go vet ./... && go mod verify'
 step "golangci-lint"             sh -c 'cd go && golangci-lint run ./...'
 step "quality limits"            python3 quality/check_limits.py
@@ -39,6 +42,6 @@ step "core and ingestion"         sh -c 'cd go && go test -count=1 -p 1 ./...'
 step "branch hygiene hooks"       sh -c 'cd .. && sh scripts/test_hooks.sh'
 if [ "$1" = --todo ]; then
   step "data races"               sh -c 'cd go && go test -race -count=1 -p 1 ./...'
-  step "75 intentional breakages" sh -c 'bash mutants.sh | tee '"$T"'/m; ! grep -q SURVIVED '"$T"'/m && test $(grep -c "^detected" '"$T"'/m) = 75 && echo "75 of 75 detected"'
+  step "78 intentional breakages" sh -c 'bash mutants.sh | tee '"$T"'/m; ! grep -q SURVIVED '"$T"'/m && test $(grep -c "^detected" '"$T"'/m) = 78 && echo "78 of 78 detected"'
 fi
 exit $fail

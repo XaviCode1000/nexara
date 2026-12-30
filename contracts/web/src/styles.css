@@ -1,0 +1,202 @@
+/* Logical CSS properties only: inline-start/end and block-start/end. */
+:root {
+  --ink: #16211f;
+  --mut: #5a6966;
+  --line: #d5dcda;
+  --bg: #eef2f0;
+  --card: #ffffff;
+  --ok: #1f6b4a;
+  --late: #8a5a00;
+  --bad: #b3261e;
+  --gone: #56616b;
+  --act: #0b5563;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin-block: 0;
+  margin-inline: 0;
+  min-block-size: 100%;
+}
+
+body {
+  font: 15px/1.45 "DejaVu Sans", "Noto Sans Arabic", system-ui, sans-serif;
+  color: var(--ink);
+  background: var(--bg);
+  min-block-size: 100vh;
+}
+
+button, input {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+  min-block-size: 40px;
+  white-space: nowrap;
+}
+
+:focus-visible {
+  outline: 3px solid var(--act);
+  outline-offset: 2px;
+}
+
+header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  background: var(--card);
+  border-block-end: 1px solid var(--line);
+  padding-block: 8px;
+  padding-inline: 12px;
+}
+
+header h1 {
+  font-size: 18px;
+  margin-block: 0;
+  margin-inline: 0;
+}
+
+.lang {
+  display: flex;
+  gap: 6px;
+}
+
+.lang button {
+  border: 0;
+  background: none;
+  padding-block: 8px;
+  padding-inline: 12px;
+  border-block-end: 3px solid transparent;
+}
+
+.lang button[aria-current="true"] {
+  border-block-end-color: var(--act);
+  color: var(--act);
+  font-weight: 700;
+}
+
+main {
+  max-inline-size: 900px;
+  margin-inline: auto;
+  padding-block: 16px;
+  padding-inline: 16px;
+}
+
+.sign-in {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-inline-size: 420px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding-block: 16px;
+  padding-inline: 16px;
+}
+
+.sign-in label {
+  font-size: 13px;
+  color: var(--mut);
+}
+
+.sign-in input {
+  inline-size: 100%;
+  min-block-size: 40px;
+  padding-block: 8px;
+  padding-inline: 10px;
+  border: 1px solid var(--mut);
+  border-radius: 6px;
+  background: #ffffff;
+}
+
+.sign-in button[type="submit"] {
+  border: 1px solid var(--act);
+  color: var(--act);
+  background: #ffffff;
+  border-radius: 6px;
+  padding-block: 8px;
+  padding-inline: 14px;
+  font-weight: 700;
+}
+
+.error {
+  color: var(--bad);
+  margin-block: 0;
+  margin-inline: 0;
+}
+
+.list {
+  list-style: none;
+  margin-block: 0;
+  margin-inline: 0;
+  padding-block: 0;
+  padding-inline: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.asset {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding-block: 12px;
+  padding-inline: 14px;
+}
+
+.asset-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+
+.name { font-weight: 700; }
+.plate { color: var(--mut); font-size: 13px; }
+
+.sensors {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-block-start: 10px;
+  padding-block-start: 8px;
+  border-block-start: 1px solid var(--line);
+}
+
+.sensor {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 10px;
+}
+
+.sensor-label { color: var(--mut); font-size: 13px; }
+
+.value {
+  font-size: 18px;
+  font-weight: 700;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.value.expired { color: var(--gone); }
+
+.status { font-size: 13px; }
+.fresh_up_to_date { color: var(--ok); }
+.fresh_delayed { color: var(--late); }
+.fresh_no_data, .fresh_never { color: var(--gone); }
+
+.last-valid {
+  flex-basis: 100%;
+  color: var(--mut);
+  font-size: 13px;
+}
+
+.empty { color: var(--mut); }

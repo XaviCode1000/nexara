@@ -38,10 +38,10 @@ mise ls --current   # no version should appear as (missing)
 ```bash
 mise run lint        # static quality: Go lint, file size, suppressions (no database)
 mise run test        # 1–2 minutes
-mise run test-all    # 2–4 minutes: adds data races and 75 deliberate breakages
+mise run test-all    # 2–4 minutes: adds data races and 78 deliberate breakages
 ```
 
-It must finish without any `FAIL` line. The last line of `test-all` is `75 of 75 detected`.
+It must finish without any `FAIL` line. The last line of `test-all` is `78 of 78 detected`.
 
 - It creates a disposable database on port 5544 and removes it when done. It does not touch other databases.
 - **Never run two at once.**
@@ -61,6 +61,8 @@ mise tasks:
 `mise tasks ls` lists them all. The usual commands also work inside `mise exec --` (for example `mise exec -- bash -c 'cd contracts && ./test.sh'`).
 
 **View the mockup:** open [contracts/ui/mockup.html](contracts/ui/mockup.html) in the browser. The data is made up and the map is a drawing.
+
+**Build the web app:** `cd contracts/web && pnpm install --frozen-lockfile && pnpm run build && pnpm test`. `gps api` serves the built files from `contracts/web/dist`; see [ARCHITECTURE](docs/ARCHITECTURE.md).
 
 ---
 
