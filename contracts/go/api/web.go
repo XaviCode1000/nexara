@@ -98,14 +98,14 @@ func (s *staticWeb) serveMap(w http.ResponseWriter, r *http.Request) {
 			http.NotFound(w, r)
 			return
 		}
-		s.log("map_unreadable", err.Error())
+		s.log("map_unreadable", "open "+s.mapFile+": "+err.Error())
 		http.Error(w, "map unavailable", http.StatusInternalServerError)
 		return
 	}
 	defer func() { _ = f.Close() }()
 	info, err := f.Stat()
 	if err != nil {
-		s.log("map_unreadable", err.Error())
+		s.log("map_unreadable", "stat "+s.mapFile+": "+err.Error())
 		http.Error(w, "map unavailable", http.StatusInternalServerError)
 		return
 	}

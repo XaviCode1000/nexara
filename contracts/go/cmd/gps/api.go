@@ -69,14 +69,15 @@ func api(lookup func(string) (string, bool), stdout, stderr io.Writer) error {
 // starts and the map answers 404, so the asset list keeps working.
 func mapDataFile(lookup func(string) (string, bool), log func(kind, detail string)) string {
 	if path, ok := lookup("GPS_MAP_FILE"); ok && path != "" {
-		if err := usableMapFile(path); err != nil {
-			log("map_unavailable", err.Error())
+		reason, err := usableMapFile(path)
+		if err != nil {
+			log("map_unavailable", reason+" "+path+": "+err.Error())
 			return ""
 		}
 		return path
 	}
 	if path, err := findMapFile(); err != nil {
-		log("map_unavailable", err.Error())
+		log("map_unavailable", "discover map/algeria.pmtiles: "+err.Error())
 		return ""
 	} else if path != "" {
 		return path
@@ -85,16 +86,20 @@ func mapDataFile(lookup func(string) (string, bool), log func(kind, detail strin
 	return ""
 }
 
-// usableMapFile reports whether path is a readable regular file.
-func usableMapFile(path string) error {
+// usableMapFile reports whether path can be served and, when it cannot, the
+// short reason (missing, directory, unreadable) for the startup log.
+func usableMapFile(path string) (string, error) {
 	info, err := os.Stat(path)
 	if err != nil {
-		return err
+		if errors.Is(err, fs.ErrNotExist) {
+			return "missing", err
+		}
+		return "unreadable", err
 	}
 	if info.IsDir() {
-		return errors.New("map path is a directory: " + path)
+		return "directory", errors.New("is a directory")
 	}
-	return nil
+	return "", nil
 }
 
 // findMapFile walks up from the working directory and the executable looking
