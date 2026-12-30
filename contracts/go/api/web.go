@@ -33,17 +33,17 @@ func (s *staticWeb) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.serveAsset(w, r)
 		return
 	}
-	s.serveIndex(w)
+	s.serveIndex(w, r)
 }
 
-func (s *staticWeb) serveIndex(w http.ResponseWriter) {
+func (s *staticWeb) serveIndex(w http.ResponseWriter, r *http.Request) {
 	if s.dir == "" {
-		http.NotFound(w, &http.Request{})
+		http.NotFound(w, r)
 		return
 	}
 	body, err := os.ReadFile(filepath.Join(s.dir, "index.html"))
 	if err != nil {
-		http.NotFound(w, &http.Request{})
+		http.NotFound(w, r)
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")

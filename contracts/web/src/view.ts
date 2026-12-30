@@ -80,7 +80,7 @@ export function SensorRow({ sensor, nowMs, timeZone, lang, messages }: SensorRow
     createElement('span', { 'aria-hidden': 'true' }, `${STATE_ICON[state]} `),
     createElement(RichText, { messages, msgKey: `fresh.${state}`, lang, vars }),
   ))
-  if (state === 'no_data' && sensor.observed_at && sensor.value != null) {
+  if ((state === 'no_data' || state === 'never') && sensor.observed_at && sensor.value != null) {
     const lastVars = {
       value: formatTemperature(sensor.value, sensor.unit, lang),
       time: localTime(sensor.observed_at, timeZone, lang),

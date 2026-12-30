@@ -31,3 +31,14 @@ for (const [status, error] of [[401, 'invalid credentials'], [403, 'organization
     assert.deepEqual(result, { ok: false, status, message: error })
   })
 }
+
+test('sign in passes an abort signal so a stuck request cannot hang forever', async () => {
+  let seen = null
+  const fetcher = async (path, init) => {
+    seen = init
+    return response(200, {})
+  }
+  const result = await signIn('ana@example.com', 'pw', fetcher)
+  assert.deepEqual(result, { ok: true })
+  assert.ok(seen.signal instanceof AbortSignal)
+})

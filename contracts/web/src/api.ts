@@ -16,6 +16,7 @@ export async function signIn(email: string, password: string, fetcher: Fetcher =
     credentials: 'same-origin',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
     body: JSON.stringify({ email, password }),
+    signal: AbortSignal.timeout(15_000),
   })
   if (response.ok) return { ok: true }
   let message = `HTTP ${response.status}`

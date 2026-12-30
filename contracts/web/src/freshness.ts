@@ -57,7 +57,14 @@ export function localTime(iso: string | null | undefined, timeZone: TimeZone, la
   if (!iso) return '—'
   const ms = Date.parse(iso)
   if (Number.isNaN(ms)) return '—'
-  const offset = timeZone.offsets.findLast(entry => Date.parse(entry.from) <= ms)
+  const offset = timeZone.offsets
+    .filter(entry => {
+      const from = Date.parse(entry.from)
+      return !Number.isNaN(from) && from <= ms
+    })
+    .reduce<TimeZone['offsets'][number] | undefined>((best, entry) => (
+      best === undefined || Date.parse(entry.from) > Date.parse(best.from) ? entry : best
+    ), undefined)
   const shifted = ms + (offset?.minutes ?? 0) * 60_000
   return cleanIntl(new Intl.DateTimeFormat(LOCALES[lang], {
     hour: '2-digit',

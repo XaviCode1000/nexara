@@ -79,3 +79,19 @@ test('Arabic switches text and direction without changing the data', () => {
   assert.match(out, /لا توجد بيانات منذ <bdi dir="ltr"[^>]*>10:28<\/bdi>/)
   assert.match(out, /آخر قيمة صالحة: <bdi dir="ltr"[^>]*>5,1 °C<\/bdi> في <bdi dir="ltr"[^>]*>10:28<\/bdi>/)
 })
+
+test('a never-received sensor with a last valid value shows the value and time', () => {
+  const silent = {
+    ...asset,
+    sensors: [{
+      ...asset.sensors[2],
+      value: 4.2,
+      observed_at: '2026-12-23T09:00:00Z',
+      freshness: { fresh_until: null, lost_at: null },
+    }],
+  }
+  const anchor = createServerAnchor('2026-12-23T10:30:00Z', 0)
+  const out = renderToStaticMarkup(React.createElement(AssetList, { assets: [silent], nowMs: serverClockNow(anchor, 0), timeZone: tz, lang: 'en', messages }))
+  assert.match(out, /Never received/)
+  assert.match(out, /Last valid value: <bdi dir="ltr"[^>]*>4.2 °C<\/bdi> at <bdi dir="ltr"[^>]*>10:00<\/bdi>/)
+})
