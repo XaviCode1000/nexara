@@ -285,6 +285,8 @@ cd web && pnpm run e2e -- map
 for i in 1 2 3; do ./demo.sh || break; done; echo "exit $?"
 ```
 
+**Implemented** (2026-12-30): `contracts/demo.sh` builds `gps` and `simulator`, creates a disposable PostgreSQL with a fresh schema, seeds 2 companies, 10 devices, sensors, installations and a cold-chain rule, starts `ingest`, `decode`, `rules`, `tasks` and `api`, and runs `simulator` (new `-start` and `-first` flags select device time and fleet position) to prove the four points of `docs/PRD.md#done-when`: (1) 300 acknowledged records saved after stopping the database and after killing reception; (2) 241 readings (1 current + 240 of 2 h) after an offline backfill, with `reading_state` at the newest reading; (3) a 30 min cold break produces one alert (late replay: `detected_later`), a 3 min door open none; (4) company B gets the same 404 as a nonexistent id for company A readings and acknowledge, and sees only its own assets. Each run writes its stage times to `evidencias/YYYY-MM-DD/h1-20-demo-<time>.log`; the three runs closing this task are in `evidencias/2026-12-30/`. Tag `v0.1.0`, annotated and not sellable (DL-41).
+
 ---
 
 ## Follow-ups from the H1-04 review

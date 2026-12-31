@@ -137,6 +137,16 @@ type registry struct{}
 
 func (registry) Lookup(context.Context, string) (int64, error) { return 1, nil }
 
+type captureRegistry struct{ imei chan string }
+
+func (r captureRegistry) Lookup(_ context.Context, imei string) (int64, error) {
+	select {
+	case r.imei <- imei:
+	default:
+	}
+	return 1, nil
+}
+
 type raw struct{}
 
 func (raw) SavePacket(context.Context, contracts.RawPacket) (int64, error) { return 1, nil }
@@ -147,11 +157,16 @@ func (clock) Now() time.Time { return time.Now().UTC() }
 
 func startIngest(t *testing.T) string {
 	t.Helper()
+	return startIngestWith(t, registry{})
+}
+
+func startIngestWith(t *testing.T, reg contracts.DeviceRegistry) string {
+	t.Helper()
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
-	in := contracts.Ingest{Devices: registry{}, Raw: raw{}, Clock: clock{}, MaxFrame: 1300,
+	in := contracts.Ingest{Devices: reg, Raw: raw{}, Clock: clock{}, MaxFrame: 1300,
 		SaveFor: 5 * time.Second, Idle: 360 * time.Second}
 	ctx, stop := context.WithCancel(context.Background())
 	go func() {
@@ -195,5 +210,16 @@ func TestRunAcknowledgesEveryFrame(t *testing.T) {
 func TestRunRejectsUnknownScenario(t *testing.T) {
 	if _, err := simgps.Run(simgps.Config{Addr: "127.0.0.1:1", Devices: 1, Scenario: "nope", Records: 1, Interval: interval}); err == nil {
 		t.Fatal("an unknown scenario was accepted")
+	}
+}
+
+func TestRunFirstDeviceUsesThatImei(t *testing.T) {
+	reg := captureRegistry{imei: make(chan string, 1)}
+	addr := startIngestWith(t, reg)
+	if _, err := simgps.Run(simgps.Config{Addr: addr, Devices: 1, First: 6, Seed: 5, Scenario: "normal", Records: 1, Interval: interval, Start: t0}); err != nil {
+		t.Fatal(err)
+	}
+	if got := <-reg.imei; got != simgps.IMEI(6) {
+		t.Fatalf("logged in as %s, want %s", got, simgps.IMEI(6))
 	}
 }
