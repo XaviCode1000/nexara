@@ -14,3 +14,5 @@ dist/
 *.key
 # Local AI runtime state
 .atl/
+.opencode/
+.pi/
