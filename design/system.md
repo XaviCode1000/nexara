@@ -24,13 +24,23 @@ Source: `contracts/web/src/styles.css` `:root`.
 
 | Token | Value | Usage |
 | --- | --- | --- |
-| `body` | `15px/1.45 "DejaVu Sans","Noto Sans Arabic",system-ui,sans-serif` | Base |
+| `body` | `15px/1.45 Inter,"IBM Plex Sans Arabic",system-ui,sans-serif` | Base |
 | `h1` | `18px` | Header title |
 | `card title` | `19px` | Asset card title |
 | `value` | `18px`, weight 700, `font-variant-numeric: tabular-nums` | Temperature figures |
 | `meta` | `13px` | Labels, plates, history rows |
 
 Source: `contracts/web/src/styles.css`.
+
+Fonts (self-hosted, `font-display: swap`, one `unicode-range` per subset, OFL 1.1):
+
+| Font | File | Subset | Weight | Transfer |
+| --- | --- | --- | --- | --- |
+| Inter | `inter-latin-variable.woff2` | `latin` | 100–900 variable | 48.4 KB |
+| IBM Plex Sans Arabic | `ibm-plex-sans-arabic-arabic-400.woff2` | `arabic` | 400 | 42.8 KB |
+| IBM Plex Sans Arabic | `ibm-plex-sans-arabic-arabic-600.woff2` | `arabic` | 600 | 45.7 KB |
+
+Files live in `contracts/web/src/fonts/` with their licence texts; the three artboards reference the same files. FR/EN loads about 48 KB of fonts, AR about 137 KB. Map labels keep the local Noto stack in `MAP_FONT_STACK` (`map.ts`).
 
 ## Spacing
 
