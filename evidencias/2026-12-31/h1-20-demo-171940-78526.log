@@ -1,0 +1,11 @@
+H1-20 demo 2026-12-31T17:19:40Z commit 40c796c
+build, database, seed        4s
+criterion 1: 100 + 200 acknowledged = 300 saved
+criterion 1 zero lost       11s
+criterion 2: 241 readings (241 = 1 current + 240 of 2 h), state stays at the newest
+criterion 2 offline history   6s
+criterion 3: 30 min break = 1 alert (detected_later), 3 min door = 0 alerts
+criterion 3 alerts           7s
+criterion 4: company B gets the same 404 as a nonexistent id for company A readings and acknowledge
+criterion 4 isolation        0s
+result OK total=28s
