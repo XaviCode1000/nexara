@@ -15,6 +15,7 @@ PG_BIN = { value = '{{ tools["conda:postgresql"].path }}/bin', tools = true }
 PG_DSN = "host={{ config_root }}/.gps-pg port=5440 user=postgres dbname=test_permissions"
 PG_CTL = { value = '{{ tools["conda:postgresql"].path }}/bin/pg_ctl -D {{ config_root }}/.gps-pg -l {{ config_root }}/.gps-pg/server.log -w', tools = true }
 UV_EXCLUDE_NEWER = "7 days"
+_.file = ".env"
 
 [tasks.test]
 description = "Test suite before each commit"
