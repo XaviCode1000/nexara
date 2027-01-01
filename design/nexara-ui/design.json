@@ -1,0 +1,9 @@
+{
+  "title": "Nexara — three UI directions",
+  "brief": "Compare three visual directions for the Nexara cold-chain UI (map, asset list, asset record, alerts, disconnections) in FR/AR/EN, with fresh/delayed/no-data/never data as the core promise.",
+  "artboards": [
+    { "file": "01-console-instruments.html", "title": "A — Console d'instruments", "tradeoff": "Dense and scannable for 24/7 monitoring; the freshness chip and the numeric hero carry the promise, but the map is only a supporting panel.", "width": 1440, "height": 900 },
+    { "file": "02-quiet-cartography.html", "title": "B — Cartographie tenue", "tradeoff": "Map-first with floating sheets; strongest sense of place, but the list is cramped on small screens and the map needs a real provider later.", "width": 1440, "height": 900 },
+    { "file": "03-trust-document.html", "title": "C — Document de confiance", "tradeoff": "Evidence-first record with measured/received columns; reads like proof for a customer or support case, slower for live monitoring.", "width": 1440, "height": 900 }
+  ]
+}

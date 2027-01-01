@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "comments": [
+    {
+      "id": "cxx6uha8",
+      "file": "01-console-instruments.html",
+      "selector": "#main > section:nth-of-type(1) > div:nth-of-type(2) > button:nth-of-type(2)",
+      "excerpt": "شاحنة 7 5.1 °C 01234-116-16 ◐ Delayed · 10:30 ! Sensor to check",
+      "comment": "aqui no deberia haber arabe tenemos seleccionado engles y pasa lo mismo cuando selecciono frances",
+      "createdAt": "2026-12-31T23:25:44.244Z",
+      "status": "resolved",
+      "sentAt": "2026-12-31T23:25:44.261Z",
+      "resolvedAt": "2026-12-31T23:40:57.501Z",
+      "resolution": "Vehicle names now localised in all three artboards: fr Camion 7 / Camion frigo (B), en Truck 7 / Reefer (B), ar unchanged. The Camion 9 alert entry uses the same localised name."
+    }
+  ]
+}
