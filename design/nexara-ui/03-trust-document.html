@@ -1,0 +1,478 @@
+<!doctype html>
+<html lang="fr" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Nexara — Direction C: Document de confiance</title>
+<style>
+/* Direction C — Document de confiance. Evidence-first record; proof as a table.
+   Logical properties only; .pin is the geographic exception. */
+:root{
+  --paper:#faf8f4; --sheet:#ffffff; --sheet-2:#f4f1ea;
+  --ink:#1b1a17; --muted:#6b675e; --line:#e4dfd4; --line-2:#c9c2b3;
+  --act:#1a5c4a; --act-soft:#e6f0eb;
+  --ok:#1a5c4a; --late:#84600a; --bad:#9c2a1d; --gone:#6b665c;
+  --sp-1:4px; --sp-2:8px; --sp-3:12px; --sp-4:16px; --sp-5:24px; --sp-6:32px; --sp-7:48px;
+  --r-1:3px; --r-2:6px;
+  --ease:cubic-bezier(.2,.7,.3,1);
+  --sans:system-ui,-apple-system,"DejaVu Sans","Noto Sans Arabic",sans-serif;
+  --serif:ui-serif,Georgia,"Noto Naskh Arabic",serif;
+  --mono:ui-monospace,"DejaVu Sans Mono",monospace;
+}
+*{box-sizing:border-box}
+html,body{margin-block:0;margin-inline:0;min-block-size:100%}
+body{font:15px/1.6 var(--sans);color:var(--ink);background:var(--paper);-webkit-font-smoothing:antialiased}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--act);outline-offset:2px}
+[hidden]{display:none!important}
+
+/* ---------- masthead ---------- */
+header{
+  border-block-end:1px solid var(--line);
+  background:var(--paper);
+  padding-block:var(--sp-4);padding-inline:var(--sp-5);
+  display:flex;align-items:center;gap:var(--sp-5);flex-wrap:wrap;
+}
+.brand{display:flex;align-items:center;gap:10px;flex:none}
+.brand-name{font-family:var(--serif);font-size:20px;font-weight:700;letter-spacing:-.01em}
+.brand-sub{font-size:11.5px;color:var(--muted);letter-spacing:.1em;text-transform:uppercase;border-inline-start:1px solid var(--line-2);padding-inline-start:10px}
+[lang=ar] .brand-sub{letter-spacing:0;text-transform:none}
+nav{display:flex;gap:var(--sp-5);flex:1;min-inline-size:0;justify-content:center}
+nav button{background:none;border:0;padding-block:4px;padding-inline:0;color:var(--muted);font-size:14px;border-block-end:1px solid transparent;min-block-size:40px;min-inline-size:44px}
+nav button:hover{color:var(--ink)}
+nav button[aria-current=true]{color:var(--ink);border-block-end-color:var(--ink);font-weight:600}
+.lang{display:flex;gap:var(--sp-3);flex:none}
+.lang button{background:none;border:0;padding:0;font-size:13px;color:var(--muted);min-block-size:40px;min-inline-size:44px}
+.lang button[aria-current=true]{color:var(--ink);font-weight:650;text-decoration:underline;text-underline-offset:3px}
+
+.banner{
+  background:#fbf3e2;border-block-end:1px solid #e6d3a6;color:#5f4500;
+  padding-block:var(--sp-3);padding-inline:var(--sp-5);font-size:14px;font-weight:600;
+  display:flex;gap:var(--sp-2);align-items:baseline;
+}
+.banner.bad{background:#fbeceb;border-block-end-color:#e5b7b1;color:#7c1a12}
+
+/* ---------- document layout ---------- */
+main{display:grid;grid-template-columns:250px minmax(0,1fr);gap:var(--sp-7);max-inline-size:1140px;margin-inline:auto;padding-block:var(--sp-6) var(--sp-7);padding-inline:var(--sp-5)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+
+/* index */
+.index{position:sticky;inset-block-start:var(--sp-5);align-self:start}
+.index-title{font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin-block-end:var(--sp-3)}
+[lang=ar] .index-title{letter-spacing:0;text-transform:none}
+.idx-btn{
+  display:block;inline-size:100%;text-align:start;white-space:normal;background:none;border:0;
+  padding-block:9px;padding-inline:10px;border-inline-start:2px solid transparent;
+  transition:background .12s var(--ease),border-color .12s var(--ease);
+}
+.idx-btn:hover{background:var(--sheet-2)}
+.idx-btn[aria-pressed=true]{border-inline-start-color:var(--ink);background:var(--sheet)}
+.idx-name{display:block;font-weight:600;font-size:14px}
+.idx-meta{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--muted);margin-block-start:2px;font-variant-numeric:tabular-nums}
+.idx-meta.over{color:var(--bad);font-weight:600}
+.pip{inline-size:7px;block-size:7px;border-radius:50%;flex:none;display:inline-block}
+.pip.up_to_date{background:var(--ok)}
+.pip.delayed{background:var(--late)}
+.pip.no_data{background:none;border:1.5px dashed var(--gone)}
+.pip.never{background:none;border:1.5px solid var(--gone)}
+.idx-filter{display:flex;gap:var(--sp-4);margin-block-end:var(--sp-3)}
+.idx-filter button{background:none;border:0;padding-block:0;padding-inline:2px;font-size:12.5px;color:var(--muted);border-block-end:1px solid transparent;min-block-size:40px;min-inline-size:44px;text-align:center}
+.idx-filter button[aria-pressed=true]{color:var(--ink);border-block-end-color:var(--ink);font-weight:600}
+
+/* record */
+.record{min-inline-size:0}
+.record-head{border-block-end:2px solid var(--ink);padding-block-end:var(--sp-4);margin-block-end:var(--sp-5)}
+.eyebrow{font-size:11px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+[lang=ar] .eyebrow{letter-spacing:0;text-transform:none}
+.record-title{font-family:var(--serif);font-size:34px;line-height:1.1;letter-spacing:-.02em;margin-block:var(--sp-2) var(--sp-2);margin-inline:0}
+.record-sub{display:flex;flex-wrap:wrap;gap:var(--sp-2) var(--sp-4);align-items:baseline;color:var(--muted);font-size:13.5px}
+.plate{font-family:var(--mono);font-size:12.5px;letter-spacing:.04em;color:var(--ink);background:var(--sheet-2);border:1px solid var(--line);border-radius:var(--r-1);padding:1px 6px}
+
+/* state band: colour + label + glyph, never colour alone */
+.band{display:flex;align-items:center;gap:10px;padding-block:var(--sp-3);padding-inline:var(--sp-4);border-radius:var(--r-2);font-size:13.5px;font-weight:650;margin-block-end:var(--sp-5)}
+.band.up_to_date{background:#e8f1ec;color:var(--ok);border:1px solid #bcd8cb}
+.band.delayed{background:#fbf2df;color:var(--late);border:1px solid #e7d3a4}
+.band.no_data,.band.never{background:var(--sheet-2);color:var(--gone);border:1px dashed var(--line-2)}
+.band .glyph{font-size:14px}
+
+/* reading */
+.reading{display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:var(--sp-5);align-items:start;margin-block-end:var(--sp-6)}
+.reading-main .label{font-size:12.5px;color:var(--muted)}
+.reading-value{font-family:var(--serif);font-size:56px;line-height:1;letter-spacing:-.03em;font-variant-numeric:tabular-nums;margin-block:4px var(--sp-2)}
+.reading-value.gone{color:var(--gone)}
+.reading-value.over{color:var(--bad)}
+.reading-range{font-size:13px;color:var(--muted)}
+.spark{display:block;inline-size:100%;block-size:88px;margin-block-start:var(--sp-4)}
+.proof{border:1px solid var(--line);border-radius:var(--r-2);background:var(--sheet);overflow:hidden}
+.proof div{display:flex;justify-content:space-between;gap:var(--sp-3);padding-block:9px;padding-inline:var(--sp-3);border-block-end:1px solid var(--line);font-size:13px}
+.proof div:last-child{border-block-end:0}
+.proof dt{color:var(--muted)}
+.proof dd{margin:0;font-variant-numeric:tabular-nums;font-weight:600}
+
+/* evidence table */
+.section-head{display:flex;align-items:baseline;justify-content:space-between;gap:var(--sp-3);margin-block:var(--sp-6) var(--sp-2)}
+.section-head h2{font-family:var(--serif);font-size:20px;font-weight:700;margin:0;letter-spacing:-.01em}
+.section-head .hint{font-size:12.5px;color:var(--muted)}
+table{inline-size:100%;border-collapse:collapse;font-size:13.5px}
+caption{text-align:start;font-size:12px;color:var(--muted);padding-block-end:var(--sp-2)}
+th{text-align:start;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);padding-block:var(--sp-2);border-block-end:1px solid var(--line-2)}
+[lang=ar] th{letter-spacing:0;text-transform:none}
+td{padding-block:var(--sp-3);border-block-end:1px solid var(--line);vertical-align:top}
+td.num{text-align:end;font-variant-numeric:tabular-nums;white-space:nowrap}
+td .val{font-size:18px;font-weight:700;line-height:1.2}
+td .val.gone{color:var(--gone);font-weight:600}
+td .val.over{color:var(--bad)}
+td .sub{font-size:12px;color:var(--muted);margin-block-start:2px}
+td .sub.warn{color:var(--late);font-weight:600}
+.state-label{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600}
+.state-label.up_to_date{color:var(--ok)}
+.state-label.delayed{color:var(--late)}
+.state-label.no_data,.state-label.never{color:var(--gone)}
+
+.finding{border:1px solid var(--line-2);border-inline-start:4px solid var(--bad);border-radius:var(--r-2);background:var(--sheet);padding:var(--sp-4);margin-block:var(--sp-5)}
+.finding .txt{font-size:14.5px;font-weight:650;line-height:1.45}
+.finding .sub{font-size:13px;color:var(--muted);margin-block-start:var(--sp-2)}
+.actions{display:flex;gap:var(--sp-2);margin-block-start:var(--sp-4)}
+.btn{padding-block:10px;padding-inline:var(--sp-5);border-radius:var(--r-2);font-weight:600;font-size:14px;min-block-size:40px;border:1px solid var(--line-2);background:var(--sheet)}
+.btn:hover{background:var(--sheet-2)}
+.btn.primary{background:var(--ink);border-color:var(--ink);color:var(--paper)}
+.btn.primary:hover{background:#000}
+.footnote{margin-block-start:var(--sp-6);padding-block-start:var(--sp-3);border-block-start:1px solid var(--line);font-size:12px;color:var(--muted)}
+
+/* pages */
+.page{grid-column:1/-1;min-inline-size:0}
+.page h2{font-family:var(--serif);font-size:20px;font-weight:700;margin-block:var(--sp-6) var(--sp-2);margin-inline:0}
+.page h2:first-child{margin-block-start:0}
+.entry{border-block-end:1px solid var(--line);padding-block:var(--sp-4)}
+.entry:last-child{border-block-end:0}
+.entry-txt{font-size:14.5px;font-weight:650;line-height:1.45}
+.entry-sub{font-size:13px;color:var(--muted);margin-block-start:var(--sp-2)}
+.entries{border-block-start:1px solid var(--line-2)}
+.empty{color:var(--muted);font-size:13.5px;padding:var(--sp-5);border:1px dashed var(--line-2);border-radius:var(--r-2);text-align:center}
+
+@media (max-width:980px){
+  main{grid-template-columns:1fr;gap:var(--sp-5);padding-block:var(--sp-4) var(--sp-6);padding-inline:var(--sp-4)}
+  .index{position:static}
+  .index .idx-btn{display:inline-block;inline-size:auto;min-inline-size:44px;min-block-size:40px;text-align:center;border-inline-start:0;border-block-end:2px solid transparent;padding-inline:6px}
+  .index .idx-btn[aria-pressed=true]{border-block-end-color:var(--ink);background:none}
+  .reading{grid-template-columns:1fr}
+  .reading-value{font-size:48px}
+  .record-title{font-size:27px}
+  header{padding-inline:var(--sp-4);gap:var(--sp-3)}
+  nav{justify-content:flex-start;order:3;flex-basis:100%;gap:var(--sp-4)}
+  table{display:block;overflow-x:auto;white-space:nowrap}
+  table td .sub{white-space:normal}
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
+      <rect x="1" y="1" width="18" height="18" rx="4" fill="#1b1a17"/>
+      <path d="M6 14V8.6M10 14V6.4M14 14v-3.6" stroke="#faf8f4" stroke-width="2" stroke-linecap="round"/>
+    </svg>
+    <span class="brand-name">Nexara</span>
+    <span class="brand-sub" id="tagline"></span>
+  </div>
+  <nav id="nav" aria-label="Vues"></nav>
+  <div class="lang" id="lang" role="group" aria-label="Langue"></div>
+</header>
+<div id="banner" role="status" hidden></div>
+<main id="main"></main>
+
+<script>
+const NAME_9={fr:'Camion 9',en:'Truck 9',ar:'الشاحنة 9'};
+const ASSETS=[
+ {id:'2',name:{fr:'Camion 12',en:'Truck 12',ar:'الشاحنة 12'},plate:'00871-119-09',x:56,y:38,posAt:'10:30',seen:'10:30',arrived:'10:30:22',alert:'10:05',
+  sensors:[
+   {label:{fr:'Fond',en:'Floor',ar:'القاع'},value:11.6,min:2,max:8,at:'10:30',arrived:'10:30:22',fresh:'up_to_date',series:[6.4,6.9,7.6,8.2,9.1,10.3,11.0,11.6]},
+   {label:{fr:'Porte',en:'Door',ar:'الباب'},value:9.2,min:2,max:8,at:'10:30',arrived:'10:30:22',fresh:'up_to_date',series:[5.8,6.1,6.4,7.0,7.8,8.4,8.9,9.2]}
+  ]},
+ {id:'7',name:{fr:'Camion 7',en:'Truck 7',ar:'الشاحنة 7'},plate:'01234-116-16',owner:'شركة النقل Atlas',x:null,y:null,posAt:null,seen:'10:30',arrived:'10:30:31',
+  sensors:[
+   {label:{fr:'Fond',en:'Floor',ar:'القاع'},value:4.8,min:2,max:8,at:'10:30',arrived:'10:30:31',fresh:'up_to_date',series:[4.1,4.3,4.5,4.6,4.7,4.8,4.8,4.8]},
+   {label:{fr:'Porte',en:'Door',ar:'الباب'},value:5.1,min:2,max:8,at:'09:58',arrived:'10:30:31',fresh:'delayed',cause:'sensor_error',series:[5.4,5.3,5.2,5.2,5.1,5.1,5.1,5.1]}
+  ]},
+ {id:'b',name:{fr:'Camion frigo (B)',en:'Reefer (B)',ar:'مبرّد (B)'},plate:'04410-121-31',x:29,y:56,posAt:'10:30',seen:'10:30',arrived:'10:30:18',
+  sensors:[
+   {label:{fr:'Avant',en:'Front',ar:'الأمام'},value:-18.4,min:-25,max:-15,at:'10:30',arrived:'10:30:18',fresh:'up_to_date',series:[-19.8,-19.5,-19.2,-19.0,-18.9,-18.7,-18.5,-18.4]}
+  ]},
+ {id:'21',name:{fr:'Remorque 21',en:'Trailer 21',ar:'المقطورة 21'},plate:'00093-118-25',x:75,y:30,posAt:'10:28',seen:'10:28',arrived:'10:28:44',
+  sensors:[
+   {label:{fr:'Fond',en:'Floor',ar:'القاع'},value:6.3,min:2,max:8,at:'10:28',arrived:'10:28:44',fresh:'delayed',series:[6.0,6.0,6.1,6.2,6.2,6.3,6.3,6.3]}
+  ]},
+ {id:'3',name:{fr:'Fourgon 3',en:'Van 3',ar:'الشاحنة الصغيرة 3'},plate:'07720-120-16',x:45,y:74,posAt:'08:12',seen:'08:12',arrived:'08:13:02',
+  sensors:[
+   {label:{fr:'Fond',en:'Floor',ar:'القاع'},value:5.0,min:2,max:8,at:'08:12',arrived:'08:13:02',fresh:'no_data',series:[4.7,4.8,4.8,4.9,4.9,5.0,5.0,5.0]}
+  ]},
+ {id:'5',name:{fr:'Camion 5',en:'Truck 5',ar:'الشاحنة 5'},plate:'03318-117-06',x:64,y:64,posAt:'10:29',seen:'10:29',arrived:'10:29:37',
+  sensors:[
+   {label:{fr:'Fond',en:'Floor',ar:'القاع'},value:3.9,min:2,max:8,at:'10:29',arrived:'10:29:37',fresh:'up_to_date',series:[3.6,3.7,3.8,3.8,3.8,3.9,3.9,3.9]},
+   {label:{fr:'Porte',en:'Door',ar:'الباب'},value:4.4,min:2,max:8,at:'09:41',arrived:'09:41:52',fresh:'delayed',cause:'sensor_silent',series:[4.0,4.1,4.1,4.2,4.2,4.3,4.3,4.4]}
+  ]},
+ {id:'4',name:{fr:'Camion 4',en:'Truck 4',ar:'الشاحنة 4'},plate:'05502-123-16',x:null,y:null,posAt:null,seen:null,arrived:null,
+  sensors:[
+   {label:{fr:'Fond',en:'Floor',ar:'القاع'},value:null,min:2,max:8,at:null,arrived:null,fresh:'never',series:null}
+  ]}
+];
+
+const T={
+ tagline:{fr:'chaîne du froid',en:'cold chain',ar:'سلسلة التبريد'},
+ 'ui.map':{fr:'Carte',en:'Map',ar:'الخريطة'},
+ 'ui.alerts':{fr:'Alertes',en:'Alerts',ar:'التنبيهات'},
+ 'ui.disconnections':{fr:'Déconnexions',en:'Disconnections',ar:'الانقطاعات'},
+ 'ui.all':{fr:'Tous',en:'All',ar:'الكل'},
+ 'ui.to_check':{fr:'À vérifier',en:'To check',ar:'تحتاج إلى تحقق'},
+ 'ui.search':{fr:'Rechercher un nom ou une plaque',en:'Search by name or plate',ar:'ابحث بالاسم أو رقم اللوحة'},
+ 'filter.count':{fr:'{shown} sur {total}',en:'{shown} of {total}',ar:'{shown} من {total}'},
+ 'fresh.up_to_date':{fr:'À jour',en:'Up to date',ar:'محدَّث'},
+ 'fresh.delayed':{fr:'En retard · {time}',en:'Delayed · {time}',ar:'متأخر · {time}'},
+ 'fresh.no_data':{fr:'Sans données depuis {time}',en:'No data since {time}',ar:'لا توجد بيانات منذ {time}'},
+ 'fresh.never':{fr:'Jamais reçu',en:'Never received',ar:'لم تُستلم أي بيانات بعد'},
+ 'ui.back':{fr:'Retour',en:'Back',ar:'رجوع'},
+ 'ui.sensors':{fr:'Capteurs',en:'Sensors',ar:'المستشعرات'},
+ 'ui.range':{fr:'Plage {range}',en:'Range {range}',ar:'النطاق {range}'},
+ 'ui.sensor_problem':{fr:'Capteur à vérifier',en:'Sensor to check',ar:'مستشعر يحتاج إلى تحقق'},
+ 'ui.last_valid':{fr:'Dernière valeur valide : {value} à {time}',en:'Last valid value: {value} at {time}',ar:'آخر قيمة صالحة: {value} في {time}'},
+ 'ui.estimated':{fr:'Heure du GPS, pas du capteur',en:'GPS time, not sensor time',ar:'وقت جهاز GPS، لا وقت المستشعر'},
+ 'ui.schematic':{fr:'Carte schématique, sans échelle',en:'Schematic map, not to scale',ar:'خريطة تخطيطية بلا مقياس'},
+ 'ui.open_now':{fr:'En cours',en:'Open now',ar:'جارية الآن'},
+ 'ui.later_found':{fr:'Détectées après coup',en:'Detected later',ar:'رُصدت لاحقًا'},
+ 'ui.closed':{fr:'Terminées',en:'Closed',ar:'منتهية'},
+ 'ui.acknowledge':{fr:'Je m\'en occupe',en:'I\'m on it',ar:'سأتولى الأمر'},
+ 'ui.silence':{fr:'Silence 1 h',en:'Silence for 1 h',ar:'كتم لمدة ساعة'},
+ 'ui.our_side':{fr:'De notre côté',en:'Our side',ar:'من جانبنا'},
+ 'ui.gps_silent':{fr:'GPS muet',en:'GPS silent',ar:'جهاز GPS صامت'},
+ 'ui.position_at':{fr:'Position de {time}',en:'Position at {time}',ar:'الموقع في {time}'},
+ 'position.not_shared':{fr:'Position non partagée par {org}. La température reste visible.',en:'Position not shared by {org}. Temperature is still visible.',ar:'الموقع غير مشارَك من طرف {org}. تبقى الحرارة ظاهرة.'},
+ 'alert.opened':{fr:'{asset} : {value}, hors de {range} depuis {time}',en:'{asset}: {value}, outside {range} since {time}',ar:'{asset}: {value}، خارج النطاق {range} منذ {time}'},
+ 'alert.silenced':{fr:'Silencieux jusqu\'à {time}. La détection continue.',en:'Silenced until {time}. Detection continues.',ar:'صامت حتى {time}. الرصد مستمر.'},
+ 'alert.detected_later':{fr:'Détecté après coup : {asset}, hors de {range} de {from} à {to}',en:'Detected later: {asset}, outside {range} from {from} to {to}',ar:'رُصد لاحقًا: {asset}، خارج النطاق {range} من {from} إلى {to}'},
+ 'alert.closed':{fr:'{asset} : retour dans {range} à {time}',en:'{asset}: back within {range} at {time}',ar:'{asset}: عودة إلى النطاق {range} في {time}'},
+ 'alert.group_no_data':{fr:'{n} véhicules sans données',en:'{n} vehicles without data',ar:'{n} مركبات بلا بيانات'},
+ 'cause.sensor_error':{fr:'Erreur du capteur. Dernière valeur valide : {value} à {time}',en:'Sensor error. Last valid value: {value} at {time}',ar:'خطأ في المستشعر. آخر قيمة صالحة: {value} في {time}'},
+ 'cause.sensor_silent':{fr:'Capteur non capté. Le GPS, lui, répond.',en:'Sensor not heard. The GPS is responding.',ar:'المستشعر غير ملتقَط، لكن جهاز GPS يستجيب.'},
+ 'cause.device_silent':{fr:'GPS muet depuis {time}. Ses capteurs aussi.',en:'GPS silent since {time}. So are its sensors.',ar:'جهاز GPS صامت منذ {time}، وكذلك مستشعراته.'},
+ 'cause.platform':{fr:'Problème de notre côté depuis {time}. Vos données arriveront en retard.',en:'The problem is on our side since {time}. Your data will arrive late.',ar:'المشكلة من جانبنا منذ {time}. ستصل بياناتكم متأخرة.'},
+ 'cause.browser_offline':{fr:'Vous êtes hors ligne. Données de {time}.',en:'You are offline. Data from {time}.',ar:'أنت غير متصل بالإنترنت. البيانات تعود إلى {time}.'},
+ 'ui.hint_gps':{fr:'Vérifiez l\'alimentation du GPS et la couverture.',en:'Check GPS power and coverage.',ar:'تحقق من تغذية جهاز GPS ومن التغطية.'},
+ 'ui.hint_sensor':{fr:'Vérifiez la pile et la distance au GPS.',en:'Check the battery and the distance to the GPS.',ar:'تحقق من البطارية ومن المسافة إلى جهاز GPS.'},
+ 'ui.no_disconnection_alerts':{fr:'Aucune alerte de déconnexion n\'est envoyée.',en:'No disconnection alerts are being sent.',ar:'لا تُرسَل تنبيهات انقطاع الاتصال.'},
+ 'ui.none':{fr:'Rien à signaler',en:'Nothing to report',ar:'لا شيء يستدعي الانتباه'},
+ 'reason.over':{fr:'Hors plage',en:'Out of range',ar:'خارج النطاق'},
+ 'search.none':{fr:'Aucun résultat pour « {q} »',en:'No results for “{q}”',ar:'لا توجد نتائج عن «{q}»'},
+ 'search.clear':{fr:'Effacer la recherche',en:'Clear search',ar:'مسح البحث'},
+ 'demo.note':{fr:'Démonstration — données fictives',en:'Demonstration — illustrative data',ar:'عرض توضيحي — بيانات وهمية'},
+ 'col.sensor':{fr:'Capteur',en:'Sensor',ar:'المستشعر'},
+ 'col.value':{fr:'Valeur',en:'Value',ar:'القيمة'},
+ 'col.state':{fr:'État',en:'State',ar:'الحالة'},
+ 'col.measured':{fr:'Mesuré à',en:'Measured at',ar:'قياس عند'},
+ 'col.received':{fr:'Reçu à',en:'Received at',ar:'استلام عند'},
+ 'col.range':{fr:'Plage',en:'Range',ar:'النطاق'},
+ 'proof.measured':{fr:'Mesuré à',en:'Measured at',ar:'قياس عند'},
+ 'proof.received':{fr:'Reçu à',en:'Received at',ar:'استلام عند'},
+ 'proof.position':{fr:'Position',en:'Position',ar:'الموقع'},
+ 'proof.unknown':{fr:'—',en:'—',ar:'—'},
+ 'index.title':{fr:'Véhicules',en:'Vehicles',ar:'المركبات'},
+ 'index.count':{fr:'{shown} sur {total}',en:'{shown} of {total}',ar:'{shown} من {total}'},
+ 'record.eyebrow':{fr:'Fiche véhicule',en:'Vehicle record',ar:'سجل المركبة'},
+ 'evidence.title':{fr:'Preuve',en:'Evidence',ar:'الدليل'},
+ 'evidence.hint':{fr:'Heure mesurée et heure de réception',en:'Measured time and received time',ar:'وقت القياس ووقت الاستلام'},
+ 'finding.title':{fr:'Constat',en:'Finding',ar:'النتيجة'}
+};
+const LOC={fr:'fr-DZ',ar:'ar-DZ',en:'en-GB'};
+const LTR=new Set(['time','value','range','from','to','n','shown','total','org','q']);
+const ICON={up_to_date:'●',delayed:'◐',no_data:'○',never:'–'};
+
+const q=new URLSearchParams(location.hash.slice(1));
+const S={lang:q.get('lang')||'fr',view:q.get('view')||'map',asset:q.get('asset')||'2',
+         filter:q.get('filter')||'all',find:'',scene:q.get('scene')||'ok'};
+
+const el=(tag,cls,...kids)=>{const e=document.createElement(tag);if(cls)e.className=cls;e.append(...kids.filter(k=>k!=null));return e};
+const iso=(s,d)=>{const b=el('bdi','',String(s));if(d)b.dir=d;return b};
+const tx=(k,v={})=>{
+  let m=T[k]&&T[k][S.lang];if(!m)throw Error('missing '+k);
+  return el('span','',...m.split(/(\{\w+\})/).filter(Boolean).map(p=>
+    p[0]==='{'?iso(v[p.slice(1,-1)],LTR.has(p.slice(1,-1))?'ltr':'auto'):p));
+};
+const text=(k,v)=>tx(k,v).textContent;
+const deg=x=>x==null?'—':new Intl.NumberFormat(LOC[S.lang],{minimumFractionDigits:1,maximumFractionDigits:1}).format(x)+'\u00a0°C';
+const rng=s=>(s.min<0?`${s.min}…${s.max}`:`${s.min}–${s.max}`)+'\u00a0°C';
+const btn=(cls,on,...k)=>{const b=el('button',cls,...k);b.type='button';b.onclick=on;return b};
+const outOf=s=>s.value!=null&&(s.value>s.max||s.value<s.min);
+const RANK={up_to_date:0,delayed:1,no_data:2,never:3};
+const assetFresh=a=>a.sensors.reduce((w,s)=>RANK[s.fresh]>RANK[w]?s.fresh:w,'up_to_date');
+const primary=a=>a.sensors.find(outOf)||a.sensors.find(s=>RANK[s.fresh]>=RANK.no_data)||a.sensors.find(s=>s.fresh==='delayed')||a.sensors[0];
+const needsCheck=a=>a.alert||assetFresh(a)!=='up_to_date'||a.sensors.some(s=>s.cause);
+
+function spark(series,min,max){
+  if(!series)return null;
+  const w=320,h=88,pad=5,iMin=Math.min(min,...series),iMax=Math.max(max,...series);
+  const y=v=>pad+(1-(v-iMin)/(iMax-iMin))*(h-pad*2);
+  const x=i=>pad+(i/(series.length-1))*(w-pad*2);
+  const pts=series.map((v,i)=>`${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ');
+  const ns='http://www.w3.org/2000/svg';
+  const svg=document.createElementNS(ns,'svg');
+  svg.setAttribute('viewBox',`0 0 ${w} ${h}`);
+  svg.setAttribute('class','spark');
+  svg.setAttribute('role','img');
+  svg.setAttribute('aria-label',text('ui.range',{range:rng({min,max})}));
+  svg.innerHTML=`<rect x="0" y="${Math.min(y(max),y(min))}" width="${w}" height="${Math.abs(y(min)-y(max))}" fill="#e8f1ec"/>
+    <line x1="0" x2="${w}" y1="${y(max)}" y2="${y(max)}" stroke="#bcd8cb" stroke-width="1"/>
+    <line x1="0" x2="${w}" y1="${y(min)}" y2="${y(min)}" stroke="#bcd8cb" stroke-width="1"/>
+    <polyline points="${pts}" fill="none" stroke="#1a5c4a" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+    <circle cx="${x(series.length-1)}" cy="${y(series[series.length-1])}" r="3.5" fill="#1a5c4a"/>`;
+  return svg;
+}
+
+function renderIndex(){
+  const vis=ASSETS.filter(a=>(S.filter==='all'||needsCheck(a))&&
+    ((a.name[S.lang]+a.plate).toLowerCase().includes(S.find.toLowerCase())));
+  const f=k=>{const b=btn('',()=>{S.filter=k;rerender()},tx('ui.'+k));b.ariaPressed=S.filter===k;return b};
+  const box=el('aside','index',
+    el('div','index-title',tx('index.title')),
+    el('div','idx-filter',f('all'),f('to_check')),
+    ...vis.map(a=>{
+      const s=primary(a),fr=assetFresh(a),gone=s.fresh==='no_data'||s.fresh==='never';
+      const b=btn('idx-btn',()=>{S.asset=a.id;rerender()},
+        el('span','idx-name',iso(a.name[S.lang])),
+        el('span','idx-meta '+(outOf(s)?'over':''),
+          el('span','pip '+fr),
+          iso(gone?'—':deg(s.value),'ltr')));
+      b.ariaPressed=S.asset===a.id;
+      return b;
+    }));
+  if(!vis.length)box.append(el('div','empty',tx('search.none',{q:S.find}),el('div','actions',btn('btn',()=>{S.find='';rerender()},tx('search.clear')))));
+  return box;
+}
+
+function record(a){
+  const f=assetFresh(a),s0=primary(a),gone0=s0.fresh==='no_data'||s0.fresh==='never';
+  const head=el('div','record-head',
+    el('div','eyebrow',tx('record.eyebrow')),
+    el('h1','record-title',iso(a.name[S.lang])),
+    el('div','record-sub',
+      el('span','plate',iso(a.plate,'ltr')),
+      a.owner?tx('position.not_shared',{org:a.owner}):a.posAt?tx('ui.position_at',{time:a.posAt}):tx('fresh.never')));
+  const band=el('div','band '+f,el('span','glyph',ICON[f]),
+    a.seen&&f!=='up_to_date'?tx('fresh.'+f,{time:a.seen}):tx('fresh.'+f));
+
+  const proof=el('dl','proof',
+    el('div','',el('dt','',tx('proof.measured')),el('dd','',iso(s0.at||'—','ltr'))),
+    el('div','',el('dt','',tx('proof.received')),el('dd','',iso(s0.arrived||'—','ltr'))),
+    el('div','',el('dt','',tx('proof.position')),el('dd','',iso(a.posAt||'—','ltr'))));
+
+  const reading=el('div','reading',
+    el('div','reading-main',
+      el('div','label',iso(s0.label[S.lang])),
+      el('div','reading-value '+(gone0?'gone':outOf(s0)?'over':''),iso(gone0?'—':deg(s0.value),'ltr')),
+      el('div','reading-range',tx('ui.range',{range:rng(s0)})),
+      gone0?null:spark(s0.series,s0.min,s0.max)),
+    proof);
+
+  const rows=a.sensors.map(s=>{
+    const gone=s.fresh==='no_data'||s.fresh==='never';
+    const note=s.cause?tx('cause.'+s.cause,{value:deg(s.value),time:s.at}):
+      (gone&&s.at)?tx('ui.last_valid',{value:deg(s.value),time:s.at}):
+      s.at?tx('ui.estimated'):null;
+    return el('tr','',
+      el('td','',el('div','',iso(s.label[S.lang])),el('div','sub',tx('ui.range',{range:rng({min:s.min,max:s.max})}))),
+      el('td','num',el('div','val '+(gone?'gone':outOf(s)?'over':''),iso(gone?'—':deg(s.value),'ltr'))),
+      el('td','',el('span','state-label '+s.fresh,el('span','',ICON[s.fresh]),
+        s.at&&s.fresh!=='up_to_date'?tx('fresh.'+s.fresh,{time:s.at}):tx('fresh.'+s.fresh)),
+        note?el('div','sub '+(s.cause?'warn':''),note):null),
+      el('td','num',iso(s.at||'—','ltr')),
+      el('td','num',iso(s.arrived||'—','ltr')));
+  });
+  const table=el('table','',
+    el('caption','',tx('evidence.hint')),
+    el('thead','',el('tr','',
+      el('th','',tx('col.sensor')),el('th','',tx('col.value')),el('th','',tx('col.state')),
+      el('th','',tx('col.measured')),el('th','',tx('col.received')))),
+    el('tbody','',...rows));
+
+  const finding=a.alert?el('div','finding',
+    el('div','eyebrow',tx('finding.title')),
+    el('div','txt',tx('alert.opened',{asset:a.name[S.lang],value:deg(a.sensors[0].value),range:rng(a.sensors[0]),time:a.alert})),
+    el('div','sub',tx('reason.over')),
+    el('div','actions',btn('btn primary',()=>{},tx('ui.acknowledge')),btn('btn',()=>{},tx('ui.silence')))):null;
+
+  return el('article','record',head,band,finding,reading,
+    el('div','section-head',el('h2','',tx('evidence.title'))),
+    table,
+    el('div','footnote',tx('demo.note')));
+}
+
+function viewAlerts(){
+  const a=ASSETS[0],R=rng(a.sensors[0]);
+  const page=el('div','page');
+  page.append(el('h2','',tx('ui.open_now')),
+    el('div','entries',
+      el('div','entry',
+        el('div','entry-txt',tx('alert.opened',{asset:a.name[S.lang],value:deg(11.6),range:R,time:'10:05'})),
+        el('div','actions',btn('btn primary',()=>{},tx('ui.acknowledge')),btn('btn',()=>{},tx('ui.silence')))),
+      el('div','entry',
+        el('div','entry-txt',tx('alert.opened',{asset:NAME_9[S.lang],value:deg(-9.8),range:'-25…-15\u00a0°C',time:'09:20'})),
+        el('div','entry-sub',tx('alert.silenced',{time:'11:20'})))));
+  page.append(el('h2','',tx('ui.later_found')),
+    el('div','entries',el('div','entry',
+      el('div','entry-txt',tx('alert.detected_later',{asset:'Camion 5',range:R,from:'07:10',to:'07:55'})))));
+  page.append(el('h2','',tx('ui.closed')),
+    el('div','entries',el('div','entry',
+      el('div','entry-txt',tx('alert.closed',{asset:'مبرّد (B)',range:'-25…-15\u00a0°C',time:'06:42'})))));
+  return page;
+}
+
+function viewDisconnections(){
+  const p=S.scene==='platform',connected=S.scene!=='offline';
+  const silent=ASSETS.filter(a=>['no_data','never'].includes(assetFresh(a)));
+  const causes=ASSETS.flatMap(a=>a.sensors.filter(s=>s.cause).map(s=>[a,s]));
+  const page=el('div','page');
+  page.append(el('h2','',tx('ui.our_side')),
+    el('div','entries',el('div','entry',
+      el('div','entry-txt',p?tx('cause.platform',{time:'10:21'}):connected?tx('ui.none'):tx('cause.browser_offline',{time:'10:30'})),
+      p?el('div','entry-sub',tx('ui.no_disconnection_alerts')):null)));
+  page.append(el('h2','',tx('ui.gps_silent')),
+    el('div','entries',
+      el('div','entry',el('div','entry-txt',tx('alert.group_no_data',{n:silent.length})),el('div','entry-sub',tx('ui.hint_gps'))),
+      ...silent.map(a=>el('div','entry',el('div','entry-txt',iso(a.name[S.lang])),
+        el('div','entry-sub',a.seen?tx('cause.device_silent',{time:a.seen}):tx('fresh.never'))))));
+  page.append(el('h2','',tx('ui.sensor_problem')),
+    el('div','entries',...causes.map(([a,s])=>el('div','entry',
+      el('div','entry-txt',iso(a.name[S.lang]),' · ',iso(s.label[S.lang])),
+      el('div','entry-sub',tx('cause.'+s.cause,{value:deg(s.value),time:s.at})),
+      el('div','entry-sub',tx('ui.hint_sensor'))))));
+  return page;
+}
+
+function renderBanner(){
+  const ban=document.getElementById('banner');
+  const msg=S.scene==='platform'?tx('cause.platform',{time:'10:21'}):
+            S.scene==='offline'?tx('cause.browser_offline',{time:'10:30'}):null;
+  ban.hidden=!msg;ban.className='banner'+(S.scene==='offline'?' bad':'');
+  ban.replaceChildren(...(msg?[el('span','','!'),msg]:[]));
+}
+
+function rerender(){
+  const h=document.documentElement;h.lang=S.lang;h.dir=S.lang==='ar'?'rtl':'ltr';
+  document.getElementById('tagline').textContent=text('tagline');
+  document.getElementById('lang').replaceChildren(...[['fr','Français'],['en','English'],['ar','العربية']]
+    .map(([k,n])=>{const b=btn('',()=>{S.lang=k;rerender()},n);b.lang=k;b.ariaCurrent=S.lang===k?'true':'false';return b;}));
+  document.getElementById('nav').replaceChildren(...['map','alerts','disconnections'].map(k=>{
+    const b=btn('',()=>{S.view=k;rerender()},tx('ui.'+k));b.ariaCurrent=S.view===k?'page':'false';return b;
+  }));
+  renderBanner();
+  const main=document.getElementById('main');
+  if(S.view==='map'){
+    const a=ASSETS.find(x=>x.id===S.asset)||ASSETS[0];
+    main.replaceChildren(renderIndex(),record(a));
+  } else {
+    main.replaceChildren(S.view==='alerts'?viewAlerts():viewDisconnections());
+  }
+}
+rerender();
+</script>
+</body>
+</html>
