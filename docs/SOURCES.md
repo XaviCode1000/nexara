@@ -63,6 +63,16 @@ The wiki shows no revision date. It has errata: it is cross-checked with capture
 | [Law 25-11](https://www.joradp.dz/FTP/JO-FRANCAIS/2025/F2025048.pdf) and [Law 18-07](https://www.joradp.dz/FTP/JO-FRANCAIS/2018/F2018034.pdf) | Personal data |
 | [Arrêté of 30-9-2025](https://joradp.dz/FTP/jo-francais/2026/F2026018.pdf) | Temperature in pharmaceutical distribution |
 
+## Fonts (2027-01-01)
+
+Opened 1 January 2027. Vendored under `contracts/web/src/fonts/` with the OFL 1.1 licence text beside each file.
+
+| Source | Used for |
+|---|---|
+| [Inter OFL 1.1](https://raw.githubusercontent.com/google/fonts/main/ofl/inter/OFL.txt) | Licence text vendored as `contracts/web/src/fonts/OFL-Inter.txt` |
+| [IBM Plex Sans Arabic OFL 1.1](https://raw.githubusercontent.com/google/fonts/main/ofl/ibmplexsansarabic/OFL.txt) | Licence text vendored as `contracts/web/src/fonts/OFL-IBM-Plex-Sans-Arabic.txt` |
+| [Google Fonts CSS API: Inter](https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap) and [IBM Plex Sans Arabic](https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600&display=swap) | Served the woff2 subsets, weights and `unicode-range` values vendored under `contracts/web/src/fonts/` |
+
 ## Development simulator, tier 2 (DL-45, 2026-12-27)
 
 Researched 2026-12-27; full comparison (35 rows: protocol, realism, license, maturity, risks) in [`evidencias/2026-12-27/gps-simulator-tools.csv`](../evidencias/2026-12-27/gps-simulator-tools.csv). All of these are development-only (DL-45) and stay out of the product path (CC-1).
