@@ -10,6 +10,10 @@ dsn = sys.argv[1]
 with psycopg.connect(dsn + " dbname=postgres", autocommit=True) as c:
     # The migration is what closes the maintenance database: the test opens it first so a missing revoke shows.
     c.execute("grant connect on database postgres to public")
+    # A role that already existed before the migration keeps its access to the maintenance databases.
+    c.execute("do $$ begin if not exists (select 1 from pg_roles where rolname = 'probe_maint') then create role probe_maint login; end if; end $$")
+    c.execute("revoke connect on database postgres from probe_maint")
+    c.execute("revoke connect on database template1 from probe_maint")
     c.execute("drop database if exists test_permissions")
     # app_* roles are shared by every database on the server: the migration creates them only if missing.
     c.execute("create database test_permissions")
@@ -113,6 +117,8 @@ check("write records I'm on it in its own organization", fails("update asset set
 su.execute("do $$ begin if not exists (select 1 from pg_roles where rolname = 'probe_app') then create role probe_app login; end if; end $$")
 check("only the application roles connect to the project database", not su.execute("select has_database_privilege('probe_app', current_database(), 'CONNECT')").fetchone()[0] and su.execute("select has_database_privilege('app_api', current_database(), 'CONNECT')").fetchone()[0] and su.execute("select has_database_privilege('app_tasks', current_database(), 'CONNECT')").fetchone()[0])
 check("the maintenance database refuses the application roles", all("permission denied" in connect_error(u) for u in ("app_api", "app_ingest", "app_audit", "app_tasks")))
+check("other roles keep access to the maintenance databases", su.execute("select has_database_privilege('probe_maint', 'postgres', 'CONNECT')").fetchone()[0] and su.execute("select has_database_privilege('probe_maint', 'template1', 'CONNECT')").fetchone()[0])
+check("a deferred packet has an index for its retry time", su.execute("select count(*) from pg_indexes where schemaname = 'security' and indexname = 'raw_packet_retry_at_idx'").fetchone()[0] == 1)
 
 print("\n# Session: 30 days without use, 90 days from sign-in, second factor for support, administration and export")
 H = "where token_hash = sha256(%s)"

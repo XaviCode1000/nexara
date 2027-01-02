@@ -26,6 +26,9 @@ mut "accepts clock ahead" freshness.go "lag < -clockTolerance || " "" ./pg TestO
 mut "error deletes last valid" pg/store.go "case when excluded.observed_at is null then reading_state.value else excluded.value end" "excluded.value" ./pg TestOldData
 mut "an impossible packet blocks the queue" pg/store.go "if !permanent(err) {" "if true {" ./pg TestAbsurdDate
 mut "missing partition treated as impossible data" pg/store.go "if missingPartition(err) {" "if false {" ./pg TestAbsurdDate
+mut "missing partition needs a constraint name" pg/store.go "pe.ConstraintName == \"\"" "pe.ConstraintName == \"none\"" ./pg TestMissingPartitionDoesNotReadTheMessage
+mut "fixed retry pause" pg/store.go "least(30 * power(2, retry_count), 3600)" "30" ./pg TestMissingPartitionBacksOff
+mut "a decoded packet returns to pending" pg/store.go 'and decoded_at is null`, receivedAt, id, message)' '`, receivedAt, id, message)' ./pg TestMissingPartitionBacksOff
 mut "position truncated" pg/store.go "math.Round(r.Lon*1e7)" "r.Lon*1e7" ./pg TestPositionIsRoundedNotTruncated
 mut "accepts dates from years ago" freshness.go "|| lag > maxAge" "" ./pg TestAbsurdDate
 mut "silences the unlinked slot" pg/store.go "if linked == 0 && m.Quality == contracts.Valid {" "if linked < 0 {" ./pg TestUnlinkedSlot
@@ -87,6 +90,9 @@ mutsql "tasks functions run as the caller" 0003_tasks.sql "alter function securi
 mutsql "rules tables without forced RLS" 0004_rules.sql "alter table %I enable row level security; alter table %I force row level security" "alter table %I enable row level security; alter table %I enable row level security"
 mutsql "notice key ignores a missing sensor" 0004_rules.sql "unique nulls not distinct (rule_id, asset_id, sensor_id, start, kind)" "unique (rule_id, asset_id, sensor_id, start, kind)"
 mutsql "rule creation allowed with write alone" 0004_rules.sql "create policy write on rule for insert to app_api with check (org_id = (select security.own_org_admin()));" "create policy write on rule for insert to app_api with check (org_id = (select security.own_org()));"
+mutsql "deferred packets without retry index" 0009_h1_04_followups.sql "create index if not exists raw_packet_retry_at_idx on security.raw_packet (retry_at) where decoded_at is null;" "select 1;"
+mutsql "maintenance roles lose postgres" 0009_h1_04_followups.sql "execute format('grant connect on database postgres to %I', r);" "null;"
+mutsql "template1 refuses other roles" 0009_h1_04_followups.sql "execute 'grant connect on database template1 to public';" "null;"
 rm -rf $M
 mut "readings accept more than 24 h" api/history.go "to.Sub(from) > readingsMaxRange" "to.Sub(from) > 48*time.Hour" ./cmd/gps TestHistory
 mut "gaps are never marked" api/history.go "limit := 2 * liveSensorCadence" "limit := 1000 * time.Hour" ./cmd/gps TestHistory
