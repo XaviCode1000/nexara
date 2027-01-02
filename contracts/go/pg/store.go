@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"math"
-	"strings"
 	"time"
 
 	"contracts"
@@ -89,6 +88,9 @@ func (s Store) ProcessNext(ctx context.Context, d contracts.Decoder) (found bool
 		t := derr.Error()
 		return s.finish(ctx, tx, id, p, res, &t)
 	}
+	if _, err = tx.Exec(ctx, "savepoint save_packet"); err != nil {
+		return true, res, err
+	}
 	if res, err = s.save(ctx, tx, id, p, rs); err != nil {
 		return s.saveFailed(ctx, tx, id, p, res, err)
 	}
@@ -96,25 +98,40 @@ func (s Store) ProcessNext(ctx context.Context, d contracts.Decoder) (found bool
 }
 
 // saveFailed decides what happens to a packet the save rejected: a missing partition keeps it pending with a
-// pause, a transient failure returns the error for a retry, and impossible data is set aside with its error.
+// growing pause, a transient failure returns the error for a retry, and impossible data is set aside with its
+// error. Both updates run inside the transaction, so the row lock is never released in between.
 func (s Store) saveFailed(ctx context.Context, tx pgx.Tx, id int64, p contracts.RawPacket, res contracts.SaveResult, err error) (bool, contracts.SaveResult, error) {
+	if _, rerr := tx.Exec(ctx, "rollback to savepoint save_packet"); rerr != nil {
+		return true, res, rerr
+	}
 	if missingPartition(err) {
 		// The partition for that date does not exist yet. Not impossible data: the packet stays pending
 		// with its error and is tried again after a pause, so the rest of the queue continues.
-		_ = tx.Rollback(ctx)
-		_, uerr := s.Pool.Exec(ctx, `update security.raw_packet set error = $3, retry_at = now() + interval '30 seconds' where received_at = $1 and id = $2`, p.ReceivedAt, id, err.Error())
-		if uerr != nil {
+		if _, uerr := retryLater(ctx, tx, id, p.ReceivedAt, err.Error()); uerr != nil {
 			return true, res, uerr
 		}
-		return true, contracts.SaveResult{}, nil
+		return true, contracts.SaveResult{}, tx.Commit(ctx)
 	}
 	if !permanent(err) {
 		return true, res, err // the database went down: retry the same packet
 	}
 	// A packet that can never be saved is set aside with its error; the bytes remain in raw.
-	_ = tx.Rollback(ctx)
-	_, err = s.Pool.Exec(ctx, `update security.raw_packet set decoded_at = now(), error = $3 where received_at = $1 and id = $2`, p.ReceivedAt, id, err.Error())
-	return true, contracts.SaveResult{}, err
+	if _, uerr := tx.Exec(ctx, `update security.raw_packet set decoded_at = now(), error = $3 where received_at = $1 and id = $2 and decoded_at is null`, p.ReceivedAt, id, err.Error()); uerr != nil {
+		return true, res, uerr
+	}
+	return true, contracts.SaveResult{}, tx.Commit(ctx)
+}
+
+// retryLater leaves a packet pending with a growing pause: 30 s, 60 s, 120 s... capped at one hour. It never
+// touches a packet another decoder already finished, and the caller keeps the row lock while it runs.
+func retryLater(ctx context.Context, tx pgx.Tx, id int64, receivedAt time.Time, message string) (int64, error) {
+	tag, err := tx.Exec(ctx, `update security.raw_packet set error = $3, retry_count = retry_count + 1,
+		retry_at = now() + make_interval(secs => least(30 * power(2, retry_count), 3600))
+		where received_at = $1 and id = $2 and decoded_at is null`, receivedAt, id, message)
+	if err != nil {
+		return 0, err
+	}
+	return tag.RowsAffected(), nil
 }
 
 // finish marks the packet decoded with the given error (nil on success) and commits.
@@ -125,11 +142,12 @@ func (s Store) finish(ctx context.Context, tx pgx.Tx, id int64, p contracts.RawP
 	return true, res, tx.Commit(ctx)
 }
 
-// missingPartition tells a row whose date has no partition yet (SQLSTATE 23514) from impossible data.
-// The partition can be created later, so the packet is retried instead of being set aside.
+// missingPartition tells a row whose date has no partition yet (SQLSTATE 23514 with no constraint name)
+// from a rejected check constraint, which always names the constraint. The message is localised by the
+// server, so it is never read. The partition can be created later, so the packet is retried instead.
 func missingPartition(err error) bool {
 	var pe *pgconn.PgError
-	return errors.As(err, &pe) && pe.Code == "23514" && strings.Contains(pe.Message, "no partition")
+	return errors.As(err, &pe) && pe.Code == "23514" && pe.ConstraintName == ""
 }
 
 // permanent distinguishes impossible data (SQLSTATE classes 22 and 23) from a transient failure.

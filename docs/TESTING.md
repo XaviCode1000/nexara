@@ -27,7 +27,7 @@ Prerequisites come from `mise install`: Go 1.27.5, Node 26, pnpm, uv, golangci-l
 | Permissions | 126 tests of isolation, session, sign-in, session organization, history and alerts, log, raw retirement and rules | 9–12 s |
 | Core and ingestion | ACK, cuts, duplicates, rules engine, `gps rules` and live assets, with real PostgreSQL | 1–2 min |
 | Data races (`--todo`) | The above, with Go's detector | 40 s |
-| 79 breakages (`--todo`) | Tests fail when they should | 60 s |
+| 85 breakages (`--todo`) | Tests fail when they should | 60 s |
 
 It uses a disposable database on port 5544. **Everything runs in series:** two at once give false failures.
 
