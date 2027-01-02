@@ -242,12 +242,18 @@ footer.credit{position:fixed;inset-block-end:var(--sp-3);inset-inline-start:var(
 @media (max-width:860px){
   header{gap:var(--sp-3);padding-inline:var(--sp-3);flex-wrap:wrap}
   .brand-sub{display:none}
-  #rail{inset-block-start:64px;inset-inline:var(--sp-2);inline-size:auto;max-block-size:44vh}
-  #card{inset-block:64px var(--sp-2)!important;inset-inline:var(--sp-2);inline-size:auto;max-block-size:none}
+  #rail{inset-block-start:65px;inset-inline:var(--sp-2);inline-size:auto;max-block-size:44vh}
+  #card{inset-block:65px var(--sp-2)!important;inset-inline:var(--sp-2);inline-size:auto;max-block-size:none}
   .pin .dot{min-inline-size:40px;block-size:40px}
   .pin .tag{display:none!important}
   .page{padding-block:76px 32px;padding-inline:var(--sp-3)}
   footer.credit{display:none}
+}
+@media (max-width:600px){
+  nav{order:3;flex:1 1 100%;flex-wrap:wrap}
+  #rail{inset-block-start:117px;max-block-size:40vh}
+  #card{inset-block:117px var(--sp-2)!important}
+  .page{padding-block:128px 32px}
 }
 </style>
 </head>

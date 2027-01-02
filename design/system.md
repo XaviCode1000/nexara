@@ -3,6 +3,10 @@
 Recorded from the project's existing sources. Values are transcribed, not invented:
 `contracts/web/src/styles.css` (the React app) — `contracts/ui/mockup.src.html` shares the same token values.
 
+## Direction
+
+Chosen on 2 January 2027: **A — Console d'instruments** (`design/nexara-ui/01-console-instruments.html`, [DL-51](../docs/DECISIONS.md)). Dense monitoring layout: the freshness chip and the numeric hero carry the promise; the map is a compact supporting panel (38vh on mobile) and the list works without it. Evidence: `evidencias/2027-01-02/t2-direction/` (A, B and C at 360, 390, 430, 500 and 768 px in FR and AR; audit 0 horizontal overflow, 0 elements outside the viewport, 0 header overlaps).
+
 ## Colors
 
 | Token | Value | Usage |
@@ -41,6 +45,8 @@ Fonts (self-hosted, `font-display: swap`, one `unicode-range` per subset, OFL 1.
 | IBM Plex Sans Arabic | `ibm-plex-sans-arabic-arabic-600.woff2` | `arabic` | 600 | 45.7 KB |
 
 Files live in `contracts/web/src/fonts/` with their licence texts; the three artboards reference the same files. FR/EN loads about 48 KB of fonts, AR about 137 KB. Map labels keep the local Noto stack in `MAP_FONT_STACK` (`map.ts`).
+
+Arabic bold audit (T2): Plex 600 resolves the 650–750 weights used by titles and tabs; it carries 9–13% less ink than Plex 700 (`43.2 KB`) and stays semibold, so 700 is not shipped.
 
 ## Spacing
 

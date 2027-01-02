@@ -1,0 +1,35 @@
+T2 — UI direction mobile audit and captures
+Date: 2027-01-02
+Worktree: /home/xavi/Proyectos/nexara-wt/chore/design-direction (base bc1c7cf)
+Browser: Google Chrome 159.0.8154.112 via chrome-devtools MCP, deviceScaleFactor 2, height 800
+
+Pages and state
+- A: design/nexara-ui/01-console-instruments.html
+- B: design/nexara-ui/02-quiet-cartography.html
+- C: design/nexara-ui/03-trust-document.html
+- Hash: #lang=fr&view=map and #lang=ar&view=map, self-hosted Inter + IBM Plex Sans Arabic loaded
+- Widths: 360, 390, 430 emulated mobile (360x800x2, 390x800x2, 430x800x2); 500 and 768 resized window
+
+Fix on B (artboard 02)
+- Before: at 360, 390, 430 and 500 px the nav shrank (49, 79, 119, 189 px) while its three nowrap buttons still needed 247 px (fr) or 215 px (ar), so the buttons overlapped the language switcher.
+- Change: below 600 px nav takes its own row (order:3; flex:1 1 100%; flex-wrap:wrap); the fixed rail, card and page offsets follow the two-row header (117 px); at <=860 px the rail/card offset matches the measured header (65 px instead of 64 px).
+- After: 0 header overlaps at all widths in fr and ar.
+
+Audit (per capture, after document.fonts.ready)
+- Horizontal overflow: documentElement.scrollWidth <= clientWidth and body.scrollWidth <= clientWidth. Result: 0 on all 30.
+- Elements outside the viewport horizontally: visible HTML elements with rect.left < -0.5 or rect.right > clientWidth + 0.5, excluding children clipped by their own scroll container. Result: 0 on all 30.
+- Header overlaps: intersecting visible HTML descendants of <header> and intersecting header children (brand, nav, lang), 0.5 px tolerance; plus fixed sheets (rail, card) against the header. Result: 0 on all 30.
+- Header heights measured: A 148 px <=500, 61 px at 768; B 117 px <600, 65 px at 768; C 169 px fr 360/390/430 and ar 360, 125 px from 390 ar / 500 and 768.
+- Fonts: Inter 100-900, IBM Plex Sans Arabic 400 and 600 reported "loaded" in every run.
+
+Captures (30 PNG, viewport 800 px tall)
+- a-fr-{360,390,430,500,768}.png, a-ar-...
+- b-fr-..., b-ar-...
+- c-fr-..., c-ar-...
+- Name order: direction (a/b/c), language (fr/ar), width.
+
+Plex 700 audit (decision: keep 400 + 600)
+- Compared Plex 600 (current highest face) with Plex 700 for the Arabic titles and tabs that request 650-750: asset names 14.5 px/680, card titles 20 px/750, nav labels 13.5 px/650.
+- Ink coverage (sum of glyph alpha, 2x scale), Plex 600 vs Plex 700: 680 name 853 vs 943 (-9.5%); 750 title 1645 vs 1816 (-9.4%); 750 "المقطورة 21" 2063 vs 2286 (-9.8%); 650 nav 633 vs 715 (-11.5%), 608 vs 700 (-13.1%), 866 vs 979 (-11.5%). Relative to Plex 700, Plex 600 carries 9-13% less ink.
+- Plex 700 woff2 arabic subset: 44280 bytes (43.2 KB) from Google Fonts; not vendored.
+- Verdict: Plex 600 already resolves those weights as semibold and remains legible; the 9-13% ink difference does not justify adding ~43 KB to the 137 KB Arabic payload. Screenshot: plex-bold-compare.png (left: current Plex 400 + 600; right: with Plex 700).
