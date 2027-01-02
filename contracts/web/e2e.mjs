@@ -349,6 +349,12 @@ try {
   await pressKey('Enter')
   await waitFor(() => evaluate(`document.querySelector('.views') !== null && document.querySelector('.asset-open') !== null`), 15000, 'asset list after sign-in')
 
+  await cdp.send('Page.reload', { ignoreCache: true })
+  await waitFor(() => evaluate(`document.querySelector('.views') !== null && document.querySelector('.asset-open') !== null`), 15000, 'asset list after reload')
+  if (await evaluate(`document.querySelector('#email') !== null`)) {
+    throw new Error('reload dropped the session and showed the sign-in form again')
+  }
+
   await tabTo(info => info.tag === 'BUTTON' && info.text === 'Alertes', 'alerts tab')
   await pressKey('Enter')
   await waitFor(() => evaluate(`document.querySelector('.alert-row') !== null`), 15000, 'open alert row')

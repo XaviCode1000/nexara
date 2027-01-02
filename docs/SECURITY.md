@@ -96,7 +96,7 @@ The `Test…` tests are in [contracts/go](../contracts/go/) and are run with `./
 
 **Web app (H1-17):** `gps api` serves the built `contracts/web/dist` at `/` and unknown non-API GET paths with the CSP above; hashed `/assets/*` are served with their content type and `Cache-Control: public, max-age=31536000, immutable`, a missing asset returns 404 and `/api/v1/*` is untouched. The built `index.html` has no inline `<script>`, no inline `<style>` and no `style=` attribute. Static files come from a runtime directory found from the working directory or executable (`web/dist` or `contracts/web/dist`), without a new required environment variable, so a clean checkout builds and tests Go without running pnpm. Freshness in the browser uses `server_now` plus a monotonic clock, never the phone clock, and keeps advancing offline from the last fetched response.
 
-**The tests bite:** `mutants.sh` breaks 79 things on purpose and all 79 are detected.
+**The tests bite:** `mutants.sh` breaks 80 things on purpose and all 80 are detected.
 
 **What RLS does not cover:** a superuser, foreign key checks and any cache added in front. If there is ever a cache, its key carries organization, user and permission.
 

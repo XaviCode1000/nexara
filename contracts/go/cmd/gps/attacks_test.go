@@ -17,6 +17,7 @@ import (
 var attacksRoutes = map[string]string{
 	"POST /api/v1/session":                 "sign in: own origin required, bad credentials 401",
 	"DELETE /api/v1/session":               "sign out: revokes the presented session",
+	"GET /api/v1/session":                  "session probe: dead sessions get 401",
 	"GET /api/v1/assets":                   "other company sees its own assets only",
 	"GET /api/v1/assets/{id}/readings":     "other company asset id answers the same 404",
 	"GET /api/v1/alerts":                   "other company sees its own alerts only",
@@ -111,6 +112,7 @@ func TestAttacks(t *testing.T) {
 		now := time.Now().UTC().Truncate(time.Second)
 		interval := fmt.Sprintf("?from=%s&to=%s", now.Add(-time.Hour).Format(time.RFC3339), now.Format(time.RFC3339))
 		routes := []string{
+			"/api/v1/session",
 			"/api/v1/assets",
 			fmt.Sprintf("/api/v1/assets/%d/readings%s", assetA, interval),
 			"/api/v1/alerts",
