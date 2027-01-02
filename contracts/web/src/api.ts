@@ -33,6 +33,18 @@ export async function signIn(email: string, password: string, fetcher: Fetcher =
   return { ok: false, status: response.status, message: await responseError(response) }
 }
 
+export type SessionResult = { signedIn: boolean }
+
+export async function restoreSession(fetcher: Fetcher = fetch as unknown as Fetcher): Promise<SessionResult> {
+  const response = await fetcher('/api/v1/session', {
+    method: 'GET',
+    credentials: 'same-origin',
+    headers: { Accept: 'application/json' },
+    signal: AbortSignal.timeout(15_000),
+  })
+  return { signedIn: response.ok }
+}
+
 export type AcknowledgeResult =
   | { ok: true; ackedAt: string }
   | { ok: false; status: number; message: string }

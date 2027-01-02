@@ -1,6 +1,6 @@
 import { Suspense, lazy, useEffect, useRef, useState } from 'react'
 import messages from '../../ui/messages.json'
-import { acknowledgeAlert, signIn } from './api.ts'
+import { acknowledgeAlert, restoreSession, signIn } from './api.ts'
 import {
   AlertsList,
   AssetCard,
@@ -57,6 +57,7 @@ export function App() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [signedIn, setSignedIn] = useState(false)
+  const [checkingSession, setCheckingSession] = useState(true)
   const [live, setLive] = useState<LiveResponse | null>(null)
   const [anchor, setAnchor] = useState<{ serverMs: number; monotonicMs: number } | null>(null)
   const [, setTick] = useState(0)
@@ -69,6 +70,23 @@ export function App() {
   const [ackError, setAckError] = useState('')
   const [mapCamera, setMapCamera] = useState<MapCamera | null>(null)
   const pollRef = useRef(15)
+
+  useEffect(() => {
+    let cancelled = false
+    restoreSession()
+      .then(result => {
+        if (!cancelled) setSignedIn(result.signedIn)
+      })
+      .catch(() => {
+        if (!cancelled) setSignedIn(false)
+      })
+      .finally(() => {
+        if (!cancelled) setCheckingSession(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   useEffect(() => {
     setDocumentLanguage(document, lang)
@@ -310,7 +328,9 @@ export function App() {
         </nav>
       </header>
       <main>
-        {!signedIn ? (
+        {checkingSession ? (
+          <p><RichText messages={messages} msgKey="ui.loading" lang={lang} /></p>
+        ) : !signedIn ? (
           <form className="sign-in" onSubmit={submit}>
             <h1>{text(messages, 'ui.sign_in', lang)}</h1>
             <label htmlFor="email">{text(messages, 'ui.email', lang)}</label>

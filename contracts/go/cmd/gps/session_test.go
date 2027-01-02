@@ -241,6 +241,60 @@ func TestSession(t *testing.T) {
 		stopAPI(t, p)
 	})
 
+	t.Run("the session probe keeps a live cookie and refuses every dead one", func(t *testing.T) {
+		dsn := newSessionDB(t, bin, base)
+		createSessionUser(t, bin, dsn, "ana@example.com", "Clinica", "operator", sessionPassword)
+		p := startAPIProcess(t, bin, dsn)
+
+		probe := func(cookie string) (*http.Response, string) {
+			return callAPI(t, p, apiCall{method: http.MethodGet, path: "/api/v1/session", cookie: cookie})
+		}
+		for _, cookie := range []string{"", "__Host-session=not-base64!", "__Host-session="} {
+			if resp, body := probe(cookie); resp.StatusCode != http.StatusUnauthorized {
+				t.Errorf("probe with cookie %q: status = %d, want 401 (%s)", cookie, resp.StatusCode, body)
+			}
+		}
+
+		cookie := mustSignIn(t, p, "ana@example.com", nil)
+		resp, body := probe(cookie)
+		if resp.StatusCode != http.StatusNoContent {
+			t.Fatalf("probe with a live session: status = %d, want 204 (%s)", resp.StatusCode, body)
+		}
+		if cc := resp.Header.Get("Cache-Control"); cc != "no-store" {
+			t.Errorf("probe Cache-Control = %q, want no-store", cc)
+		}
+		if body != "" {
+			t.Errorf("probe body = %q, want empty", body)
+		}
+
+		execSQL(t, dsn, `update security.session set expires_at = now() - interval '1 minute' where revoked_at is null and user_id = (select id from security.app_user where email = 'ana@example.com')`)
+		if resp, _ := probe(cookie); resp.StatusCode != http.StatusUnauthorized {
+			t.Errorf("probe with an expired session: status = %d, want 401", resp.StatusCode)
+		}
+
+		cookie = mustSignIn(t, p, "ana@example.com", nil)
+		execSQL(t, dsn, `update security.app_user set active = false where email = 'ana@example.com'`)
+		if resp, _ := probe(cookie); resp.StatusCode != http.StatusUnauthorized {
+			t.Errorf("probe with a disabled account: status = %d, want 401", resp.StatusCode)
+		}
+		execSQL(t, dsn, `update security.app_user set active = true where email = 'ana@example.com'`)
+
+		cookie = mustSignIn(t, p, "ana@example.com", nil)
+		if resp, _ := callAPI(t, p, apiCall{method: http.MethodDelete, path: "/api/v1/session", cookie: cookie}); resp.StatusCode != http.StatusNoContent {
+			t.Fatalf("sign out: status = %d", resp.StatusCode)
+		}
+		if resp, _ := probe(cookie); resp.StatusCode != http.StatusUnauthorized {
+			t.Errorf("probe with a revoked session: status = %d, want 401", resp.StatusCode)
+		}
+
+		cookie = mustSignIn(t, p, "ana@example.com", nil)
+		execSQL(t, dsn, `delete from security.membership where user_id = (select id from security.app_user where email = 'ana@example.com')`)
+		if resp, _ := probe(cookie); resp.StatusCode != http.StatusUnauthorized {
+			t.Errorf("probe with a removed membership: status = %d, want 401", resp.StatusCode)
+		}
+		stopAPI(t, p)
+	})
+
 	t.Run("unknown email and wrong password look the same", func(t *testing.T) {
 		dsn := newSessionDB(t, bin, base)
 		createSessionUser(t, bin, dsn, "ana@example.com", "Clinica", "operator", sessionPassword)

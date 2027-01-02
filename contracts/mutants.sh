@@ -92,3 +92,4 @@ mut "readings accept more than 24 h" api/history.go "to.Sub(from) > readingsMaxR
 mut "gaps are never marked" api/history.go "limit := 2 * liveSensorCadence" "limit := 1000 * time.Hour" ./cmd/gps TestHistory
 mut "reader can acknowledge" api/history.go 'role != "admin" && role != "operator"' 'role != "nobody"' ./cmd/gps TestAlerts
 mut "acknowledge uses alert.read instead of write" api/history.go "select security.open_request(\$1::bytea, \$2::bigint, 'write')" "select security.open_request(\$1::bytea, \$2::bigint, 'alert.read')" ./cmd/gps TestAlerts
+mut "session probe accepts a dead session" api/api.go "errors.Is(err, pgx.ErrNoRows) || (err == nil && orgID == nil)" "false" ./cmd/gps TestSession

@@ -53,6 +53,7 @@ func (s *Server) routes() []route {
 	return []route{
 		{"POST /api/v1/session", s.signIn},
 		{"DELETE /api/v1/session", s.signOut},
+		{"GET /api/v1/session", s.session},
 		{"GET /api/v1/assets", s.assets},
 		{"GET /api/v1/assets/{id}/readings", s.readings},
 		{"GET /api/v1/alerts", s.alerts},
@@ -266,6 +267,30 @@ func (s *Server) orgs(r *http.Request, tokenHash []byte) ([]orgJSON, error) {
 		out = append(out, o)
 	}
 	return out, rows.Err()
+}
+
+// session answers whether the presented cookie still names a live session, so a
+// reload keeps the signed-in interface instead of asking to sign in again
+// (OMA-1). It reads no customer data and changes nothing.
+func (s *Server) session(w http.ResponseWriter, r *http.Request) {
+	_, tokenHash, ok := sessionToken(r)
+	if !ok {
+		writeErr(w, http.StatusUnauthorized, "no session")
+		return
+	}
+	var orgID *int64
+	err := s.Pool.QueryRow(r.Context(), `select security.session_org($1::bytea)`, tokenHash).Scan(&orgID)
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && orgID == nil) {
+		writeErr(w, http.StatusUnauthorized, "no session")
+		return
+	}
+	if err != nil {
+		s.Log("session_error", err.Error())
+		writeErr(w, http.StatusInternalServerError, "could not check session")
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (s *Server) signOut(w http.ResponseWriter, r *http.Request) {

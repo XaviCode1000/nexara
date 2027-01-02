@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { acknowledgeAlert, signIn } from './src/api.ts'
+import { acknowledgeAlert, restoreSession, signIn } from './src/api.ts'
 
 function response(status, body) {
   return {
@@ -41,6 +41,33 @@ test('sign in passes an abort signal so a stuck request cannot hang forever', as
   const result = await signIn('ana@example.com', 'pw', fetcher)
   assert.deepEqual(result, { ok: true })
   assert.ok(seen.signal instanceof AbortSignal)
+})
+
+test('a valid session on load signs in without the form', async () => {
+  let seen = null
+  const fetcher = async (path, init) => {
+    seen = { path, init }
+    return response(204, null)
+  }
+  const result = await restoreSession(fetcher)
+  assert.deepEqual(result, { signedIn: true })
+  assert.equal(seen.path, '/api/v1/session')
+  assert.equal(seen.init.method, 'GET')
+  assert.equal(seen.init.credentials, 'same-origin')
+  assert.equal(seen.init.body, undefined)
+  assert.ok(seen.init.signal instanceof AbortSignal)
+})
+
+test('a 401 on load shows the sign-in form', async () => {
+  const result = await restoreSession(async () => response(401, { error: 'no session' }))
+  assert.deepEqual(result, { signedIn: false })
+})
+
+test('a session probe that cannot reach the API shows the sign-in form', async () => {
+  for (const status of [500, 503]) {
+    const result = await restoreSession(async () => response(status, { error: 'could not check session' }))
+    assert.deepEqual(result, { signedIn: false })
+  }
 })
 
 test('acknowledge posts with same-origin credentials and no body', async () => {
